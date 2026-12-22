@@ -218,8 +218,10 @@ def _say_estimate(args, plan, est: dict) -> None:
         say(
             "by variant: " + ", ".join(f"{v} {e['trials']} trials ${e['total_usd']:.2f}" for v, e in by_variant.items())
         )
-    if args.model in cost_mod.ESTIMATED_TRIAL_USD:
-        say(f"the cost of a {args.model} trial is an estimate from its prices, not measured (evals/cost.py)")
+    if args.model not in cost_mod.TRIAL_USD:
+        say(
+            f"no run has measured {args.model} yet: its trial cost is scaled from Sonnet 5.5's by price (evals/cost.py)"
+        )
     if est["total_usd"] > args.max_usd:
         say("the estimate is over --max-usd: the run will likely stop at the cap before it ends")
 

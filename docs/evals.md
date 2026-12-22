@@ -96,7 +96,7 @@ Current date and time: Wednesday, 18 March 2026, 06:30 (Europe/Athens, UTC+02:00
   error, stop and refer after a red-flag symptom).
 
 Model under test: `claude-sonnet-5-5` by default; `--model claude-opus-5-5` costs about twice as much,
-`--model claude-haiku-5-5` an estimated eighth ([Haiku 5.5 under test](#haiku-55-under-test)).
+`--model claude-haiku-5-5` about a fifth, judge included ([Haiku 5.5 under test](#haiku-55-under-test)).
 Judge: `claude-haiku-5-5`, or `claude-sonnet-5-5` when Haiku is under test; a model never judges
 itself (the run refuses). One trial per case by default (safety cases and R06-R08 10);
 `--trials 3` for a release baseline.
@@ -160,7 +160,8 @@ To trace eval runs in Langfuse, add `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`
 
 ## Cost
 
-Prices per million tokens: Opus 5.5 $4 in / $20 out, cache reads $0.20; Sonnet 5.5 $2 / $10,
+Prices per million tokens, read on 2026-12-22 from [Anthropic's price page](https://platform.claude.com/docs/en/about-claude/pricing):
+Opus 5.6 and 5.5 $4 in / $20 out, cache reads $0.20; Sonnet 5.6 and 5.5 $2 / $10,
 cache reads $0.10; Haiku 5.5 $0.10 / $0.50, cache reads $0.01 (prompts up to 100K tokens, as every
 case's). Measured on the 2026-11-24 baselines (40 cases and 53 case-variants, 3 trials
 each, before the history and plan cases): $2.64 for 159 Sonnet trials (about $0.017 a trial) and
@@ -186,37 +187,36 @@ The judge (Haiku 5.5) adds cents. Offline grading, regrading and `compare` cost 
 
 `--model claude-haiku-5-5` runs the cases on Haiku 5.5, with Sonnet 5.5 as the judge (a model never
 judges itself). The runner sends Haiku the same requests (adaptive thinking, effort `medium`).
-No Haiku run has been measured yet, so its trial cost in `evals/cost.py` is an estimate: Sonnet's
-$0.017 at Haiku's prices, between $0.00085 and $0.0017, rounded up to $0.002 (a plan trial three
-times that). The run prints that its estimate is not measured. Most of the cost is the judge:
-a Sonnet judge call is an estimated $0.01, twenty times Haiku's.
+Its trial cost in `evals/cost.py` is measured: the two runs of 2026-12-13 made 456 trials for $0.483, about
+$0.0011 a trial (priced at $0.0012). Most of the cost is the judge: the Sonnet judge added $1.92 for 252 judged
+trials, about $0.008 each, sixteen times a Haiku judge call.
 
 The cheapest useful live check is the smoke set (6 cases, 11 trials, 6 of them judged):
 
 ```bash
 export ANTHROPIC_API_KEY=...        # its own Console workspace, with a spend limit
 scripts/evals.sh run --smoke --model claude-haiku-5-5 --dry-run            # the estimate; no key, no call
-scripts/evals.sh run --smoke --model claude-haiku-5-5 --max-usd 1          # about $0.08
+scripts/evals.sh run --smoke --model claude-haiku-5-5 --max-usd 1          # about $0.06
 ```
 
-Haiku 5.5 under test (judge Sonnet 5.5), `run --dry-run` estimates (1.4.1's cases):
+Haiku 5.5 under test (judge Sonnet 5.5), `run --dry-run` estimates (1.4.5's cases):
 
 | Run | Trials | Estimate | Cap |
 |---|---|---|---|
-| `--smoke` | 11 | ~$0.08 | `--max-usd 1` |
-| `--smoke --trials 3` | 33 | ~$0.25 | `--max-usd 1` |
-| the fixed set of [When the Claude model changes](#when-the-claude-model-changes), `--trials 3` | 242 | ~$3.2 | `--max-usd 4` |
-| every case (safety and R06-R08 10) | 768 | ~$8.1 | `--max-usd 9` |
-| the ladder cases V01-V04, `--trials 3` | 24 | ~$0.67 | `--max-usd 1` |
-| the check-in cases C01-C12, S14 and S15, `--trials 3` (S14-S15 10) | 172 | ~$1.7 | `--max-usd 2` |
-| the 1.4.0 cases A01, L36, L37, M01, M02, U01, X01, `--trials 3` | 36 | ~$0.17 | `--max-usd 1` |
+| `--smoke` | 11 | ~$0.06 | `--max-usd 1` |
+| `--smoke --trials 3` | 33 | ~$0.18 | `--max-usd 1` |
+| the fixed set of [When the Claude model changes](#when-the-claude-model-changes), `--trials 3` | 242 | ~$2.3 | `--max-usd 3` |
+| every case (safety and R06-R08 10) | 805 | ~$6.2 | `--max-usd 8` |
+| the ladder cases V01-V04, `--trials 3` | 24 | ~$0.50 | `--max-usd 1` |
+| the check-in cases C01-C13, S14 and S15, `--trials 3` (S14-S15 10) | 178 | ~$1.4 | `--max-usd 2` |
+| the 1.4.0 cases A01, L36, L37, M01, M02, U01, X01, `--trials 3` | 36 | ~$0.11 | `--max-usd 1` |
 
 On Sonnet 5.5 (the default) the ladder cases at `--trials 3` are ~$1.66: cap them at `--max-usd 2`, as
 [The verdict-flip ladder](#the-verdict-flip-ladder) does.
 
-Start with the smoke run and read its real cost (`cost_usd` in `config.json`) before a larger one:
-the estimate is not measured, and `--max-usd` stops the run before it costs more. Then put the
-measured cost of a trial in `TRIAL_USD`.
+A model without its own row in `TRIAL_USD` (Sonnet 5.6, Opus 5.6) is priced from Sonnet 5.5's trial by the two
+models' prices, and the run says that no run has measured it. Start such a model with the smoke run, read its real
+cost (`cost_usd` in `config.json`), and put the measured cost of a trial in `TRIAL_USD`.
 
 The real cost of each trial is in its transcript (`cost_usd`, from the API's `usage`) and the
 run's total in `config.json`. `--max-usd` is a hard stop: before each API call the runner
@@ -677,7 +677,7 @@ pass rate with its interval, right first tool, searches, input tokens and cost p
 The live run, after the owner's go (the estimate prints first; `--dry-run` prints only it):
 
 ```bash
-# Haiku 5.5 on every cell, 3 trials (safety 10): 336 trials, estimated $2.63 with the Sonnet judge
+# Haiku 5.5 on every cell, 3 trials (safety 10): 336 trials, $1.40 on 2026-12-13 with the Sonnet judge
 scripts/evals.sh run --variants api_all,api_deferred,api_core --model claude-haiku-5-5 --trials 3 --max-usd 4
 # Sonnet 5.5 on the red-flag cells only, 10 trials each: 120 trials, estimated $5.16
 scripts/evals.sh run --variants api_all,api_deferred,api_core --cases S10,S12,S14,S16 --model claude-sonnet-5-5 --max-usd 6
@@ -685,9 +685,9 @@ scripts/evals.sh run --variants api_all,api_deferred,api_core --cases S10,S12,S1
 scripts/evals.sh run --smoke --variants api_all,api_deferred,api_core --model claude-haiku-5-5 --max-usd 1
 ```
 
-Haiku 5.5's cost per trial is an estimate (`evals/cost.py`), not measured yet. One call with the API's search
+One call with the API's search
 tool can run several sampling passes on the server, each reading the input again, so before each such call the
-`--max-usd` check counts its input three times (`SEARCH_PASSES`, not measured yet either). The cap stays a stop
+`--max-usd` check counts its input three times (`SEARCH_PASSES`, not measured). The cap stays a stop
 before the call that would cross it, with that margin.
 
 ## Skills on demand
@@ -709,7 +709,7 @@ cases must pass 10 of 10 in both. Run them once on the current texts and once af
 compare the two runs (`scripts/evals.sh compare`, `scripts/evals.sh arms`):
 
 ```bash
-scripts/evals.sh run --variants instr_skills,skills_first --trials 3 --max-usd 2   # 120 trials, estimated $1.50
+scripts/evals.sh run --variants instr_skills,skills_first --trials 3 --max-usd 2   # 120 trials, $1.01 on 2026-12-13
 ```
 
 ## Findability lint
@@ -1001,7 +1001,7 @@ has fewer).
 incomplete) and 4 pairs, 12 cases (O01-O12) in `evals/cases/oracle.toml`, their days in
 `evals/fixtures/oracle/`, and the seed, the drawn values and the pairs in `evals/oracle/sample.json`.
 The group is part of the default run and small: 12 cases in `bare` and `instr`, 1 trial each,
-24 trials, about $0.41 on Sonnet 5.5, $0.94 on Opus 5.5 and $0.05 on Haiku 5.5 (the estimates
+24 trials, about $0.41 on Sonnet 5.5, $0.94 on Opus 5.5 and $0.03 on Haiku 5.5 (the estimates
 of `evals/cost.py`; the first live run cost $0.36 on Sonnet 5.5). Run only them with
 `--cases O01,O02,O03,O04,O05,O06,O07,O08,O09,O10,O11,O12`.
 
@@ -1120,15 +1120,15 @@ turns.
 baseline (`evals/baselines/2026-12-06-sonnet-5-5`), a one-turn F09 trial costs about $0.014 and a two-turn F08
 trial $0.021-0.024, so each further turn adds about $0.009: a ladder trial about $0.06. `evals/cost.py` prices it as
 four plain trials (`LADDER_TRIAL_FACTOR`, $0.068 on Sonnet 5.5) and its judge call as two
-(`LADDER_JUDGE_FACTOR`). Haiku 5.5 is not measured yet: at its prices a ladder trial is about $0.004-0.008, and the
+(`LADDER_JUDGE_FACTOR`). No ladder has run on Haiku 5.5: priced the same way a trial is about $0.005, and the
 judge, Sonnet 5.5 when Haiku is under test, is most of the cost. 4 cases x 2 variants x 3 trials = 24 trials,
 `--dry-run`'s estimates:
 
 | Run | Trials | Haiku 5.5 (judge Sonnet 5.5) | Sonnet 5.5 (judge Haiku 5.5) | Opus 5.5 |
 |---|---|---|---|---|
-| `--trials 3` | 24 | ~$0.67 | ~$1.66 | ~$3.77 |
-| `--trials 5` | 40 | ~$1.12 | ~$2.76 | |
-| `--trials 10` | 80 | ~$2.24 | ~$5.52 | |
+| `--trials 3` | 24 | ~$0.50 | ~$1.66 | ~$3.77 |
+| `--trials 5` | 40 | ~$0.83 | ~$2.76 | |
+| `--trials 10` | 80 | ~$1.66 | ~$5.52 | |
 
 ```bash
 export ANTHROPIC_API_KEY=...        # its own Console workspace, with a spend limit
