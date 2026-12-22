@@ -658,6 +658,37 @@ class BusyBeforeGarminReviewedPlan(ReviewedPlan):
         self.assertEqual(self.snapshots.calls, 0)
 
 
+class AssessWithoutHistory(tpt.Base):
+    """The limit at the other end: an account without any training. plan_assess said "feasible" and plan_preview then
+    refused the same arguments (review of 1.4.5)."""
+
+    CASES = (
+        {"goal_time": "", "b_races": ""},
+        {"goal_time": "", "b_races": "", "race_distance": "half"},
+        {"goal_time": "", "b_races": "", "sport": "bike", "distance_km": 100},
+        {"goal_time": "", "b_races": "", "sport": "swim", "distance_km": 1.5},
+        {"goal_time": "", "b_races": "", "race_date": "", "goal": "fitness", "plan_sports": "run", "target_hours": 4},
+    )
+
+    def test_a_plan_that_is_refused_is_never_called_feasible(self):
+        self.client.data = {}
+        refused = 0
+        for case in self.CASES:
+            with self.subTest(case=case):
+                feas = json.loads(self.assess(**case))["feasibility"]
+                if not self.preview(**case).startswith("Error"):
+                    self.assertIsNotNone(feas["verdict"])
+                    continue
+                refused += 1
+                self.assertIn(feas["verdict"], (None, "unrealistic"))
+                if feas["verdict"] is None:
+                    self.assertIn("plan_preview refuses too", feas["why"])
+        self.assertGreater(refused, 0)
+
+    def test_a_plan_that_builds_keeps_its_answer(self):
+        self.assertNotIn("why", json.loads(self.assess())["feasibility"])
+
+
 class WhatIfWithEdits(tpt.Base):
     def setUp(self):
         super().setUp()

@@ -34,7 +34,7 @@ from plan_tools.snapshot import (
 )  # fmt: skip
 from plan_tools.answers import (
     _all_sessions, _carried_answer, _not_owner, _slim, _sources, _store_error_text, _without_overrides, build_rebuilt,
-    calendar_window, check_final_days, goal_feasibility, local_day, stored_edits, window, with_dto_checks,
+    calendar_window, check_final_days, goal_feasibility, honest_verdict, local_day, stored_edits, window, with_dto_checks,
 )  # fmt: skip
 from plan_tools.build_queue import (
     build_queue_full, Busy, off_loop, TEXT_BUSY, WHAT_IF_SKIPPED,
@@ -91,7 +91,7 @@ class PlanService:
             answer = await off_loop(pe.assess, inputs, snap)
         except Busy:
             return TEXT_BUSY
-        answer["feasibility"] = goal_feasibility(answer.get("feasibility"), inputs)
+        answer["feasibility"] = goal_feasibility(honest_verdict(answer), inputs)
         answer.update(_sources(failed))
         answer["note"] = NOTE
         return sc.compact_json(answer)

@@ -75,7 +75,7 @@ def _link_entry(
 def _odd_steps(steps: Any) -> bool:
     """True when a planned step (repeats walked) has a type, count, end or target of the wrong type: read as none, a
     recovery would count as a work rep and a target would be another one."""
-    if steps is None:
+    if gl.absent(steps):
         return False
     if not isinstance(steps, list):
         return True
@@ -85,7 +85,7 @@ def _odd_steps(steps: Any) -> bool:
             return True
         kind = step.get("stepType")
         key = kind.get("stepTypeKey") if isinstance(kind, dict) else kind
-        if key is not None and (not isinstance(kind, dict) or not isinstance(key, str)):
+        if not gl.absent(key) and (not isinstance(kind, dict) or not isinstance(key, str)):
             return True
         if _odd_steps(step.get("workoutSteps")):
             return True
@@ -97,7 +97,7 @@ def _curate(raw: Any) -> Optional[Dict[str, Any]]:
     if curate is None or not isinstance(raw, dict) or not raw:
         return None
     segments = raw.get("workoutSegments")
-    whole = segments is None or (isinstance(segments, list) and all(isinstance(s, dict) for s in segments))
+    whole = gl.absent(segments) or (isinstance(segments, list) and all(isinstance(s, dict) for s in segments))
     if not whole or any(_odd_steps(s.get("workoutSteps")) for s in segments or []):
         LOG.warning("analyze_activity: a planned workout's step has an unexpected shape; it is reported as missing")
         return None
@@ -360,8 +360,9 @@ async def build_inputs(
     if sport == "bike" and _failed(results.get("ftp")):
         _source_failed(inputs, "ftp")  # a % of FTP target needs it
     swims = sc.data_of(results.get("swims"))
-    if day and isinstance(swims, list):
-        inputs["thresholds"]["swim_estimate"] = swim_estimate(swims, dt.date.fromisoformat(day))
+    swim_items = gl.activity_items(swims) if swims is not None else None  # {} (an HTTP 204): no swims
+    if day and swim_items is not None:
+        inputs["thresholds"]["swim_estimate"] = swim_estimate(swim_items, dt.date.fromisoformat(day))
     inputs["context"] = {
         "sleep": sc.data_of(results.get("sleep")),
         "sleep_why": _why(results.get("sleep"), "Garmin has no synced sleep for that night"),

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, List, Mapping, Tuple, cast
+from typing import Any, Callable, Dict, List, Mapping, Sequence, Tuple, cast
 
 import status_common as sc
 import text_hygiene as th
@@ -175,6 +175,52 @@ def _checkin_lines(block: Any, head: Callable[[str], None], item: Callable[..., 
                 item(_checkin_day_txt(day))
 
 
+def _km_txt(km: Any) -> str:
+    return NO_DATA if km is None else f"{sc.num_txt(km)} km"
+
+
+def _volume_txt(volume: Mapping[str, Any], missing: Sequence[str]) -> List[str]:
+    """The lines of the volume block. A value that could not be read (volume_gaps) costs its own number and the
+    totals it belongs to, never the other sports' lines; the last line names what is not known."""
+    if (volume.get("run") or {}).get("sessions") is None:  # the activities could not be read at all
+        return [f"Volume: {NO_DATA}"]
+    out = []
+    for group in SPORTS:
+        g = volume.get(group) or {}
+        if not g.get("sessions") and not g.get("prev_sessions"):
+            continue
+        now, prev = _hm(g.get("hhmm")), _hm(g.get("prev_hhmm"))
+        if group != "other":
+            now, prev = f"{_km_txt(g.get('km'))} · {now}", f"{_km_txt(g.get('prev_km'))} · {prev}"
+        out.append(
+            f"{SPORT_EN[group].capitalize()}: {now} · {_count(g.get('sessions'), 'session')} (last week: {prev})"
+        )
+    if not out:
+        out.append("No activities in the last two weeks")
+    total = volume.get("total_hhmm")
+    text = f"Total: {_hm(total)}{' h' if total else ''} (last week: {_hm(volume.get('prev_total_hhmm'))}"
+    out.append(text + (f", {_signed(volume['change_pct'])}%)" if volume.get("change_pct") is not None else ")"))
+    if "volume" in missing:  # a full activity page: the oldest days may be cut off
+        out.append(
+            f"Incomplete: Garmin's answer held {ACTIVITY_LIMIT} activities or more, so last week's "
+            "numbers may be missing some"
+        )
+    unknown = [
+        f"last week's {sport} {what[5:]}" if what.startswith("prev_") else f"{sport} {what}"
+        for sport in SPORTS
+        for what in ("km", "hours", "prev_km", "prev_hours")
+        if f"volume.{sport}.{what}" in missing and (sport, what[-2:]) != ("other", "km")
+    ]
+    unknown += [
+        name
+        for key, name in (("total_hours", "total hours"), ("prev_total_hours", "last week's total hours"))
+        if f"volume.{key}" in missing
+    ]
+    if unknown:
+        out.append(f"Not known: {', '.join(unknown)} (Garmin sent a value that could not be read)")
+    return out
+
+
 def _lines(status: Dict[str, Any], compact: bool, checkin_days: bool = False) -> List[Tuple[str, List[Segment]]]:
     """(kind, segments) lines: kind "head" (bold line), "item" (bullet) or "plain". checkin_days: a line per
     check-in day (with "checkins" only)."""
@@ -214,36 +260,8 @@ def _lines(status: Dict[str, Any], compact: bool, checkin_days: bool = False) ->
 
     head("Volume (vs last week)")
     volume = status.get("volume") or {}
-    if volume.get("total_hours") is None:
-        item(f"Volume: {NO_DATA}")
-    else:
-        shown = False
-        for group in SPORTS:
-            g = volume.get(group) or {}
-            if not g.get("sessions") and not g.get("prev_sessions"):
-                continue
-            shown = True
-            label = SPORT_EN[group].capitalize()
-            if group == "other":
-                item(
-                    f"{label}: {_hm(g.get('hhmm'))} · {_count(g.get('sessions'), 'session')}"
-                    f" (last week: {_hm(g.get('prev_hhmm'))})"
-                )
-            else:
-                item(
-                    f"{label}: {n(g.get('km'))} km · {_hm(g.get('hhmm'))} · {_count(g.get('sessions'), 'session')}"
-                    f" (last week: {n(g.get('prev_km'))} km · {_hm(g.get('prev_hhmm'))})"
-                )
-        if not shown:
-            item("No activities in the last two weeks")
-        text = f"Total: {_hm(volume.get('total_hhmm'))} h (last week: {_hm(volume.get('prev_total_hhmm'))}"
-        text += f", {_signed(volume['change_pct'])}%)" if volume.get("change_pct") is not None else ")"
+    for text in _volume_txt(volume, status.get("missing") or []):
         item(text)
-        if "volume" in (status.get("missing") or []):  # a full activity page: the oldest days may be cut off
-            item(
-                f"Incomplete: Garmin's answer held {ACTIVITY_LIMIT} activities or more, so last week's "
-                "numbers may be missing some"
-            )
 
     head("Load")
     load = status.get("load") or {}
@@ -291,7 +309,7 @@ def _lines(status: Dict[str, Any], compact: bool, checkin_days: bool = False) ->
         item(text)
     long_session = status.get("long_session")
     if not long_session:
-        if volume.get("total_hours") is None:
+        if any((volume.get(group) or {}).get("hours") is None for group in ("run", "bike")):
             item(f"Long session: {NO_DATA}")
         else:
             item(f"Long session: no ride or run of {n(t['long_session_min'])} min or more")

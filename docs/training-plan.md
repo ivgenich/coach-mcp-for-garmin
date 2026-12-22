@@ -98,7 +98,9 @@ calendar already fills shows few of the plan's own; answered, never stored),
 uses: a plan without runs (a swim or bike race alone) leaves out `run_days`, `long_run_day`,
 `quality_per_week`, `max_long_km` and `long_share`, which it never uses (the stored version keeps them, as
 `content_hash` counts them). `plan_assess` lists a VO2max
-Garmin did not give in `missing` (`vo2max`), as it lists the threshold speed.
+Garmin did not give in `missing` (`vo2max`), as it lists the threshold speed. When no plan can be built from the same
+arguments (an account with no training yet), `plan_assess` gives `feasibility.verdict` null with the reason in
+`feasibility.why`, since `plan_preview` refuses them too (since 1.4.5; before, it could say `feasible`).
 
 ### Session keys
 

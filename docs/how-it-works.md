@@ -168,7 +168,9 @@ Names, descriptions and notes come from you or from apps
 and coaches linked to your Garmin account. Before they reach Claude, the server removes
 invisible and control characters, caps their length and replaces most links and HTML tags
 with `[link]` and `[html]` (`ext/text_hygiene.py`); `<tel:...>` or any other `<scheme:...>` too, except workout
-notation such as `<HR:150>`. Every other text value of an upstream
+notation: a training word with a target (`<HR:<150>`, `<Tempo:20min>`, `<Pace:4:30/km>`), or another word with a short
+target that has a unit (`<Brick:20min>`). A link a phone or computer opens (`<tel:...>`, `<sms:...>`) always goes.
+Every other text value of an upstream
 answer (an id, an enum word such as a FIT file's `sport`) loses its invisible characters and its
 markdown images (reference-style ones too, the `]:` of a link definition, and any `![` left becomes `! [`),
 markdown links, most HTML tags (the ones that can load or link something, such as `a`, `img`, `iframe` and

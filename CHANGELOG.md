@@ -39,14 +39,24 @@ and so what a MAJOR, MINOR or PATCH release may change:
 ### Fixed
 
 - One Garmin field of an unexpected type no longer fails `get_daily_status`, `get_weekly_status`, `compare_periods`,
-  `analyze_activity` or `get_course_profile`: what it belongs to is null and listed as missing. The history stores a
-  day with an unreadable duration or distance as unknown, no longer as 0.
+  `analyze_activity` or `get_course_profile`. The value is null or left out, never read as 0, a total it belongs to is
+  null, and `missing` names it, yesterday's sessions in `get_daily_status` included. An activity whose day or sport
+  cannot be read leaves the week or the period without totals. An empty value (an empty text, an empty answer) reads as
+  absent, as before. The history stores a day with an unreadable duration or distance as unknown, no longer as 0.
+- `plan_assess` no longer calls a goal `feasible` when no plan can be built, as on an account without any training: the
+  verdict is null and `feasibility.why` says why.
+- The weekly text keeps the other sports' lines when one activity's duration or distance cannot be read, and says which
+  numbers are not known.
+- The morning report recipe shows the doctor sentence above everything on a red-flag day, without a recommendation, and
+  on other days what capped the recommendation, `symptom_note` and `race_note`; its routine stores a red flag logged
+  after the first run.
 - The weekly decoupling no longer shows another leg's drift for a leg of a multisport file.
 - An activity with very many laps no longer takes seconds to analyse.
 
 ### Security
 
-- Links of any scheme (`<tel:...>`) are removed from names and notes, and a long sentence in another text field is cut
+- Links of any scheme (`<tel:...>`) are removed from names and notes (workout notation such as `<Tempo:20min>` or
+  `<HR:<150>` stays), and a long sentence in another text field is cut
   at 500 characters.
 
 ## [1.4.4] - 2026-12-22

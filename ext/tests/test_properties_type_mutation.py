@@ -8,7 +8,7 @@ another type (or a number no sensor gives) and builds the report. Three things h
 - it is built: one odd field costs that field, not the report (a course that is wholly unusable raises, on purpose);
 - it is strict JSON: no NaN or Infinity;
 - it is honest: a number that differs from the untouched report's comes with a new entry in "missing". A value that
-  went away needs none here (null says so itself).
+  went away needs none here (null says so itself), and neither does "", 0 or an empty answer.
 
 A fixed seed, so every run sees the same cases: a sample of (field, odd value) pairs, each at one random item of
 its list or date. MUTATION_ALL=1 tries every pair (a minute or two; run it after a change to a parser).
@@ -39,6 +39,8 @@ import test_weekly_status as weekly_support
 ALL = os.environ.get("MUTATION_ALL") == "1"
 SEED = 145
 ODD = ("odd", 7, True, [], [1], ["x"], {}, {"a": 1}, 1e308, float("inf"), float("nan"), 10**400)
+# Ordinary empty values, read as null: the report is built, and the number that went away needs no word.
+EMPTY = ("", 0)
 VOLATILE = {"generated_at", "sources", "thresholds", "missing"}
 
 
@@ -54,7 +56,7 @@ def odd_for(value):
     """The odd values for a place: another type than its own, or a number out of any range; a null place none (what
     Garmin would put there is not known from the fixture)."""
     if value is None:
-        return []
+        return list(EMPTY)
     number = isinstance(value, (int, float)) and not isinstance(value, bool)
     out = []
     for odd in ODD:
@@ -65,7 +67,15 @@ def odd_for(value):
         if isinstance(value, bool) and isinstance(odd, (int, float)):
             continue
         out.append(odd)
-    return out
+    return out + list(EMPTY)
+
+
+def is_empty(path, value, odd):
+    """Whether `odd` is an ordinary empty value at `path`, where `value` was: "" or 0, or {} for a whole answer that is
+    a list (an HTTP 204 reads as that)."""
+    if odd == {}:
+        return len(path) == 1 and isinstance(value, list)
+    return any(type(odd) is type(e) and odd == e for e in EMPTY)
 
 
 def replaced(root, path, value):
@@ -126,7 +136,10 @@ class Base(unittest.TestCase):
                     continue
                 json.dumps(answer, allow_nan=False)
                 changed = {p: v for p, v in numbers(answer).items() if want.get(p) != v}
-                if changed and not missing_of(answer) - gaps:
+                before = root
+                for key in path:
+                    before = before[key]
+                if changed and not is_empty(path, before, odd) and not missing_of(answer) - gaps:
                     self.fail(f"numbers changed and nothing is missing: {dict(list(changed.items())[:4])}")
 
 

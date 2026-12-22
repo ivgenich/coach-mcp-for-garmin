@@ -21,6 +21,7 @@ import ipaddress
 import json
 import logging
 import re
+import unicodedata
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
@@ -39,11 +40,19 @@ DROPPED = re.compile(
 )
 # A markdown inline link or image opener: "[text](". clean_free_text leaves none.
 LINK_OPENER = re.compile(r"\[[^\[\]]*\]\(")
-# An autolink: "<", a scheme of 2 to 32 characters, ":" and no space or "<" before the ">" (CommonMark 6.5). Only
-# workout notation, a known word and a number, may keep that shape. Written apart from text_hygiene's patterns.
-AUTOLINK = re.compile(r"<([A-Za-z][A-Za-z0-9+.\-]{1,31}):([^\s<>]*)>")
+# An autolink: "<", a scheme of 2 to 32 characters, ":" and no space before the ">" (CommonMark 6.5; a "<" too,
+# for "<HR:<150>"). Only workout notation, a word and a training target, may keep that shape. Written apart from text_hygiene's patterns.
+AUTOLINK = re.compile(r"<([A-Za-z][A-Za-z0-9+.\-]{1,31}):([^\s>]*)>")
 NOTATION_WORD = re.compile(
     r"(?:max|lt)?(?:hr|hrr|hrmax|ftp|cp|css|rpe|pace|power|watts?|cadence|spm|rpm|swolf|sets?|reps?|rest|zone|z\d)"
+    r"|tempo|easy|laps?|if|tss|np|lt[12]?|vo2(?:max)?|km|threshold|steady|interval|recovery|warm-?up|cool-?down"
+)
+# What such a value may be made of: a number or a zone in it, and "/" only before a unit. No "//", "@", "?" or "#".
+NOTATION_VALUE = re.compile(r"[<>]?(?=[^/]*[0-9])[0-9a-z.,:;%()x*+\-_~=]{1,40}(?:/[0-9]{0,4}[a-z]{1,4})?")
+# Schemes a phone or a computer opens, whatever the value: never notation.
+OPENED = frozenset(
+    "tel sms smsto mms mailto whatsapp facetime skype callto sip sips geo maps tg viber slack vscode intent market "
+    "shortcuts file data javascript vbscript zoommtg spotify".split()
 )
 DEFAULT_PORTS = {"http": 80, "https": 443}
 # JSON nesting well inside what json.loads and json.dumps take on Python 3.10 and 3.12.
@@ -100,13 +109,19 @@ def check_origin_header(data: bytes) -> None:
 # --- free_text ------------------------------------------------------------------------------------------
 
 
+def _is_notation(word: str, value: str) -> bool:
+    """A training word with a target or nothing after it, or another word with a short target that is no bare number. A
+    full-width character of the value reads as its plain one, as in clean_free_text."""
+    value = unicodedata.normalize("NFKC", value)
+    if NOTATION_WORD.fullmatch(word):
+        return not value or NOTATION_VALUE.fullmatch(value) is not None
+    clear = len(value) <= 16 and re.search(r"[0-9][a-z%/]|z[0-9]", value) is not None
+    return clear and word.isalnum() and word not in OPENED and NOTATION_VALUE.fullmatch(value) is not None
+
+
 def _autolinks(text: str) -> List[str]:
     """The autolinks a markdown client would make of `text`, workout notation left out."""
-    return [
-        m.group()
-        for m in AUTOLINK.finditer(text)
-        if not (NOTATION_WORD.fullmatch(m.group(1).lower()) and m.group(2)[:1].isdigit() and "/" not in m.group(2))
-    ]
+    return [m.group() for m in AUTOLINK.finditer(text) if not _is_notation(m.group(1).lower(), m.group(2).lower())]
 
 
 def check_free_text(data: bytes) -> None:

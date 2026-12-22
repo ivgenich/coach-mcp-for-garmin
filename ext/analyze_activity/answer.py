@@ -9,6 +9,7 @@ import statistics
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import daily_status as ds
+import garmin_lists as gl
 import status_common as sc
 
 from analyze_activity.rules import (
@@ -113,7 +114,7 @@ def context_block(day: str, raw: Mapping[str, Any], missing: Missing, key_mode: 
                 "score": _r(_pos(snap.get("score"))),
                 "level": level if re.fullmatch(r"[A-Z_]{1,20}", level) else None,
             }
-    prev = raw.get("previous")
+    prev = gl.activity_items(raw["previous"]) if raw.get("previous") is not None else None
     if not isinstance(prev, list) or not all(isinstance(a, dict) for a in prev):
         _miss(
             missing, "context.previous_day", raw.get("previous_why") or "the day before's activities could not be read"

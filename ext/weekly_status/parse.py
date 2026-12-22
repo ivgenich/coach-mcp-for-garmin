@@ -122,7 +122,8 @@ def _select_device(latest: Any, devices: Any) -> Tuple[Dict[str, Any], Optional[
     # With a record or its marker unreadable, another device's load could be taken for the athlete's: none then.
     for record in latest.values():
         marker = record.get("primaryTrainingDevice") if isinstance(record, dict) else None
-        if not (record is None or isinstance(record, dict)) or not (marker is None or isinstance(marker, bool)):
+        no_marker = gl.absent(marker) or isinstance(marker, (int, float)) and marker == 0
+        if not (gl.absent(record) or isinstance(record, dict)) or not (no_marker or isinstance(marker, bool)):
             return {}, None, None
     try:
         from garmin_mcp.training import _select_training_device
@@ -178,12 +179,12 @@ def parse_training_status(raw: Any, devices: Any = None) -> Dict[str, Any]:
 
 
 def _odd_entry(item: Any) -> bool:
-    """True for a calendar entry with a field that is there and is not what it should be (absent and null are
-    normal, and so is a text that is no date)."""
+    """True for a calendar entry with a field that is there and is not what it should be (absent, null and "" are
+    normal, and so are a text that is no date and a link to 0)."""
     if not isinstance(item, dict):
         return True
     kinds = {"isRestDay": (bool, int), "scheduleDate": (str,), "workoutType": (str,)}
-    if any(item.get(key) is not None and not isinstance(item[key], kind) for key, kind in kinds.items()):
+    if any(not gl.absent(item.get(key)) and not isinstance(item[key], kind) for key, kind in kinds.items()):
         return True
     return gl.odd_id(item.get("associatedActivityId"))
 
@@ -199,7 +200,7 @@ def parse_schedule(raw: Any, start: dt.date, end: dt.date) -> Optional[List[Dict
     if not isinstance(raw, dict) or raw.get("errors") or not isinstance(raw.get("data"), dict):
         return None
     items = raw["data"].get("workoutScheduleSummariesScalar")
-    items = [] if items is None else items
+    items = [] if gl.absent(items) else items
     if not isinstance(items, list):
         return None
     out = []
@@ -211,7 +212,7 @@ def parse_schedule(raw: Any, start: dt.date, end: dt.date) -> Optional[List[Dict
         day = _iso_day(item.get("scheduleDate"))
         if day is None or not start <= day <= end:
             continue
-        linked = item.get("associatedActivityId")
+        linked = sc.path_int_id(item.get("associatedActivityId"))
         out.append(
             {
                 "date": day,
@@ -293,13 +294,13 @@ def parse_gear(raw: Any) -> List[Dict[str, Any]]:
 
 # --- what could not be read -----------------------------------------------------
 #
-# Absent and null are normal and need no word: a night without a sync, a weigh-in without body fat. A value that is
+# Absent, null and "" are normal and need no word: a night without a sync, a weigh-in without body fat. A value that is
 # there and is something else than it should be is left out above; these say so, for the report's "missing".
 
 
 def _off(value: Any, kind: Any) -> bool:
     """True for a value that is there and is not of its kind (a type, or "number")."""
-    if value is None:
+    if gl.absent(value):
         return False
     return gl.odd_number(value) if kind == "number" else not isinstance(value, kind)
 

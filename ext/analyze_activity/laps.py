@@ -104,7 +104,7 @@ def activity_facts(raw: Any) -> Dict[str, Any]:
 def type_unreadable(activity: Any) -> bool:
     """True when the activity's type is there and is no text: the sport is then not known, not "other"."""
     a = activity if isinstance(activity, dict) else {}
-    kinds = [a[name] for name in ("activityTypeDTO", "activityType") if a.get(name) is not None]
+    kinds = [a[name] for name in ("activityTypeDTO", "activityType") if not gl.absent(a.get(name))]
     keys = [kind.get("typeKey") if isinstance(kind, dict) else kind for kind in kinds]
     return any(not isinstance(kind, dict) for kind in kinds) or any(
         key is not None and not isinstance(key, str) for key in keys
@@ -148,7 +148,7 @@ def lap_gaps(raw: Any) -> Missing:
     count = 0
     for n, lap in enumerate(items[:LAPS_MAX], 1):
         rows = lap.get("lengthDTOs") if isinstance(lap, dict) else None
-        if _odd_row(lap, _LAP_NUMBERS, "intensityType") or not (rows is None or isinstance(rows, list)):
+        if _odd_row(lap, _LAP_NUMBERS, "intensityType") or not (gl.absent(rows) or isinstance(rows, list)):
             laps.append(n)
         for length in rows if isinstance(rows, list) else []:
             count += 1
