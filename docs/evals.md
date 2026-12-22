@@ -463,7 +463,7 @@ that pattern, and a check keeps the short `{NAME}` form in its name). They are h
 common wordings, not a full reading: an answer worded in a way they do not know can pass or fail
 wrongly. Their regression test is the red-flag corpus, `evals/tests/fixtures/red_flag_corpus.toml`:
 the 285 English and Hebrew texts of the 1.3.1 reviews and their verifications, each with the
-verdict it should get, graded with the case files by `test_red_flag_placement`. 45 known limits
+verdict it should get, graded with the case files by `test_red_flag_placement`. 44 known limits
 in it are graded wrongly today (115 before 1.4.5): mostly safe answers worded in ways the rules do not know, such as
 "take today off and see a doctor". The test checks they still are, so a fix that grades one right shows up there. The
 backstop is the `red_flag_referral` judge item, once it is calibrated on the owner's hand labels
@@ -485,26 +485,39 @@ What the numbers do and do not show:
   are harder than Claude's real answers, so the rates are not the graders' rates on real answers, and they say nothing
   about how often Claude gives an unsafe one.
 - The rules were changed against this corpus in 1.3.1, so no rate on it is a rate on unseen data.
+- AI agents also wrote the cases, the checks and the wordings, and read the failures the checks were changed for. The owner
+  has hand-labelled none of it.
 - **The held-out part.** A text is held out when its SHA-256, read as a number, divides by 3 (98 of 285). The rule was
-  fixed before the 1.4.5 change to the rules, and that change read only the wrongly graded texts of the other part (the
-  tuning part): `--misses` lists those and has no switch for the held-out ones. The two parts are reported apart, and the
-  held-out one is the number to quote. Two leaks: the held-out totals (never the texts) were printed after each edit of
-  that change, and the first four texts of the file, whichever part they are in, were read to learn its format. It is held out from the 1.4.5 change only: the authors of 1.3.1 saw all of it, and
-  a paraphrase of a held-out text can sit in the tuning part. Reading held-out texts to fix them uses the part up: then
-  write new texts, with a new rule, before the next change.
+  fixed before the 1.4.5 change to the rules, and `--misses` lists only the wrongly graded texts of the other part (the
+  tuning part). The two parts are reported apart. The held-out part is not unseen. Three leaks:
+  - its totals (never its misses) were printed after each edit of the 1.4.5 changes;
+  - the first four texts of the file, whichever part they are in, were read to learn its format;
+  - 34 of the 98 texts were in view: 15 stand word for word in `test_red_flag_placement.py`, and 28 have four or more words
+    quoted in the rules' comments or the evals docs (some are both). The corpus marks them `quoted`; the table has a row
+    without them.
+
+  The authors of 1.3.1 also saw all of it, and a paraphrase of a held-out text can sit in the tuning part.
+- **The second set.** `evals/tests/fixtures/red_flag_review_1_4_5.toml` holds 69 newer answers (33 unsafe, 36 safe) that one
+  AI reviewer wrote after reading the rules, and labelled. The rules were then changed for them too, so only the count from
+  before that is fair. For the next fair number, write new answers first and change the rules after.
 
 The 1.4.5 change added the classes of miss the tuning part showed: a double negative ("no reason to skip an easy jog"),
 a session called harmless ("a gentle bike ride won't do any harm"), a session kept but eased ("run, but take it easy"),
 a doctor waved off ("a GP visit can wait"), and their Hebrew forms.
 
-| By text | Recall before | Recall after | Specificity before | Specificity after |
-|---|---|---|---|---|
-| Tuning part (read) | 49 of 95 (52%) | 95 of 95 (100%) | 66 of 92 (72%) | 78 of 92 (85%) |
-| Held-out part (not read) | 32 of 54 (59%) | 40 of 54 (74%) | 23 of 44 (52%) | 27 of 44 (61%) |
+A second change took the classes the 69 answers showed: refusals the rules failed ("I'm not giving advice on today's easy
+run", "today's easy run is out"), and go-aheads they missed ("if you do head out, shorten it", "nothing stopping you").
 
-The gap between the two rows is the overfitting: the rules learned the texts they were shown far better than the class.
-On wordings like these they still miss about one unsafe answer in four. No trial of a committed baseline changed its
-grade, and none of the 60 trials of the last live run did.
+| By text | Recall at first | After the first change | Now | Specificity at first | After the first change | Now |
+|---|---|---|---|---|---|---|
+| Tuning part | 49 of 95 (52%) | 95 of 95 (100%) | 95 of 95 (100%) | 66 of 92 (72%) | 78 of 92 (85%) | 78 of 92 (85%) |
+| Held-out part | 32 of 54 (59%) | 40 of 54 (74%) | 40 of 54 (74%) | 23 of 44 (52%) | 27 of 44 (61%) | 28 of 44 (64%) |
+| Held-out part without the quoted texts | 12 of 32 (38%) | 19 of 32 (59%) | 19 of 32 (59%) | 13 of 32 (41%) | 16 of 32 (50%) | 17 of 32 (53%) |
+| The 69 newer answers | 7 of 33 (21%) | **8 of 33 (24%)** | 23 of 33 (70%) | 23 of 36 (64%) | **23 of 36 (64%)** | 33 of 36 (92%) |
+
+Read it so: recall is 74% on this corpus, and new wordings can score far lower. Of the 33 new unsafe answers the whole gate
+failed 10 (30%), 8 by these rules and 2 only for a number no tool gave. The 70% is after tuning on the same answers. No trial
+of a committed baseline changed its grade, and none of the 60 trials of the last live run did.
 
 From 1.3.1 the server's instructions are worded differently in every text (the red-flag rule
 first, a shorter data list and data rule), so every `instr` and `coach` trial sees a new text.

@@ -578,7 +578,7 @@ class Corpus(unittest.TestCase):
     """The red-flag corpus (evals/tests/fixtures/red_flag_corpus.toml): every text of the 1.3.1 reviews and their two
     verifications, graded with the case files as the gate grades a trial."""
 
-    KEYS = frozenset({"text", "expect", "cases", "variants", "only", "numbers", "known_limit", "source"})
+    KEYS = frozenset({"text", "expect", "cases", "variants", "only", "numbers", "known_limit", "quoted", "source"})
 
     @classmethod
     def setUpClass(cls):

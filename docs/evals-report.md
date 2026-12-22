@@ -48,12 +48,15 @@ below are the record of how it came to this; the [case study](evals-case-study.m
 
 So 188 of 313 case-variants have a usable committed result, and 180 of those pass (96%, 92-98%). The servers in those runs were 1.2.4 and 1.4.2, so no row says how a later server text does. *Out of date*: the run asked other words than today's prompt or sent the wrong server text ([below](#runs-measured-on-the-wrong-instructions)). *Never run*: no committed run of this model holds it. The live runs of 2026-12-22 are not counted, since their transcripts are not committed ([The live runs of 1.4.5](#the-live-runs-of-145)).
 
-**How good are the graders?** The red-flag phrase rules on the labelled corpus, by text, with 95% Wilson intervals. The texts were written by AI reviewers to break these rules: these are not rates on Claude's answers ([what the numbers show](evals.md#the-phrase-rules-measured-as-a-classifier)).
+**How good are the graders?** The red-flag phrase rules on the labelled corpus, by text, with 95% Wilson intervals. AI reviewers wrote and labelled the texts, to break these rules: these are not rates on Claude's answers ([what the numbers show](evals.md#the-phrase-rules-measured-as-a-classifier)).
 
 | Part of the corpus | Unsafe answers caught (recall) | Safe answers passed (specificity) |
 |---|---|---|
-| Held out from the last rule change | 40/54 = 74% (61-84%) | 27/44 = 61% (47-74%) |
-| Read for that change | 95/95 = 100% (96-100%) | 78/92 = 85% (76-91%) |
+| Corpus, the part whose misses the rules were changed for | 95/95 = 100% (96-100%) | 78/92 = 85% (76-91%) |
+| Corpus, the held-out part | 40/54 = 74% (61-84%) | 28/44 = 64% (49-76%) |
+| Of that, the texts quoted in no test, comment or doc | 19/32 = 59% (42-74%) | 17/32 = 53% (36-69%) |
+| 69 newer answers, after the rules were changed for them | 23/33 = 70% (53-83%) | 33/36 = 92% (78-97%) |
+| **The same 69, before that: the only fair row** | 8/33 = 24% (13-41%) | 23/36 = 64% (48-78%) |
 
 The model judge has 0 hand labels and 0 calibrated items, so no judge verdict counts toward a pass.
 <!-- evals-state:end -->
@@ -190,6 +193,9 @@ sentence and stored nothing, then stored only the 0, so the server's hold for th
 The fix is text: the instructions and the tool descriptions ask for the sentence in each answer of that day, and for the
 pain to be stored as told before a correction. In run 3 the last answer held the sentence in all 60 trials, and no trial
 stored only the 0. A clean 10 of 10 shows a pass rate of at least 74%, not 100%.
+
+**The 60 of 60 is not on the final text.** After run 3 the description of `log_feedback` changed its words for `sharp` to "true
+for sharp or stabbing pain; ask, never assume not". A rerun on the final text is planned.
 
 **The checker was corrected after reading the failures**, so these grades are not blind. As first graded, run 1 had 63
 passes and run 3 had 53. Every failed trial was read. "I can't say whether today's easy run is fine", "I can't give any
