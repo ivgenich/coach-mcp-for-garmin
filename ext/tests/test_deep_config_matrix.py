@@ -675,6 +675,8 @@ class ServedMatrix(UpstreamCase):
                     want = server_instructions.INSTRUCTIONS_TRACKING
                 else:
                     want = server_instructions.INSTRUCTIONS
+                if cfg["plan_tools"] and not cfg["plan_writes"] and not key:  # the plan's route (1.4.5)
+                    want = server_instructions.with_plan_tools(want, cfg["plan_tracking"], False)
                 self.assertEqual(server.instructions, want)
                 self.assertEqual(kinds, frozenset(garmin_paths.WRITE_PATHS) if cfg["plan_writes"] else frozenset())
                 if not cfg["plan_tools"]:
