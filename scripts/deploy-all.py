@@ -49,6 +49,7 @@ DEPLOYED = "deployed"
 UNDONE = "deploy-failed"  # deploy.sh's last_deploy reads it too: the deploy recorded before it never went live
 MADE = "deployment"  # the id of the Railway deployment that the deploy recorded before it made
 OVERRIDE = "freeze-override"
+OUTSIDE_TIMEOUT_S = 300  # the most scripts/test-connector.sh gets for its answer
 
 
 class Stop(Exception):
@@ -202,7 +203,11 @@ class Deploy:
         else:
             print(f"\n=== {service.target} ({service.name}): deploying", flush=True)
             command = ["bash", os.path.join(ROOT, "scripts", "deploy.sh"), *service.flags, *self.passed_on]
-            code = subprocess.run(command, cwd=ROOT).returncode
+            try:
+                code = subprocess.run(command, cwd=ROOT).returncode
+            except KeyboardInterrupt:  # the upload may have begun: the way back must name this service
+                service.tried = True
+                raise
             if code:
                 try:
                     service.tried = service.newest()[0] != before
@@ -273,15 +278,18 @@ class Deploy:
         if not url:
             raise Stop("the app has no public address")
         env = {k: v for k, v in os.environ.items() if k != "MCP_BEARER_TOKEN"}
-        done = subprocess.run(
-            ["bash", os.path.join(ROOT, "scripts", "test-connector.sh"), url],
-            cwd=ROOT,
-            env=env,
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            timeout=300,
-        )
+        try:
+            done = subprocess.run(
+                ["bash", os.path.join(ROOT, "scripts", "test-connector.sh"), url],
+                cwd=ROOT,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=OUTSIDE_TIMEOUT_S,
+            )
+        except subprocess.TimeoutExpired:
+            raise Stop(f"from outside: the connector test did not answer in {OUTSIDE_TIMEOUT_S} s") from None
         if done.returncode:
             failed = [line for line in done.stdout.split("\n") if line.startswith("FAIL")] or ["FAIL: no answer"]
             raise Stop("from outside: " + failed[0].replace(url, "<server>").replace(url[8:], "<server>"))

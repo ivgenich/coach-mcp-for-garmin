@@ -16,7 +16,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   Python older than 3.10 it stops with one line that says so.
 - `scripts/deploy-all.py` deploys the app, the worker and the scheduler in turn, checks that each is live and on the same
   version, and can be resumed; a service is not deployed again while the deployment this command made is still the newest
-  and live.
+  and live. Its way back names a service whose upload was interrupted with Ctrl-C, and a connector test that does not
+  answer in 300 seconds stops it with one line.
 - A workflow publishes `server.json` to the MCP Registry when a release is published, behind the `release` approval.
 - `get_daily_status` says on race day and the day before, for a race in the active plan, that its rules judge training
   days, not a race (`race_note`). For three days after a check-in with symptoms it asks for today's check-in

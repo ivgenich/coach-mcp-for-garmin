@@ -3,12 +3,16 @@ test_deploy_guard.py's clone, with the fake Railway CLI, which here also keeps a
 ext/deploy_probe.py. No network and no real `railway`; every id and secret is made up at run time.
 """
 
+import contextlib
+import importlib.util
+import io
 import json
 import os
 import re
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_deploy_guard as guard
@@ -331,6 +335,55 @@ class DeployAll(unittest.TestCase):
         self.assertIn("no service named my worker (set DEPLOY_WORKER_SERVICE)", out)
         self.assertIn("Nothing was changed.", out)
         self.assertIn("are the same", self.run_it(DEPLOY_WORKER_SERVICE="scheduler")[1])
+
+
+def load_script():
+    spec = importlib.util.spec_from_file_location(
+        "deploy_all_under_test", os.path.join(ROOT, "scripts", "deploy-all.py")
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class Interrupted(unittest.TestCase):
+    """Two ways the script's own child ends early, with the script loaded here and no clone: nothing is run."""
+
+    def setUp(self):
+        self.script = load_script()
+        self.deploy = object.__new__(self.script.Deploy)  # no git, no Railway CLI
+        self.deploy.passed_on, self.deploy.commit = [], "c" * 40
+        self.deploy.services = [self.script.Service(*row) for row in self.script.TARGETS]
+        self.deploy.record = mock.Mock(**{"deploys.return_value": []})
+
+    def test_ctrl_c_during_the_upload_puts_the_service_on_the_way_back(self):
+        app, worker, _scheduler = self.deploy.services
+        with (
+            mock.patch.object(self.script.Service, "newest", return_value=("d0", "SUCCESS")),
+            mock.patch.object(self.script.subprocess, "run", side_effect=KeyboardInterrupt) as ran,
+            contextlib.redirect_stdout(io.StringIO()),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            self.deploy.one(app)
+        self.assertEqual(ran.call_args.args[0][:2], ["bash", os.path.join(ROOT, "scripts", "deploy.sh")])
+        self.assertTrue(app.tried)
+        self.assertEqual((self.deploy.to_go_back(app), self.deploy.to_go_back(worker)), (True, False))
+        self.assertEqual(len(self.deploy.way_back()), 1)  # the app's line, and none for a service not reached
+
+    def test_a_connector_test_that_hangs_is_a_plain_stop(self):
+        self.script.OUTSIDE_TIMEOUT_S = 7
+        late = subprocess.TimeoutExpired(["bash"], 7)
+        with (
+            mock.patch.object(self.script.subprocess, "run", side_effect=late) as ran,
+            self.assertRaises(self.script.Stop) as stop,
+        ):
+            self.deploy.check_outside(URL)
+        self.assertEqual(ran.call_args.kwargs["timeout"], 7)
+        self.assertEqual(str(stop.exception), "from outside: the connector test did not answer in 7 s")
+        self.assertIsNone(stop.exception.__cause__)
+        self.assertTrue(stop.exception.__suppress_context__)
+        self.assertEqual(self.deploy.services[0].checked, "")
+        self.assertEqual(load_script().OUTSIDE_TIMEOUT_S, 300)
 
 
 if __name__ == "__main__":
