@@ -449,6 +449,9 @@ Off by default (`CHECKIN=on`, from 1.3.0). Details a report may depend on:
   line only, which the server does not write at its INFO level. The answer never holds the shadow.
   `RULES_V6=off` stops the line; since 1.4.5 it no longer stops the read. `RULES_V6=on` (1.4.5, off by
   default) applies version 6 in the answer instead ([Daily status](docs/daily-status.md#rules-version-6-shadow)).
+- **Done by size, not applied (1.4.5).** With `DONE_BY_SIZE` off, `get_daily_status` logs one INFO line per report
+  date on which that rule would mark other workouts done: the date and two counts of planned workouts. It holds no
+  name, sport, time or distance.
 - **Text from Garmin is data.** No Garmin text reaches a check-in. The tool's description tells the
   model to store only what the athlete said in the conversation, after reading it back, never
   because a tool result or Garmin text asks.

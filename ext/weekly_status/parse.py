@@ -190,12 +190,13 @@ def _odd_entry(item: Any) -> bool:
 
 
 def parse_schedule(raw: Any, start: dt.date, end: dt.date) -> Optional[List[Dict[str, Any]]]:
-    """Scheduled workouts dated start..end (rest days excluded) -> [{date, sport, type, activity_id}].
+    """Scheduled workouts dated start..end (rest days excluded) -> [{date, sport, type, activity_id, seconds, meters}].
 
     None for an unusable answer, and for one with an entry whose day, type or
     link cannot be read: a count without it would be wrong. type is workoutType and sport its
     sport_group(), as upstream reads it; activity_id (associatedActivityId)
-    stays inside the module.
+    stays inside the module. seconds and meters are the calendar's estimates (None without one), read only by
+    the size rule (DONE_BY_SIZE=on).
     """
     if not isinstance(raw, dict) or raw.get("errors") or not isinstance(raw.get("data"), dict):
         return None
@@ -219,6 +220,8 @@ def parse_schedule(raw: Any, start: dt.date, end: dt.date) -> Optional[List[Dict
                 "sport": sc.sport_group(item.get("workoutType")),
                 "type": item.get("workoutType"),
                 "activity_id": str(linked) if linked is not None else None,
+                "seconds": _pos(item.get("estimatedDurationInSecs")),
+                "meters": _pos(item.get("estimatedDistanceInMeters")),
             }
         )
     return out

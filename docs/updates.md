@@ -22,6 +22,10 @@ Nothing to set. By default no level, flag, recommendation or rules version chang
   code of its own. The default stays version 5 ([Daily status](daily-status.md)). An install that already had
   `RULES_V6=on` set gets version 6's advice from this upgrade, and its log says so once; remove the setting to stay on
   version 5.
+- **Done by size can be turned on** with `DONE_BY_SIZE=on`: a planned workout then counts as done only when the
+  activity reached half of its planned time or distance, and an easy run no longer completes the tempo planned
+  beside it. The daily and the weekly status both follow it. It is off by default, and then nothing changes
+  ([Done by size](daily-status.md#done-by-size)).
 - **A weekly backup:** `python3 scripts/backup.py` saves your plans, feedback and, new, your check-ins from Railway to
   your computer, and puts them back ([Weekly backup](maintenance.md#weekly-backup)). deploy.sh's export before a deploy
   holds the check-ins too, from the first deploy over 1.4.5.

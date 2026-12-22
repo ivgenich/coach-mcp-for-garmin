@@ -365,7 +365,8 @@ class OtherExtraction(unittest.TestCase):
         # the report zone is the next day (23:30 GMT = 01:30 in Athens). It completes DAY's workout.
         late = {"startTimeGMT": f"{DAY} 23:30:00", "activityId": 8880010, "activityType": {"typeKey": "running"}}
         acts = ds.completion_activities([late], TZ, dt.date.fromisoformat(DAY))
-        self.assertEqual(acts, [{"date": DAY, "sport": "run", "id": 8880010}])
+        want = {"date": DAY, "sport": "run", "id": 8880010, "seconds": None, "meters": None}
+        self.assertEqual(acts, [want])
         workouts = [ds.classify_workout(entry("Run"), None)]
         ds.mark_completed(workouts, [entry("Run")], acts)
         self.assertTrue(workouts[0]["completed"])

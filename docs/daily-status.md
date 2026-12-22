@@ -223,6 +223,39 @@ recorded on the same local date; each activity completes one workout at most. Do
 workouts drop out of the hard-day rules: the table's hard column and
 `recovery_incomplete` look only at workouts still to do.
 
+### Done by size
+
+New in 1.4.5, off by default. The rule above does not look at how long the activity was: a 7-minute ride to
+work completes "VO2 intervals 5x4", and with "Tempo 8k" and "Easy 30" planned, the easy run alone completes the
+tempo when Garmin lists it first. The advice then reads as if the hard session were behind you. With
+`DONE_BY_SIZE=on` (app service only):
+
+- **Half the planned size.** An activity completes a workout only when it reaches 50% of the planned time.
+  When the plan or the activity has no time, the distance is compared. Below that the workout stays open.
+  There is no upper limit.
+- **The closest sizes pair up.** With several workouts or activities of one sport on the day, the pair whose sizes
+  are closest in proportion is taken first, then the next closest of what is left. When two are equally close, the easier
+  and then the smaller workout is done, so the harder one stays open.
+- **Garmin's own link always counts**, whatever the size.
+- **Nothing to compare:** a workout with no estimate, or one with only a distance and an activity with only a
+  time, keeps the rule above. An activity with neither a time nor a distance completes no workout that has an
+  estimate. Zero, negative and unreadable values count as no value.
+- **Two activities are never added up.** When two parts make up the whole workout, the bigger one is at least half
+  and completes it. A workout split into three or more small parts can stay open.
+
+The planned size is the calendar's estimate, else the `minutes` and `km` the answer shows.
+[`get_weekly_status`](weekly-status.md) uses the same 50% with its own days and pairing. The sessions of a
+[training plan](training-plan.md) that are not on Garmin's calendar keep plan tracking's own rule.
+
+A hard workout left open makes the advice more careful on a yellow or red day, and `recovery_incomplete` can then fire.
+On a green day the advice reads `as_planned`, also when you
+stopped at 40% on purpose.
+
+Any value other than `on` runs as off; one that is not `off` or empty gives one warning line in the log. With
+`on` the log says so once per process, at level INFO. While it is off, the log has one INFO line per report date
+on which the daily answer would differ: the date and how many of the day's planned workouts would change. Neither
+setting changes `rules_version`.
+
 ### Pain cap
 
 New in rules v3 (1.2.1; v2 had the same flags, levels, thresholds and table, and no pain cap).

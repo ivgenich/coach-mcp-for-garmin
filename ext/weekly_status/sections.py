@@ -185,6 +185,7 @@ def plan_section(
     completed / due never passes 100 (null when nothing is due). Without the
     activity list only Garmin's links are known, a lower bound, so completed,
     on_planned_day and moved stay null unless every due workout is linked.
+    With DONE_BY_SIZE=on an activity must also be of a fitting size (sc.size_misfit).
     """
     if items is None:
         return {
@@ -221,6 +222,8 @@ def plan_section(
                     "date": i["date"].isoformat(),
                     "sport": sc.completion_sport(i["type"]) if i["date"] <= last else None,
                     "activity_id": i["activity_id"],
+                    "seconds": i.get("seconds"),
+                    "meters": i.get("meters"),
                 }
                 for i in items
             ],
@@ -230,12 +233,15 @@ def plan_section(
                     "start": a.get("start_local"),
                     "sport": sc.completion_sport(a["type"]),
                     "id": str(a["id"]) if a["id"] is not None else None,
+                    "seconds": a.get("seconds"),
+                    "meters": a.get("meters"),
                 }
                 for a in week
             ],
             max_early_days=PLAN_EARLY_DAYS,
             max_late_days=PLAN_LATE_DAYS,
             not_before=start,
+            fits=(lambda item, act: sc.size_misfit(item, act) is not None) if sc.done_by_size() else None,
         )
         done = [(i, p) for i, p in zip(items, pairs) if p is not None and i["date"] <= last]
         completed = len(done)

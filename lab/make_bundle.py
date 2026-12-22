@@ -111,6 +111,7 @@ ENGINE_FILES = (
     "status_common/__init__.py",
     "status_common/base.py",
     "status_common/clock.py",
+    "status_common/completion.py",
     "status_common/fetch.py",
     "status_common/garmin.py",
     "test_plan_engine.py",

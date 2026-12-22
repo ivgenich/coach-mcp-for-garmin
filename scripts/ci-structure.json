@@ -532,6 +532,9 @@
     "fetch"
    ],
    [
+    "completion"
+   ],
+   [
     "__init__"
    ]
   ],
