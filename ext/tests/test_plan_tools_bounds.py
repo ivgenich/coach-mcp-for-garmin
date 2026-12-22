@@ -326,7 +326,7 @@ class AcceptOffTheLoop(ReviewedPlan):
     0.3 s stand-ins). Every store call now runs in a worker thread."""
 
     def test_no_store_call_runs_on_the_loop(self):
-        self.store.slow = 0.05
+        self.store.slow = 0.1
         out, loop_thread, gap = ticking(lambda: self.plans.preview(plan_id=self.pid, accept_changes=",".join(self.ids)))
         self.store.slow = 0.0
         acc = json.loads(out)
@@ -339,7 +339,8 @@ class AcceptOffTheLoop(ReviewedPlan):
             names,
         )
         self.assertEqual([name for name, thread in self.store.calls if thread is loop_thread], [])
-        self.assertLess(gap, 0.2)
+        # On the loop these seven calls or more would hold it 0.7 s; a busy CI runner alone reached 0.29 s.
+        self.assertLess(gap, 0.5)
 
     def test_a_store_that_fails_answers_its_text_off_the_loop(self):
         def down(*args, **kwargs):
