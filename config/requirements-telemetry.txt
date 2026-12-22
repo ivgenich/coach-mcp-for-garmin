@@ -13,8 +13,9 @@ googleapis-common-protos==1.76.0 \
     --hash=sha256:59e13344a9f3651aa201a03e2bee815a3bf43a4baf1f9ff8a9b62a840ce25fac
 opentelemetry-exporter-http-transport==0.66b3 \
     --hash=sha256:6816f65f30d5ea6e3d89ead9d17a5e3f7553cb45af2e820c42d16a19f6ec59ed
-opentelemetry-exporter-otlp-common==0.66b3 \
-    --hash=sha256:3e0e1880e48b709352b0f902034d8c557ffb3258540f2337fb00e37281fbcac0
+opentelemetry-exporter-otlp-common==0.67b1 \
+    --hash=sha256:44c546c30665de895347b37aab81dc7ae73d477bf740aae9ef28431b522d4015 \
+    --hash=sha256:86e3687eccce3a4c6adc4c499050c51c8f88c8b8bb4708373500ed7a8df947fb
 opentelemetry-exporter-otlp-proto-common==1.45.3 \
     --hash=sha256:6e063da136fe9a1df233eebcb528146c09c887d7e3a17df3c60c68d7d3dca3d3
 opentelemetry-exporter-otlp-proto-http==1.45.3 \
