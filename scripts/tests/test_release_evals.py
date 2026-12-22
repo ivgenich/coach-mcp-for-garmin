@@ -93,6 +93,22 @@ class Rule(unittest.TestCase):
                 self.assertIn("needs Python 3.11 or newer", detail)
 
 
+class InARelease(unittest.TestCase):
+    def test_release_check_prints_r15_and_still_passes(self):
+        tmp = livefakes.temp_dir(self)
+        livefakes.write_fake_gitleaks(os.path.join(tmp, "bin"), 0)
+        repo = livefakes.good_repo(os.path.join(tmp, "repo"))
+        deny = os.path.join(tmp, "denylist.txt")
+        with open(deny, "w", encoding="utf-8") as f:
+            f.write("Jane Example\n")
+        env = livefakes.git_env()
+        env["PATH"] = os.path.join(tmp, "bin") + os.pathsep + os.environ.get("PATH", "")
+        args = ["--version", "1.0.0", "--repo", repo.path, "--denylist", deny]
+        code, out = livefakes.run_script(livefakes.RELEASE_CHECK, args, env=env, timeout=120)
+        self.assertRegex(out, r"(?m)^INFO R15 evals gate: report only: no full baseline is committed")
+        self.assertEqual(code, 0, out)
+
+
 class ThisRepository(unittest.TestCase):
     def test_the_real_gate_runs_on_the_committed_baselines(self):
         if release_evals.gate_python() is None:

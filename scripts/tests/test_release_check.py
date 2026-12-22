@@ -64,7 +64,6 @@ class GoodRepoTest(Base):
         for rid in ALL_IDS:
             self.assertEqual(self.status(out, rid), "PASS", out)
         self.assertIn("PASS R1 version: ext/version.py VERSION is 1.0.0", out)
-        self.assertRegex(out, r"(?m)^INFO R15 evals gate: report only: no full baseline is committed")
         self.assertIn(
             f'PASS R2 changelog: "## [Unreleased]" and "## [1.0.0] - {self.repo.head_utc_day()}" '
             "(the UTC date of HEAD's commit)",
