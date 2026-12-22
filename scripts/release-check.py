@@ -6,7 +6,7 @@
 
 Read-only: it never tags, commits or pushes, and every git call uses
 `git --no-optional-locks`. The HEAD tree is read from `git archive HEAD` into a
-temporary folder that is removed afterwards. Checks R1-R14: the version in
+temporary folder that is removed afterwards. Checks R1-R15: the version in
 ext/version.py (read with ast, never imported), the CHANGELOG heading with the
 UTC date of HEAD's commit, a clean tree on main, the tag state, GitHub noreply
 emails in every commit, +0000 offsets in the commits since the previous release
@@ -25,7 +25,8 @@ from the HEAD tree fails its check), and no commit id in a tracked file that is
 not in HEAD's history (check_commit_ids: a release branch's ids do not survive
 the squash), and server.json's .mcpb entry (check_bundle: the release's URL and
 the SHA-256 of the bundle scripts/build-mcpb.py of the HEAD tree builds from
-it, the bytes the release workflow will build).
+it, the bytes the release workflow will build), and the eval gate on the committed
+baselines (release_evals.py: INFO, reported only, until evals/gate.toml names a full baseline).
 Exit 0 only on RESULT: PASS. Standard library plus the git and gitleaks
 executables; any python3 3.10 or newer runs it.
 """
@@ -47,6 +48,7 @@ import tempfile
 
 # release_identity.py sits beside this script: found also when the script is loaded by path (the tests do).
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from release_evals import check_evals
 from release_identity import is_noreply, is_utc
 from release_templates import (  # noqa: F401  (re-exported: the tests read these names here)
     GENERATORS,
@@ -476,7 +478,7 @@ def add_results(add, checks):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="release-check.py", description="Read-only release gate (R1-R14).")
+    p = argparse.ArgumentParser(prog="release-check.py", description="Read-only release gate (R1-R15).")
     p.add_argument("--version", required=True, help="the release version, e.g. 1.0.0")
     p.add_argument(
         "--denylist",
@@ -749,6 +751,10 @@ def main(argv=None):
                 ("R14 bundle:", check_bundle(tree_dir, version)),
             ),
         )
+
+        # R15 the eval gate: INFO (reported, stops nothing) until evals/gate.toml names a full baseline
+        status, detail = check_evals(tree_dir)
+        add(status, "R15 evals gate:", detail)
     except GitError as e:
         print(f"release-check: a git command failed ({e})")
         return 2

@@ -136,3 +136,25 @@ jobs:
           path: evals/runs/
           retention-days: 30
           if-no-files-found: warn
+      # The release gate on this run (docs/evals.md, "The release gate"). It only reports until a full baseline is
+      # named in evals/gate.toml (release_baseline), and its output says so; from then on a failed gate fails the job.
+      - name: Release gate on the run (report only until a full baseline is committed)
+        if: always() && inputs.suite != 'judge-engine'
+        env:
+          EVALS_PYTHON: ${{ runner.temp }}/venv-evals/bin/python
+          SUITE: ${{ inputs.suite }}
+          RUN_ID: gh-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          run_dir="evals/runs/$RUN_ID"
+          if [ ! -f "$run_dir/grades.jsonl" ]; then
+            echo "gate: no grades.jsonl, so nothing to gate: the live run did not get that far" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          args=(gate "$run_dir" --until-baseline)
+          # smoke and custom run part of the default plan on purpose: report the gaps, do not fail on them.
+          if [ "$SUITE" != full ]; then args+=(--allow-subset); fi
+          status=0
+          scripts/evals.sh "${args[@]}" >gate.txt 2>&1 || status=$?
+          cat gate.txt
+          { echo; echo '```text'; cat gate.txt; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+          exit "$status"

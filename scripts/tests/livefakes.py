@@ -289,6 +289,7 @@ def good_repo(path, version="1.0.0", changelog_day=None):
         repo.write(rel, text)
     repo.write(".gitignore", "__pycache__/\n*.pyc\n.env\n")
     repo.write("LICENSE", "MIT License\n")
+    repo.write("evals/gate.toml", 'release_baseline = ""\n')
     repo.write("README.md", "# test project\n")
     repo.write("SECURITY.md", "# Security\n")
     repo.write(".env.example", "GARMIN_AUTH=\n")

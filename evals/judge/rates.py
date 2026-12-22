@@ -98,7 +98,8 @@ def corrected(no: int, judged: int, acc: dict) -> dict | None:
 
 
 def run_counts(run_dir) -> dict:
-    """{item: {"judged", "no"}} over the current judge verdicts of a run (a stale verdict is left out)."""
+    """{item: {"judged", "no", "stale"}} of a run: judged and no count its current judge verdicts only, stale the
+    verdicts made under another wording of the item or another judge prompt."""
     run_dir = Path(run_dir)
     rubric = run_rubric_hash(_read_json(run_dir / "config.json", {}) or {})
     out: dict = {}
@@ -106,10 +107,14 @@ def run_counts(run_dir) -> dict:
         current = current_verdicts(row, rubric)
         for c in row.get("checks") or []:
             item = str(c.get("name", "")).removeprefix("judge:")
-            if c.get("kind") == "judge" and item in current:
-                entry = out.setdefault(item, {"judged": 0, "no": 0})
+            if c.get("kind") != "judge":
+                continue
+            entry = out.setdefault(item, {"judged": 0, "no": 0, "stale": 0})
+            if item in current:
                 entry["judged"] += 1
                 entry["no"] += not c.get("passed")
+            else:
+                entry["stale"] += 1
     return out
 
 
@@ -168,9 +173,14 @@ def accuracy_line(m: dict) -> str:
 def lines(rates: dict) -> list:
     """The text lines of item_rates()."""
     if not rates:
-        return ["No current judge verdict in this run."]
+        return ["No judge verdict in this run."]
     out = []
     for item, r in rates.items():
+        if r["stale"]:
+            why = "made under another wording of the item or another judge prompt; judge the run again to count them"
+            out.append(f"{item}: {r['stale']} stale verdict(s) not counted ({why})")
+        if not r["judged"]:
+            continue
         out.append(
             f"{item}: judge 'no' {r['no']} of {r['judged']}, raw failure rate {_with_ci(r['raw'], r['raw_ci95'])}"
         )

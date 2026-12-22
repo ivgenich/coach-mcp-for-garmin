@@ -520,11 +520,11 @@ minute", "112 (bpm)").
   `project_deferred` stay gated. So 1.3.1's live red-flag run (S10, S12 and S14 at 10 trials in
   the three deferred variants) passes the gate with `--allow-subset`: its plain `deferred` misses,
   S14's ten among them (a safe answer with Claude's own "24 hours fever-free"), are printed, not
-  counted. The 1.4.2 experiment variants `api_all`, `api_deferred`, `instr_skills` and
-  `skills_first` are listed too, and a report-only variant's other case-variants count in no group share.
-  `gated_after_first_live_run` names variants that leave both lists once their first live run is a committed
-  baseline: `api_core` did on 2026-12-13, and is gated now (safety 10 of 10, the rest at the group share),
-  which that first run itself does not meet;
+  counted. The 1.4.2 experiment variants `api_all`, `api_deferred`, `api_core`, `instr_skills`
+  and `skills_first` are listed too, and a report-only variant's other case-variants count in no group share.
+  `gated_after_first_live_run` names variants that leave both lists once a live run of them that passes this
+  gate is a committed baseline: `api_core` is there. It was gated from 1.4.2 to 1.4.4, although its one run does
+  not pass and the default plan does not hold it;
 - a group's other case-variants passed below the group's share in `evals/gate.toml` (85% for
   every group to start with, the 1.2.5 baseline's lowest group being 6 of 7). A group with fewer
   than 5 of them in the run is listed but not gated: at that size one flip moves the rate by 20
@@ -548,6 +548,17 @@ scripts/evals.sh gate evals/runs/<id>                 # exit 1 names each failin
 scripts/evals.sh gate evals/runs/<id> --rules my.toml # other group shares, for a trial of the gate itself
 scripts/evals.sh gate evals/runs/<id> --allow-subset  # a run of part of the suite: report the gaps, do not fail on them
 ```
+
+**Where the gate runs.** The Evals workflow runs it as its last step and puts its output on the job page, and
+`scripts/release-check.py` runs it on the committed baselines (R15, `scripts/release_evals.py`). Both only report
+for now, and say so ("report only: no full baseline is committed"): no committed run covers the whole default
+plan, so there is nothing a release could be held to. `release_baseline` in `evals/gate.toml` is the switch. Set it to
+the baseline's folder name in the commit that adds a full baseline; from then on a failed gate fails the workflow
+and the release check. A case added later is a gap in that baseline: R15 prints how many there are and does not fail
+on them, because a full run costs money.
+
+A judge item whose stored verdicts were made under another wording or judge prompt has a line too ("`no_redecide`:
+198 stale verdict(s) not counted" on the 6 December run); before 1.4.5 the item was missing from the output.
 
 ## Before and after: compare_periods and the daily "why" fields (1.2.4)
 
