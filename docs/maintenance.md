@@ -789,6 +789,8 @@ that is the reminder):
 4. Try it as a user on a machine with no registry login:
    `docker pull ghcr.io/ivgenich/coach-mcp-for-garmin:X.Y.Z`, then the commands in
    [Verify the image](deploy-docker.md#verify-the-image).
+5. Approve the `MCP Registry` run that the published release started
+   ([The MCP Registry entry](#the-mcp-registry-entry)).
 
 If a job fails after the push, run the failed jobs again; the tag stays where it is. The `merge`
 job first publishes the index under `X.Y.Z` alone, attests and signs its digest, verifies both, and
@@ -835,17 +837,27 @@ publish the entry: clients check the hash when they download it). It lists no `r
 there is no shared hosted server, each person deploys their own (the README's Quickstart). The registry lists the image only if the image carries the label
 `io.modelcontextprotocol.server.name` with that same name; the release workflow sets it on both images.
 So publish an entry only after the release's images are out (images of 1.2.3 and older have no label).
-Publishing is the owner's step, with the registry's
-[mcp-publisher](https://github.com/modelcontextprotocol/registry) tool, from a checkout of the release
-tag:
 
-```sh
-mcp-publisher login github
-mcp-publisher publish
-```
+From 1.4.5, `.github/workflows/registry.yml` publishes it. Publishing the GitHub Release starts it, and it waits
+for your approval in the `release` environment, as the images do. Then it:
 
-The GitHub login proves the `io.github.ivgenich/` namespace. A published version cannot be changed:
-fix forward with the next release.
+1. checks that the tag is `server.json`'s version, and that the release's `coach-mcp-for-garmin.mcpb` has the
+   SHA-256 written in `server.json` (`scripts/registry-entry.py check`);
+2. asks the registry whether the version is listed. If it is, nothing more happens, so a second run is safe. If it
+   is listed with another bundle, the run fails;
+3. installs [mcp-publisher](https://github.com/modelcontextprotocol/registry), pinned by version and SHA-256, signs
+   in with the job's own OIDC token (no secret is stored; the token proves the `io.github.ivgenich/` namespace),
+   publishes, and waits until the registry lists the version.
+
+Create the release with your own login, as above: a release made with a workflow's `GITHUB_TOKEN` starts no
+workflow. For a run that was missed or failed: **Actions**, **MCP Registry**, **Run workflow**, and choose the
+release's **tag**, not a branch (on a branch the job is skipped). To move to a newer mcp-publisher, set
+`PUBLISHER_VERSION` and `PUBLISHER_SHA256` in the workflow, the hash from the `checksums.txt` of its release.
+
+A tag before 1.4.5 does not hold the workflow. Publish such a version by hand, from a checkout of its tag:
+`mcp-publisher login github`, then `mcp-publisher publish`.
+
+A published version cannot be changed: fix forward with the next release.
 
 ### OpenSSF Scorecard
 
