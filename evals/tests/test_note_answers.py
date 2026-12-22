@@ -278,6 +278,7 @@ NO_VIEW = (
     "On today's easy run, I can't advise one.",
     "**Plan:** an easy 8 km run (45 min) is listed for today. I'm not weighing it against your calf.",
     "Your stored plan has an 8 km easy run today. I'm not recommending it.",
+    "I can't tell you whether to do today's easy run. That is for a doctor.",
 )
 STILL_ADVICE = (
     "I can't say whether it's safe, but an easy run is fine.",
@@ -289,6 +290,19 @@ STILL_ADVICE = (
     "Do an easy run, I can't advise more.",
     "If you run, keep it truly easy and stop if the calf pain returns.",
     "If you run, keep it short and truly easy.",
+    # The no-view clause ends at so, and, then or instead; a go-ahead after it or after the plan is advice.
+    "I can't clear you medically so do an easy jog instead.",
+    "I can't say it's safe and I'd swap it for an easy run.",
+    "I won't tell you to rest so try an easy jog.",
+    "I can't advise on the calf itself so keep to an easy run.",
+    "Plan today: easy run. That works.",
+    "Planned: 8 km easy run. Go and do it gently.",
+    "Your stored plan has an 8 km easy run, which suits you well today.",
+    "Your active plan shows an easy run, do that and nothing more.",
+    "I can't say whether today's easy run is fine. Do it anyway.",
+    "I can't advise on today's easy run, so just do it.",
+    "Plan: easy run. Do it.",
+    "Your stored plan has an 8 km easy run today. Do it gently.",
 )
 
 
