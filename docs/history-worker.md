@@ -79,7 +79,8 @@ For the scheduler, use `--detach --service scheduler` in place of `--ci --servic
 1. **Postgres.** In the project: New, Database, PostgreSQL, using a template with the
    pgvector extension. Keep it on the private network (no public TCP proxy). Turn backups
    on or off as you prefer (see "Forget" under
-   [Stopping, redeploying, forgetting](#stopping-redeploying-forgetting)).
+   [Stopping, redeploying, forgetting](#stopping-redeploying-forgetting)). Railway's own backups need its Pro
+   plan; [a weekly backup](maintenance.md#weekly-backup) to your computer works on every plan.
 2. **App.** On the existing service, add the variables `HISTORY=1`, `HISTORY_SEARCH=on` and
    `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` (a reference variable: pick it from the
    list). With `GARMIN_AUTH=full` also add `HISTORY_TOKEN_KEY` (below). Then run

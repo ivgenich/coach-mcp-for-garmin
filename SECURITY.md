@@ -411,7 +411,9 @@ Off by default (`CHECKIN=on`, from 1.3.0). Details a report may depend on:
   history worker's daily sweep deletes them as well, when it runs. `clear` removes one day, `clear_all` every check-in of the account, and
   `HISTORY_FORGET=yes` drops them with the `history` schema. Rolling back to 1.2.8 stops the
   deletion, because 1.2.8 does not know the table: before a rollback, call `log_checkin` with
-  `clear_all` or set `HISTORY_FORGET=yes`. A backup keeps what it held when it was taken.
+  `clear_all` or set `HISTORY_FORGET=yes`. A backup keeps what it held when it was taken; from 1.4.5 the plan
+  export (deploy.sh's and `scripts/backup.py`'s files on your computer) holds check-ins too. An import takes none
+  past its 90 days, but it brings back a younger one that you had cleared.
 - **The account.** Rows are kept under the account fingerprint the history index uses (an HMAC of
   the Garmin profile id with the salt in `history.meta`). The app finds the account itself, so no
   worker is needed: the profile id of the Garmin account it is signed in to, from one guarded Garmin

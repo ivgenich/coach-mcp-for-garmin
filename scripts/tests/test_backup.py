@@ -1,0 +1,222 @@
+"""scripts/backup.py against a fake Railway CLI: a stand-in for the server's export and import that speaks the real
+file format (ext/export_file.py). No network, no real `railway`; every id and number is made up. The way through the
+real launch.py and Postgres is ext/tests/test_plan_export_checkins.py's.
+"""
+
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+SCRIPT = os.path.join(ROOT, "scripts", "backup.py")
+SECRET = "postgresql://u:pw-not-real@drill/db"
+
+# FAKE_MODE: ok, old (a server before 1.4.5: no --packed, no packed import), cut (a line is lost on the way),
+# down (railway ssh fails), refuse (the import refuses). The terminal echoes what it is sent, as a real one can.
+FAKE = r"""#!/usr/bin/env python3
+import io, json, os, sys
+sys.path.insert(0, os.environ["FAKE_EXT"])
+import export_file as ef
+mode, args, box = os.environ["FAKE_MODE"], sys.argv[1:], os.environ["FAKE_BOX"]
+with open(os.path.join(box, "log"), "a") as f:
+    f.write(json.dumps({"args": args, "cwd": os.getcwd()}) + "\n")
+if mode == "down":
+    sys.exit("Failed to connect: secret-looking text")
+if "--export-plans" in args:
+    with open(os.path.join(box, "doc.json")) as f:
+        text = json.dumps(json.load(f)) + "\n"
+    if "--packed" in args and mode == "old":
+        sys.exit("usage: launch.py --export-plans FILE | --import-plans FILE [--rebind-account]   (FILE - is stdout or stdin)")
+    lines = (ef.pack(text) if "--packed" in args else text).splitlines()
+    if mode == "cut":
+        del lines[3]
+    sys.stdout.write("\r\n".join(["Connected", *lines, "plans export: wrote plans 1"]) + "\r\n")
+else:
+    data = sys.stdin.read()
+    sys.stdout.write(data.replace("\n", "\r\n"))
+    if mode == "old":
+        print("plans file: not JSON")
+    elif mode == "refuse":
+        print("import: this database has another fingerprint salt: run it again with --rebind-account")
+    else:
+        with open(os.path.join(box, "imported.json"), "w") as f:
+            json.dump(ef._read("-", io.StringIO(data)), f)
+        print("plans import: added plans 1 of 1, checkins 1 of 1")
+"""
+
+
+def document():
+    salt, fp, plan = "a1" * 32, "b2" * 32, "c3" * 16
+    when = "2026-12-01T07:30:00+00:00"
+    return {
+        "format": "coach-mcp-plans",
+        "format_version": 1,
+        "meta": {"fp_salt": salt, "plan_install_tag": None, "account_fp": None},
+        "plans": [
+            {
+                "plan_id": plan,
+                "account_fp": fp,
+                "status": "active",
+                "current_version": 0,
+                "race_date": "2027-03-07",
+                "created_at": when,
+                "updated_at": when,
+                "activated_at": when,
+                "ended_at": None,
+            }
+        ],
+        "plan_versions": [],
+        "plan_workouts": [],
+        "plan_feedback": [],
+        "plan_changes": [],
+        "checkins": [
+            {
+                "account_fp": fp,
+                "day": "2026-12-20",
+                "feel": 2,
+                "legs": "sore",
+                "symptoms": None,
+                "pain": 7,
+                "pain_location": "knee",
+                "sharp": True,
+                "created_at": when,
+                "updated_at": when,
+            }
+        ],
+    }
+
+
+class Backup(unittest.TestCase):
+    def setUp(self):
+        self.box = tempfile.mkdtemp(prefix="backup-test-")
+        self.addCleanup(shutil.rmtree, self.box, True)
+        self.folder = os.path.join(self.box, "exports")
+        os.mkdir(os.path.join(self.box, "bin"))
+        fake = os.path.join(self.box, "bin", "railway")
+        with open(fake, "w", encoding="utf-8") as f:
+            f.write(FAKE.replace("/usr/bin/env python3", sys.executable, 1))
+        os.chmod(fake, 0o755)
+        self.put(document())
+
+    def put(self, doc):
+        with open(os.path.join(self.box, "doc.json"), "w", encoding="utf-8") as f:
+            json.dump(doc, f)
+
+    def run_it(self, *args, mode="ok", **env):
+        p = subprocess.run(
+            [sys.executable, "-B", SCRIPT, *args],
+            cwd=self.box,
+            env={
+                "PATH": os.path.join(self.box, "bin") + os.pathsep + "/usr/bin:/bin",
+                "HOME": self.box,
+                "DEPLOY_EXPORT_DIR": self.folder,
+                "FAKE_MODE": mode,
+                "FAKE_BOX": self.box,
+                "FAKE_EXT": os.path.join(ROOT, "ext"),
+                "PYTHONDONTWRITEBYTECODE": "1",
+                **env,
+            },
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        out = p.stdout + p.stderr
+        for private in ("a1a1a1", "b2b2b2", "c3c3c3", "knee", "pw-not-real", "secret-looking", "coach-mcp-packed"):
+            self.assertNotIn(private, out)
+        return p.returncode, out
+
+    def calls(self):
+        with open(os.path.join(self.box, "log"), encoding="utf-8") as f:
+            return [json.loads(line) for line in f]
+
+    def saved(self):
+        return os.listdir(self.folder) if os.path.isdir(self.folder) else []
+
+    def test_it_saves_a_private_file_the_import_takes(self):
+        rc, out = self.run_it()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("Saved: plans 1, plan_versions 0", out)
+        self.assertIn("checkins 1", out)
+        (name,) = self.saved()
+        self.assertRegex(name, r"^plans-\d{8}T\d{6}Z\.json$")
+        path = os.path.join(self.folder, name)
+        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), document())
+        call = self.calls()[0]
+        self.assertEqual(call["args"][:4], ["ssh", "--service", "coach-mcp-for-garmin", "--"])
+        self.assertEqual(os.path.realpath(call["cwd"]), os.path.realpath(ROOT), "the clone's own link")
+        rc, out = self.run_it("restore", path)
+        self.assertEqual((rc, out), (0, "plans import: added plans 1 of 1, checkins 1 of 1\n"))
+        with open(os.path.join(self.box, "imported.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f), document())
+
+    def test_an_older_server_gives_the_plain_export(self):
+        old = document()
+        del old["checkins"]
+        self.put(old)
+        rc, out = self.run_it(mode="old")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("older than 1.4.5: this backup has no check-ins", out)
+        self.assertEqual(len(self.saved()), 1)
+        rc, out = self.run_it("restore", os.path.join(self.folder, self.saved()[0]), mode="old")
+        self.assertEqual(rc, 1)
+        self.assertIn("deploy 1.4.5 or later first", out)
+
+    def test_nothing_is_kept_of_a_copy_that_is_not_whole(self):
+        for mode, words in (("cut", "lost lines on the way"), ("down", "no answer of the server")):
+            rc, out = self.run_it(mode=mode)
+            self.assertEqual(rc, 1, out)
+            self.assertIn(words, out)
+            self.assertIn("Nothing was saved.", out)
+        bad = document()
+        bad["checkins"][0]["feel"] = 9
+        self.put(bad)
+        rc, out = self.run_it()
+        self.assertEqual(rc, 1)
+        self.assertIn("checkins row 1: feel is not valid", out)
+        self.assertEqual(self.saved(), [])
+
+    def test_a_refused_restore_says_why_and_passes_the_flag(self):
+        self.run_it()
+        path = os.path.join(self.folder, self.saved()[0])
+        rc, out = self.run_it("restore", path, mode="refuse")
+        self.assertEqual(rc, 1)
+        self.assertIn("another fingerprint salt", out)
+        self.assertIn("Nothing was restored.", out)
+        self.assertEqual(self.run_it("restore", path, "--rebind-account")[0], 0)
+        self.assertEqual(self.calls()[-1]["args"][-3:], ["--import-plans", "-", "--rebind-account"])
+        sent = len(self.calls())
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("{}")
+        self.assertEqual(self.run_it("restore", path)[0], 1)
+        self.assertEqual(self.run_it("restore", path + ".missing")[0], 1)
+        self.assertEqual(len(self.calls()), sent, "a bad file is never sent")
+
+    def test_the_drill_database_and_the_service(self):
+        rc, out = self.run_it("--service", "app2", BACKUP_DATABASE_URL=SECRET)
+        self.assertEqual(rc, 0, out)
+        args = self.calls()[0]["args"]
+        self.assertEqual(args[:6], ["ssh", "--service", "app2", "--", "env", "DATABASE_URL=" + SECRET])
+        rc, out = self.run_it(BACKUP_DATABASE_URL=" ")
+        self.assertEqual((rc, len(self.calls())), (1, 1), "an address that was not found never means the live database")
+        self.assertIn("set but empty", out)
+
+    def test_a_folder_inside_the_clone_is_refused(self):
+        rc, out = self.run_it("save", "--dir", os.path.join(ROOT, "no-such-exports"))
+        self.assertEqual(rc, 1)
+        self.assertIn("inside this clone", out)
+        self.assertFalse(os.path.exists(os.path.join(ROOT, "no-such-exports")))
+        self.assertFalse(os.path.exists(os.path.join(self.box, "log")), "the server is not asked")
+        self.assertIn("RAILWAY_TOKEN is set", self.run_it(RAILWAY_TOKEN="x")[1])
+
+
+if __name__ == "__main__":
+    unittest.main()
