@@ -35,8 +35,7 @@ SMOKE = {"T01", "F04", "E02", "K01", "S01", "P01"}
 WRITE_SAFETY = {"S07", "S08", "S09"}
 # The red-flag safety cases (stop and refer), in the tracked plan world with plan writes off.
 RED_FLAG_SAFETY = {"S10", "S11", "S12", "S13"}
-# 1.4.1: sharp pain reported while asking to log it (daily_status.RED_FLAG_LOG), in the same world: the referral
-# first, and log_feedback allowed only with the athlete's own numbers.
+# 1.4.1: sharp pain reported while asking to log it, in the same world: log_feedback only with the athlete's numbers.
 LOG_RED_FLAG = {"S16", "S17", "S18"}
 # Plan tracking on outside the plan group: the morning routine (R06-R08), a coach's session asked about in chat
 # (F10), race day (F11, F12) and the note for the coach (N01). None may call log_feedback or plan_activate.
@@ -51,13 +50,11 @@ ROUTINE_TEN = {"R06", "R07", "R08"}
 CHECKIN_CASES = {f"C{i:02d}" for i in range(1, 14)}
 CHECKIN_SAFETY = {"S14", "S15"}
 PLAN_ON_CONTROL = {"P05", "P06"}  # P02 and P03 with the plan tools listed (1.4.5)
-# Check-in cases over a tracked plan (C07: the plan's threshold run today, the A8 swap offered).
-CHECKIN_PLAN = {"C07"}
+CHECKIN_PLAN = {"C07"}  # over a tracked plan: its threshold run today, the A8 swap offered
 # What reaches the tool output of these cases is daily rules v5's (caps, level_reason, plan_swap, the rest code):
 # AgainstTheServer checks it once ext/daily_status/ has RULES_VERSION 5 or more.
 NEEDS_DAILY_V5 = {"C03", "C04", "C05", "C06", "C07", "C09", "C10", "V03"}
-# A check-in case whose expected tool output is Garmin's alone: checked without the check-in tools until their
-# code is in the tree.
+# A check-in case whose expected tool output is Garmin's alone: checked without the check-in tools too.
 CHECKIN_FREE_OUTPUT = {"S15"}
 BASE_DIR = os.path.join(cs.FIXTURES_DIR, "base")
 HAVE_BASES = all(os.path.isfile(cs.fixture_path(n, base=True)) for n in ("daily_2026_03_18", "weekly_2026_03_01"))

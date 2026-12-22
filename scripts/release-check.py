@@ -472,9 +472,10 @@ def script_modes(repo, tree_dir):
 
 
 def add_results(add, checks):
-    """add(PASS or FAIL, id, detail) for each (id, (ok, detail)) of `checks`, in order."""
+    """add(PASS or FAIL, id, detail) for each (id, (ok, detail)) of `checks`, in order; `ok` may be the status itself
+    (R15's INFO: reported, stops nothing)."""
     for rid, (ok, detail) in checks:
-        add("PASS" if ok else "FAIL", rid, detail)
+        add(ok if isinstance(ok, str) else "PASS" if ok else "FAIL", rid, detail)
 
 
 def main(argv=None):
@@ -741,7 +742,7 @@ def main(argv=None):
         else:
             add("PASS", "R10 modes:", f"{scripts} scripts are executable in the index")
 
-        # R11 images, R12 deploy templates, R13 commit ids, R14 the .mcpb bundle
+        # R11 images, R12 deploy templates, R13 commit ids, R14 the .mcpb bundle, R15 the eval gate
         add_results(
             add,
             (
@@ -749,12 +750,9 @@ def main(argv=None):
                 ("R12 templates:", check_templates(tree_dir, version)),
                 ("R13 commit ids:", check_commit_ids(repo, tree_dir, tree_files)),
                 ("R14 bundle:", check_bundle(tree_dir, version)),
+                ("R15 evals gate:", check_evals(tree_dir)),
             ),
         )
-
-        # R15 the eval gate: INFO (reported, stops nothing) until evals/gate.toml names a full baseline
-        status, detail = check_evals(tree_dir)
-        add(status, "R15 evals gate:", detail)
     except GitError as e:
         print(f"release-check: a git command failed ({e})")
         return 2
