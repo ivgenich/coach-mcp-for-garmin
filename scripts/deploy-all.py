@@ -11,10 +11,12 @@ database has its migrations, and that the server answers from outside (scripts/t
 runs once a day and exits, so nothing can be asked there: for it, the new deployment being live is the check.
 
 It stops at the first failure and says which service runs what, how to go on and how to go back. Run it again to go
-on: a service whose last recorded deploy is this commit, and which is live, is not deployed again.
+on: a service is not deployed again while the deployment this command made there from this commit is still the newest
+and live. One made since, from the dashboard say, is replaced, for what it runs is not known.
 
 The names come from DEPLOY_SERVICE, DEPLOY_WORKER_SERVICE and DEPLOY_SCHEDULER_SERVICE, as for deploy.sh. No
-variable of a service is read or printed; the server's address is shown as <server>. DEPLOY_WAIT_S (default 900) is
+variable of a service is read by this command, and it shows the server's address as <server>; deploy.sh, whose output
+stands between, prints that address (never a secret). DEPLOY_WAIT_S (default 900) is
 how long it waits for one deployment, DEPLOY_CHECK_S (default 240) for the checks.
 
 Exit code 0: all three are live and checked. 1: stopped, with the reason. 2: usage.
@@ -39,9 +41,14 @@ TARGETS = (
     ("worker", "DEPLOY_WORKER_SERVICE", "worker", ("--worker",)),
     ("scheduler", "DEPLOY_SCHEDULER_SERVICE", "scheduler", ("--scheduler",)),
 )
+# Railway's deployment states. COMPLETED (it ran and exited with 0) is in its docs, not in the CLI 5.70's own list.
 LIVE = ("SUCCESS", "SLEEPING")
-ENDED = ("FAILED", "CRASHED", "REMOVED", "REMOVING", "SKIPPED")
+NEVER_LIVE = ("FAILED", "SKIPPED")  # the deployment before it goes on running
+GONE = ("CRASHED", "COMPLETED", "REMOVED", "REMOVING")  # it was live and is not any more, and the older one is gone
+DEPLOYED = "deployed"
 UNDONE = "deploy-failed"  # deploy.sh's last_deploy reads it too: the deploy recorded before it never went live
+MADE = "deployment"  # the id of the Railway deployment that the deploy recorded before it made
+OVERRIDE = "freeze-override"
 
 
 class Stop(Exception):
@@ -81,45 +88,67 @@ class Record:
         self.path = os.environ.get("DEPLOY_RECORD") or os.path.join(state, "coach-mcp", "deploys.log")
         self.project = project
 
-    def deploys(self, service):
-        """[(commit, release tag)] that went live, oldest first."""
-        out = []
+    def rows(self):
+        """The record's lines for this project, each as its fields."""
         try:
             with open(self.path, encoding="utf-8") as f:
                 rows = [line.rstrip("\n").split("\t") for line in f]
         except FileNotFoundError:
-            rows = []
-        for row in rows:
-            if len(row) < 6 or row[2:4] != [self.project, service]:
+            return []
+        return [row for row in rows if len(row) >= 7 and row[2] == self.project]
+
+    def deploys(self, service):
+        """[(commit, release tag, deployment id or "")], oldest first, less those that never went live."""
+        out = []
+        for _time, event, _project, name, commit, tag, note in (row[:7] for row in self.rows()):
+            if name != service:
                 continue
-            if row[1] == "deployed":
-                out.append((row[4], row[5]))
-            elif row[1] == UNDONE and out and out[-1][0] == row[4]:
+            if event == DEPLOYED:
+                out.append((commit, tag, ""))
+            elif out and out[-1][0] == commit and event == UNDONE:
                 out.pop()
+            elif out and out[-1][0] == commit and event == MADE:
+                out[-1] = (commit, tag, note)
         return out
 
-    def undo(self, service, commit, tag):
-        """deploy.sh recorded this deploy when its upload was queued, and it never went live."""
+    def overridden(self, commit):
+        """deploy.sh used a freeze override for this commit."""
+        return any(row[1] == OVERRIDE and row[4] == commit for row in self.rows())
+
+    def add(self, event, service, deploy, note=""):
+        """One line about the deploy (commit, tag, ...) that deploy.sh recorded last."""
         now = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        with open(self.path, "a", encoding="utf-8") as f:
-            f.write("\t".join([now, UNDONE, self.project, service, commit, tag, ""]) + "\n")
+        try:
+            with open(self.path, "a", encoding="utf-8") as f:
+                f.write("\t".join([now, event, self.project, service, deploy[0], deploy[1], note]) + "\n")
+        except OSError as exc:
+            raise Stop(f"could not write the deploy record ({type(exc).__name__})") from None
 
 
 class Service:
     def __init__(self, target, variable, default, flags):
         self.target, self.variable, self.flags = target, variable, flags
         self.name = os.environ.get(variable) or default
+        self.live = LIVE + (("COMPLETED",) if target == "scheduler" else ())  # it exits after each run
         self.checked = ""
+        self.made = ""  # the id of the deployment that this command made there from this commit
+        self.tried = False  # this run uploaded to it, or may have
+        self.seen = None  # deployments() at the last look()
 
-    def newest(self):
-        """(id, status) of its newest deployment; ("", "") when it has none."""
+    def deployments(self):
+        """[(id, status)], newest first."""
         text = run("railway", "deployment", "list", "--service", self.name, "--limit", "10", "--json")
         rows = as_json(text, "the deployments")
         try:
-            rows = sorted(rows, key=lambda row: row["createdAt"])
-            return (str(rows[-1]["id"]), str(rows[-1]["status"])) if rows else ("", "")
+            rows = sorted(rows, key=lambda row: row["createdAt"], reverse=True)
+            # A status the CLI does not know is printed as Other("NAME").
+            return [(str(row["id"]), re.sub(r'^Other\("(\w+)"\)$', r"\1", str(row["status"]))) for row in rows]
         except (KeyError, TypeError):
             raise Stop("could not read the deployments (another Railway CLI version?)") from None
+
+    def newest(self):
+        """(id, status) of its newest deployment; ("", "") when it has none."""
+        return (self.deployments() or [("", "")])[0]
 
     def deploy_command(self, *more):
         name = [f"{self.variable}={shlex.quote(self.name)}"] if os.environ.get(self.variable) else []
@@ -158,28 +187,40 @@ class Deploy:
                     "a scheduler, deploy the app with ./scripts/deploy.sh"
                 )
 
-    def runs_this(self, service):
-        """The record says that this commit went live there."""
-        return [commit for commit, _tag in self.record.deploys(service.name)[-1:]] == [self.commit]
+    def recorded(self, service):
+        """The record's last deploy there, when it is of this commit; else None."""
+        last = self.record.deploys(service.name)[-1:]
+        return last[0] if last and last[0][0] == self.commit else None
 
     def one(self, service):
-        """Deploy one service, unless it runs this commit already, and wait until it is live."""
+        """Deploy one service, unless its newest deployment is this command's of this commit, and wait for it."""
         before, status = service.newest()
-        if self.runs_this(service) and status not in ENDED:
+        last = self.recorded(service)
+        if last and before and last[2] == before and status not in self.ended(service):
             print(f"\n=== {service.target} ({service.name}): deployed from this commit already", flush=True)
-            before = ""
+            before, service.made = "", last[2]
         else:
             print(f"\n=== {service.target} ({service.name}): deploying", flush=True)
             command = ["bash", os.path.join(ROOT, "scripts", "deploy.sh"), *service.flags, *self.passed_on]
             code = subprocess.run(command, cwd=ROOT).returncode
             if code:
+                try:
+                    service.tried = service.newest()[0] != before
+                except Stop:
+                    service.tried = True
                 raise Stop(f"deploy.sh stopped for the {service.target} (its reason is above)")
+            service.tried = True
         status = self.wait_live(service, before)
-        if status in ENDED:
-            if self.runs_this(service):
-                self.record.undo(service.name, *self.record.deploys(service.name)[-1])
-            raise Stop(f"the {service.target}'s new deployment ended as {status}: see its log in the Railway dashboard")
+        if status not in service.live:
+            last = self.recorded(service)
+            if last and status in NEVER_LIVE:
+                self.record.add(UNDONE, service.name, last)
+            raise Stop(f"the {service.target}'s new deployment is {status}: see its log in the Railway dashboard")
         print(f"The {service.target} is live.", flush=True)
+
+    @staticmethod
+    def ended(service):
+        return [status for status in NEVER_LIVE + GONE if status not in service.live]
 
     def wait_live(self, service, before):
         """The status of the deployment after `before` once it is live or has ended."""
@@ -190,8 +231,15 @@ class Deploy:
                 newest, status = service.newest()
             except Stop:  # one question that failed does not end a long wait
                 pass
-            if newest and newest != before and status in LIVE + ENDED:
-                return status
+            if newest and newest != before:
+                last = self.recorded(service)
+                if last and not last[2]:
+                    self.record.add(MADE, service.name, last, newest)
+                service.made = service.made or newest
+                if newest != service.made:
+                    raise Stop(f"another deployment of the {service.target} was started meanwhile")
+                if status in service.live or status in self.ended(service):
+                    return status
             if time.monotonic() >= end:
                 raise Stop(
                     f"the {service.target}'s new deployment is not live after {self.wait_s} s "
@@ -211,10 +259,7 @@ class Deploy:
         """It runs this version, on a database with its migrations; its public address or None."""
         got = self.probe(service)
         if got.get("version") != self.version:
-            raise Stop(
-                f"it runs {clean(got.get('version'))}, not {self.version} (redeployed from the dashboard? Then delete "
-                f"the lines of {service.name} from {self.record.path} and run this again)"
-            )
+            raise Stop(f"it runs {clean(got.get('version'))}, not {self.version}")
         schema = got.get("schema")
         if schema and schema[0] is None:
             raise Stop("its database does not answer")
@@ -262,47 +307,94 @@ class Deploy:
         self.patiently("the worker", self.check_running, worker)
         self.patiently("the app", self.check_outside, url)
         scheduler.checked = "live; it runs once a day, so its version is the deploy record's"
+        self.look()
+        for service in self.services:
+            newest, status = (service.seen or [("", "not known")])[0]
+            if newest != service.made or status not in service.live:
+                service.checked = ""
+                raise Stop(f"the {service.target} changed during the checks: its newest deployment is {status.lower()}")
+
+    def look(self):
+        """What Railway lists now, once for everything that is said about it; None when it does not answer."""
+        for service in self.services:
+            try:
+                service.seen = service.deployments()
+            except Stop:
+                service.seen = None
+
+    def runs(self, service):
+        """(the deploy that runs there, what to say about it), from the last look(): None when it is not known."""
+        if service.seen is None:
+            return None, "not known (Railway did not answer)"
+        waiting = 0  # the deployments that are not live yet, or never were: the one before them runs
+        for _id, status in service.seen:
+            if status in service.live or status in self.ended(service) and status not in NEVER_LIVE:
+                break
+            waiting += 1
+        else:
+            return None, "not known (no live deployment)"
+        there, status = service.seen[waiting]
+        if status not in service.live:
+            return None, f"not known, perhaps nothing ({status.lower()})"
+        newer = [seen[0] for seen in service.seen[:waiting]]
+        deploys = [deploy for deploy in self.record.deploys(service.name) if deploy[2] not in newer or not deploy[2]]
+        known = [deploy for deploy in deploys if deploy[2] == there]
+        if known:
+            return known[-1], f"{known[-1][1]} ({known[-1][0][:12]})"
+        if deploys and not deploys[-1][2]:  # made by deploy.sh alone, which keeps no id
+            return deploys[-1], f"{deploys[-1][1]} ({deploys[-1][0][:12]}), by the record alone"
+        return None, "not known (a deployment this record does not have)"
 
     def table(self):
         lines = []
         for service in self.services:
-            last = self.record.deploys(service.name)[-1:]
-            runs = f"{last[0][1]} ({last[0][0][:12]})" if last else "not in the deploy record"
-            try:
-                status = service.newest()[1].lower() or "no deployment"
-            except Stop:
-                status = "not known"
-            line = f"  {service.target:<10} {runs:<32} newest deployment: {status:<10} {service.checked}"
+            newest = (service.seen or [("", "not known")])[0][1].lower()
+            line = (
+                f"  {service.target:<10} {self.runs(service)[1]:<44} newest deployment: {newest:<10} {service.checked}"
+            )
             lines.append(line.rstrip())
         return "\n".join(lines)
 
+    def to_go_back(self, service):
+        """This commit runs there, or may: it was tried there and what runs is not known, or not settled."""
+        deploy, _words = self.runs(service)
+        if deploy:
+            settled = service.seen[0][1] in (*service.live, *NEVER_LIVE)
+            return deploy[0] == self.commit or service.tried and not settled
+        return service.tried or bool(self.recorded(service))
+
     def way_back(self):
-        """The commands that put the services on this commit back on what they ran before."""
+        """The commands that put those services back on their last deploy of another commit."""
         lines, at = [], None
-        for service in self.services:
-            if not self.runs_this(service):
-                continue
+        override = self.record.overridden(self.commit) and "--freeze-override" in self.passed_on
+        for service in filter(self.to_go_back, self.services):
             older = [d for d in self.record.deploys(service.name) if d[0] != self.commit]
             if not older:
                 lines.append(
                     f"  (the {service.target} has no earlier deploy in the record: docs/updates.md, Roll back)"
                 )
                 continue
-            commit, tag = older[-1]
+            commit, tag, _id = older[-1]
             release = re.fullmatch(r"v[0-9.]+", tag)
             if commit != at:
                 lines.append(f"  git checkout {tag if release else commit}")
                 at = commit
-            lines.append("  " + service.deploy_command(*([] if release else ["--not-a-release"])))
+            flags = [] if release else ["--not-a-release"]
+            if override:
+                flags += ["--freeze-override", shlex.quote(f"go back from {self.version}")]
+            lines.append("  " + service.deploy_command(*flags))
+        if lines and override:
+            lines.append("These commands override the pre-race freeze, as this run did, and each override is recorded.")
         return lines
 
     def explain(self, why):
         """What to read when it stopped."""
         names = [f"{s.variable}={shlex.quote(s.name)}" for s in self.services if os.environ.get(s.variable)]
         again = " ".join([*names, "python3 scripts/deploy-all.py", *map(shlex.quote, self.passed_on)])
+        self.look()
         back = self.way_back()
         print(f"\nStopped: {why}.\n\nWhat runs now, by the deploy record and Railway:\n{self.table()}")
-        print(f"\nTo go on, once the cause is fixed (what is live is not deployed again):\n  {again}")
+        print(f"\nTo go on, once the cause is fixed (what is live from this commit is not deployed again):\n  {again}")
         if back:
             print("\nOr to go back (first read docs/updates.md, Roll back):\n" + "\n".join(back))
         else:

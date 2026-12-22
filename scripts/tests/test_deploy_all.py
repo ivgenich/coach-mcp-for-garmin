@@ -19,7 +19,8 @@ SECRET_VALUE = "postgresql-" + base.fake_secret()
 URL = "https://coach.example.test"
 
 # Wraps the fake CLI. FATES: {service: [status of its next deployments]} (default SUCCESS); a status "A>B" is A the
-# first time it is asked for, then B. VERSIONS: {service: version its probe says}. Both are files, so a test can
+# first time it is asked for, then B; with "!" in front, `railway up --ci` says all the same that it went live. As on
+# Railway, a deployment that goes live removes the older ones. VERSIONS: {service: version its probe says}. Both are files, so a test can
 # change them between two runs.
 WRAPPER = (
     r"""#!/usr/bin/env python3
@@ -51,10 +52,14 @@ if args[0] == "up" and args[1] != "--help":
     fates = load("fates", {})
     status = (fates.get(service()) or ["SUCCESS"]).pop(0)
     save("fates", fates)
+    lies, status = status.startswith("!"), status.lstrip("!")
     n = len(rows)
+    for r in rows:
+        if r["service"] == service() and status in ("SUCCESS", "CRASHED", "COMPLETED", "SUCCESS>CRASHED"):
+            r["status"] = "REMOVED"
     rows.append({"service": service(), "id": "d%%d" %% n, "createdAt": "2026-12-22T10:%%02d:00Z" %% n, "status": status})
     save("deployments", rows)
-    code = 1 if "--ci" in args and status != "SUCCESS" else code
+    code = 1 if "--ci" in args and not lies and not status.startswith("SUCCESS") else code
 sys.exit(code)
 """
     % URL
@@ -157,7 +162,7 @@ class DeployAll(unittest.TestCase):
         self.put("fates", {"scheduler": ["BUILDING>FAILED"]})
         rc, out = self.run_it()
         self.assertEqual(rc, 1, out)
-        self.assertIn("the scheduler's new deployment ended as FAILED", out)
+        self.assertIn("the scheduler's new deployment is FAILED", out)
         self.assertRegex(out.split("Stopped: ")[1], r"scheduler +v9\.9\.8 ")
         self.assertTrue(
             out.endswith("  git checkout v9.9.8\n  ./scripts/deploy.sh\n  ./scripts/deploy.sh --worker\n"), out
@@ -187,7 +192,7 @@ class DeployAll(unittest.TestCase):
         self.put("versions", {"worker": "9.9.8"})
         rc, out = self.run_it()
         self.assertEqual(rc, 1, out)
-        self.assertIn("Stopped: the worker: it runs 9.9.8, not 9.9.9 (", out)
+        self.assertIn("Stopped: the worker: it runs 9.9.8, not 9.9.9.", out)
         self.assertIn("  ./scripts/deploy.sh --scheduler\n", out)
         self.put("versions", {})
         for schema, words in (([7, 8], "migration 7, not yet 8"), ([None, 8], "database does not answer")):
@@ -201,6 +206,108 @@ class DeployAll(unittest.TestCase):
         self.assertIn("from outside: FAIL: GET <server>/readyz returned 503", out)
         self.assertNotIn(URL, out)
         self.assertEqual(len(self.ups()), 3, "a check that fails deploys nothing again")
+
+    def redeploy(self, service, status="SUCCESS"):
+        """The owner redeploys the version before from the dashboard, which no record sees."""
+        with open(os.path.join(self.box, "deployments"), encoding="utf-8") as f:
+            rows = json.load(f)
+        for row in rows:
+            row["status"] = "REMOVED" if row["service"] == service else row["status"]
+        n = len(rows)
+        rows.append({"service": service, "id": f"dash{n}", "createdAt": f"2026-12-22T10:{n:02d}:00Z", "status": status})
+        self.put("deployments", rows)
+
+    def test_a_crash_is_never_the_old_version_still_running(self):
+        # "!": it was live, deploy.sh recorded it, and then it crashed; else deploy.sh itself failed.
+        for target, service in (("app", "coach-mcp-for-garmin"), ("worker", "worker")):
+            for fate in ("!CRASHED", "CRASHED"):
+                with self.subTest(target=target, fate=fate):
+                    self.setUp()
+                    self.next_release()
+                    self.put("fates", {service: [fate]})
+                    rc, out = self.run_it()
+                    self.assertEqual(rc, 1, out)
+                    said = out.split("Stopped: ")[1]
+                    status = fate.lstrip("!").lower()
+                    self.assertRegex(said, rf"\n  {target} +not known, perhaps nothing \({status}\)")
+                    self.assertNotIn("Nothing to go back from", said)
+                    flags = "" if target == "app" else " --worker"
+                    self.assertTrue(said.endswith(f"\n  ./scripts/deploy.sh{flags}\n"), said)
+                    self.assertIn("\n  git checkout v9.9.8\n  ./scripts/deploy.sh\n", said)
+        self.assertEqual(self.run_it()[0], 0, "the next run deploys it again")
+
+    def test_a_build_that_fails_leaves_the_old_version(self):
+        for target, service in (("app", "coach-mcp-for-garmin"), ("worker", "worker")):
+            with self.subTest(target=target):
+                self.setUp()
+                self.next_release()
+                self.put("fates", {service: ["FAILED"]})
+                said = self.run_it()[1].split("Stopped: ")[1]
+                self.assertRegex(said, rf"\n  {target} +v9\.9\.8 .*failed")
+                self.assertEqual("Nothing to go back from" in said, target == "app")
+
+    def test_a_dashboard_rollback_is_never_called_this_version(self):
+        self.next_release()
+        self.assertEqual(self.run_it()[0], 0)
+        for service in ("scheduler", "worker"):
+            self.redeploy(service)
+            sent = len(self.ups())
+            rc, out = self.run_it()
+            self.assertEqual((rc, self.ups()[sent:]), (0, [service]), out)
+        self.redeploy("scheduler")
+        self.put("fates", {"scheduler": ["FAILED"]})
+        rc, out = self.run_it()
+        self.assertEqual(rc, 1)
+        self.assertRegex(out.split("Stopped: ")[1], r"scheduler +not known \(a deployment this record does not have\)")
+
+    def test_going_back_in_the_freeze(self):
+        self.next_release()
+        self.clone.races(5)
+        self.put("fates", {"worker": ["FAILED"]})
+        rc, out = self.run_it("--freeze-override", "login fix, now")
+        self.assertEqual(rc, 1, out)
+        lines = out.split("Roll back):\n")[1].splitlines()
+        self.assertEqual(lines[0], "  git checkout v9.9.8")
+        self.assertEqual(lines[1], "  ./scripts/deploy.sh --freeze-override 'go back from 9.9.9'")
+        self.assertIn("override the pre-race freeze", lines[2])
+        self.clone.git("checkout", "-q", "v9.9.8")
+        env = {**self.clone.box.env, "FAKE_BOX": self.box, "FAKE_PRIVATE": SECRET_VALUE}
+        done = subprocess.run(["bash", "-c", lines[1]], cwd=self.clone.root, env=env, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_an_override_that_was_not_needed_is_not_passed_on(self):
+        self.next_release()
+        self.put("fates", {"worker": ["FAILED"]})
+        out = self.run_it("--freeze-override", "just in case")[1]
+        self.assertTrue(out.endswith("\n  git checkout v9.9.8\n  ./scripts/deploy.sh\n"), out)
+
+    def test_a_scheduler_that_has_finished_is_fine_and_an_app_is_not(self):
+        self.next_release()
+        self.put("fates", {"scheduler": ['BUILDING>Other("COMPLETED")']})
+        rc, out = self.run_it()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("newest deployment: completed", out)
+        self.redeploy("worker")
+        self.put("fates", {"worker": ["!COMPLETED"]})
+        rc, out = self.run_it()
+        self.assertEqual(rc, 1, out)
+        self.assertRegex(out.split("Stopped: ")[1], r"worker +not known, perhaps nothing \(completed\)")
+
+    def test_a_crash_during_the_checks_is_no_success(self):
+        self.next_release()
+        self.put("fates", {"scheduler": ["SUCCESS>CRASHED"]})
+        rc, out = self.run_it()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("Stopped: the scheduler changed during the checks: its newest deployment is crashed", out)
+        self.assertNotIn("All three services are on", out)
+
+    def test_the_address_in_its_own_lines(self):
+        rc, out = self.run_it()
+        self.assertEqual(rc, 0)
+        self.assertIn("Service URL", out.split("=== checks")[0], "deploy.sh's own output, as the docstring says")
+        self.assertNotIn("up.railway.app", out.split("=== checks")[1])
+        with open(os.path.join(ROOT, "docs", "history-worker.md"), encoding="utf-8") as f:
+            self.assertIn("deploy.sh's own output names that address", " ".join(f.read().split()))
 
     def test_deploy_shs_own_stops_hold(self):
         self.clone.commit("ext/version.py", "# not a release\n")

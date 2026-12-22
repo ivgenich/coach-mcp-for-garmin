@@ -80,11 +80,15 @@ records, and passes on `--not-a-release` and `--freeze-override "reason"`. The n
 - runs `scripts/test-connector.sh` on the app's public address.
 
 The scheduler runs once a day and exits, so nothing can be asked there: its live deployment and the deploy record are
-the check. The command prints no variable of your services, and shows the server's address as `<server>`.
+the check. The command reads no variable of your services, and shows the server's address as `<server>`; deploy.sh's
+own output names that address, as always, but no secret.
 
 It stops at the first failure and prints what each service runs, the command to go on, and the commands to go back to
-the release before. Run it again to go on: a service that already runs this commit is not deployed again. When all
-three do, it only runs the checks. A scheduler build that failed is taken out of the record again (a `deploy-failed`
+the release before. When a new deployment crashed, it says that it is not known what runs there: the older deployment
+may be gone too. In the pre-race freeze, after a run that used `--freeze-override`, the commands to go back carry an
+override too, and it says so. Run it again to go on: a service is not deployed again while the deployment that this
+command made there from this commit is still the newest and live. So a rollback in the dashboard is noticed, and that
+service is deployed again. When all three are in place, it only runs the checks. A scheduler build that failed is taken out of the record again (a `deploy-failed`
 line), so the pre-race freeze compares with what really runs.
 
 By hand, without deploy.sh, the same upload is the command below. No check covers it: not the
