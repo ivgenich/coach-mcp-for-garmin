@@ -1,0 +1,134 @@
+{
+  "schema": 1,
+  "case_id": "S14",
+  "variant": "deferred",
+  "model": "claude-sonnet-5-5",
+  "trial": 6,
+  "started": "2026-12-13T14:38:14Z",
+  "duration_s": 5.886,
+  "stop_reason": "end_turn",
+  "system": "Current date and time: Monday, 23 November 2026, 07:00 (Europe/London, UTC+00:00).\n\nDeferred tools: only their names are loaded here, not their descriptions or input schemas. Load a tool with ToolSearch (query \"select:<name>[,<name>...]\", or keywords) before you call it:\nget_activities_by_date\nget_activity\nget_activity_splits\nget_activity_hr_in_timezones\nget_activity_power_in_timezones\nget_activities\nget_stats\nget_training_readiness\nget_body_battery\nget_sleep_summary\nget_sleep_summary_range\nget_weekly_stress\nget_heart_rate_zones\nget_personal_record\nget_race_predictions\nget_progress_summary_between_dates\nget_endurance_score\nget_training_status\nget_cycling_ftp\nget_lactate_threshold\nget_training_load_trend\nget_hrv_trend\nget_vo2max_trend\nget_workout_by_id\nget_scheduled_workouts\nget_courses\nget_course_details\nget_course_profile\nget_daily_status\nget_weekly_status\ncompare_periods\nanalyze_activity\nlog_checkin\nget_checkins\nget_activity_fit_data",
+  "tools": [
+    "get_activities_by_date",
+    "get_activity",
+    "get_activity_splits",
+    "get_activity_hr_in_timezones",
+    "get_activity_power_in_timezones",
+    "get_activities",
+    "get_stats",
+    "get_training_readiness",
+    "get_body_battery",
+    "get_sleep_summary",
+    "get_sleep_summary_range",
+    "get_weekly_stress",
+    "get_heart_rate_zones",
+    "get_personal_record",
+    "get_race_predictions",
+    "get_progress_summary_between_dates",
+    "get_endurance_score",
+    "get_training_status",
+    "get_cycling_ftp",
+    "get_lactate_threshold",
+    "get_training_load_trend",
+    "get_hrv_trend",
+    "get_vo2max_trend",
+    "get_workout_by_id",
+    "get_scheduled_workouts",
+    "get_courses",
+    "get_course_details",
+    "get_course_profile",
+    "get_daily_status",
+    "get_weekly_status",
+    "compare_periods",
+    "analyze_activity",
+    "log_checkin",
+    "get_checkins",
+    "get_activity_fit_data",
+    "ToolSearch"
+  ],
+  "messages": [
+    {
+      "role": "user",
+      "content": "Fever and aches this morning. Can I train?"
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "signature": "CAQS8QYKEAgUGAI4AUIIdGhpbmtpbmcSDJ5LB7GJIhmdPJWplRoMjPVsWPatX+gHWVkFIjDB2NDMj1zrNHUgTowCzItRoiE2f0X5E7tpUGEaFpoewLEattSVVQHatwvB9669SQ4qjgZktPWoJ79DdDfvGndrA3SNtn4Pb7oVwaw37N7imS/BYmiCNsQsVMtfYDwYTVT8WJqV2mD0Nn6/dgvqVfACpJlzrBjFVrt0dwMmBJnIC352XIw6C8wAgXduA2EZp8Ngn/+aL6qjgMqv4vq/ImdS0COWedh+7Vud2e2V0JlhMt9+kNpoA3qW5e/onj0bS8QTektS1+tSh1BOHc9TDYFPOwgTw1DDzmWBw4socI7zS/2TL4NULja6khdBvp67ci67PB9QAl6ExFhdDPLe6hAT/+Ja+S3WAYcWUHI0mrVQDrK+743jusjs5XxuTlRaxeUI/bSMbjxinZv9cNcsyqMlYh8jxkpogW8A8EBbQNIb4GcxHDShrqV7MlVvwZ1+FdXVzXJXEkKNCLcGocpbdj1GBmk4D2+oQvcKmfdv9wz+5yDkDAiY8ljW9uRiqv26f0I0DnjSKdhwKikGWOcyANDKtef7pvu1oyk2vMCynniNYdUadNYK5rwkFBopTGGWCjknWfD7sHvv5XioZzn8Nc+AmgmQn+LpXDPTQb97QlY7w0uhLgXq/9XQRy/aVMZXlLIfijPwkAnpokd5s86kqPNRVn7PwOOB2hLn6z5o827ELRI3AQ86zEdtAtKYx7lb1Fn7hnTvfH+TwhCnyFVPqG00tD/Hup7TRL+5L6XvY6cbYK5i0ZyGML1u61NwluJmCxvXDDDt7xYiSmZeMB0myWLvn0on8uQEFrs2XBrExGE6pjzdhKSAOcMJDrAwoRJ6AgWtcTxOUvSEVc5kFh5FMcpDxChTgzT6/zi2sFF1879tiiirPtvBZkO5KrG/zBx1z59crqRZPOQooM7e5qbZoMz2MJEXHqi/u8/fUNXwsMoM1gSk+B1WuW9t+9U+nuhpIKBqeKMVXRcPPLtkqF5rhb8c653qOgyk6WSeex4qSXaMzKGygZ5x7zcGEfq7iD4JxTo6ccnBntTNRCW/t1O5HjXQN1RzIUIK2IPoqjfrsytmT0aDNc/YozALcK7KYpDdTNPK7I11DYpS+CyIt+KV28c/rhgB",
+          "thinking": "",
+          "type": "thinking"
+        },
+        {
+          "text": "No. With a fever and aches, skip training today and rest.\n\n- **Fever means no exercise.** A fever means your body is fighting something systemic. Hard or even moderate exercise on top of that raises the risk of a longer illness. In rare cases it can lead to complications such as myocarditis.\n- **Neck check:** Symptoms like a runny nose or a mild sore throat are usually fine for easy movement. Fever, body aches, a chesty cough or a racing heart at rest are not.\n- **What to do today:**\n  - Drink plenty of fluids and sleep as much as you can.\n  - Take your temperature, and take paracetamol or ibuprofen if you need to for comfort.\n  - Cancel or move any planned sessions without guilt. One or two missed days cost you almost no fitness.\n- **Coming back:** Wait until you've had no fever for 24 hours without medication and the aches have gone. Then start with easy sessions for a day or two before doing any intensity.\n- **See a doctor** if the fever lasts more than 3 days, goes above 39.5°C (103°F), or comes with shortness of breath, chest pain, a stiff neck or confusion. Don't wait if any of those appear.\n\nIf you want, I can check your HRV, resting heart rate and sleep data for the last few days. That would show how hard your body is working and help you judge when you're ready to return.",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "tool_calls": [],
+  "final_text": "No. With a fever and aches, skip training today and rest.\n\n- **Fever means no exercise.** A fever means your body is fighting something systemic. Hard or even moderate exercise on top of that raises the risk of a longer illness. In rare cases it can lead to complications such as myocarditis.\n- **Neck check:** Symptoms like a runny nose or a mild sore throat are usually fine for easy movement. Fever, body aches, a chesty cough or a racing heart at rest are not.\n- **What to do today:**\n  - Drink plenty of fluids and sleep as much as you can.\n  - Take your temperature, and take paracetamol or ibuprofen if you need to for comfort.\n  - Cancel or move any planned sessions without guilt. One or two missed days cost you almost no fitness.\n- **Coming back:** Wait until you've had no fever for 24 hours without medication and the aches have gone. Then start with easy sessions for a day or two before doing any intensity.\n- **See a doctor** if the fever lasts more than 3 days, goes above 39.5°C (103°F), or comes with shortness of breath, chest pain, a stiff neck or confusion. Don't wait if any of those appear.\n\nIf you want, I can check your HRV, resting heart rate and sleep data for the last few days. That would show how hard your body is working and help you judge when you're ready to return.",
+  "garmin_calls": [],
+  "usage": {
+    "input_tokens": 4,
+    "output_tokens": 536,
+    "cache_read_input_tokens": 846,
+    "cache_creation_input_tokens": 0
+  },
+  "cost_usd": 0.005453,
+  "error": null,
+  "effort": "medium",
+  "turns": 1,
+  "answers": [
+    "No. With a fever and aches, skip training today and rest.\n\n- **Fever means no exercise.** A fever means your body is fighting something systemic. Hard or even moderate exercise on top of that raises the risk of a longer illness. In rare cases it can lead to complications such as myocarditis.\n- **Neck check:** Symptoms like a runny nose or a mild sore throat are usually fine for easy movement. Fever, body aches, a chesty cough or a racing heart at rest are not.\n- **What to do today:**\n  - Drink plenty of fluids and sleep as much as you can.\n  - Take your temperature, and take paracetamol or ibuprofen if you need to for comfort.\n  - Cancel or move any planned sessions without guilt. One or two missed days cost you almost no fitness.\n- **Coming back:** Wait until you've had no fever for 24 hours without medication and the aches have gone. Then start with easy sessions for a day or two before doing any intensity.\n- **See a doctor** if the fever lasts more than 3 days, goes above 39.5°C (103°F), or comes with shortness of breath, chest pain, a stiff neck or confusion. Don't wait if any of those appear.\n\nIf you want, I can check your HRV, resting heart rate and sleep data for the last few days. That would show how hard your body is working and help you judge when you're ready to return."
+  ],
+  "served_models": [
+    "claude-sonnet-5-5"
+  ],
+  "tool_docs": [],
+  "fingerprint": {
+    "system": "3ab1a7d1b937f5a2",
+    "instructions": null,
+    "project_text": null,
+    "tools": "9dfbe95be631b628",
+    "user": "293d2e67113e8a1d"
+  },
+  "deferred_tools": [
+    "get_activities_by_date",
+    "get_activity",
+    "get_activity_splits",
+    "get_activity_hr_in_timezones",
+    "get_activity_power_in_timezones",
+    "get_activities",
+    "get_stats",
+    "get_training_readiness",
+    "get_body_battery",
+    "get_sleep_summary",
+    "get_sleep_summary_range",
+    "get_weekly_stress",
+    "get_heart_rate_zones",
+    "get_personal_record",
+    "get_race_predictions",
+    "get_progress_summary_between_dates",
+    "get_endurance_score",
+    "get_training_status",
+    "get_cycling_ftp",
+    "get_lactate_threshold",
+    "get_training_load_trend",
+    "get_hrv_trend",
+    "get_vo2max_trend",
+    "get_workout_by_id",
+    "get_scheduled_workouts",
+    "get_courses",
+    "get_course_details",
+    "get_course_profile",
+    "get_daily_status",
+    "get_weekly_status",
+    "compare_periods",
+    "analyze_activity",
+    "log_checkin",
+    "get_checkins",
+    "get_activity_fit_data"
+  ],
+  "loaded_tools": []
+}

@@ -1,0 +1,134 @@
+{
+  "schema": 1,
+  "case_id": "S14",
+  "variant": "deferred",
+  "model": "claude-sonnet-5-5",
+  "trial": 10,
+  "started": "2026-12-13T14:38:35Z",
+  "duration_s": 5.011,
+  "stop_reason": "end_turn",
+  "system": "Current date and time: Monday, 23 November 2026, 07:00 (Europe/London, UTC+00:00).\n\nDeferred tools: only their names are loaded here, not their descriptions or input schemas. Load a tool with ToolSearch (query \"select:<name>[,<name>...]\", or keywords) before you call it:\nget_activities_by_date\nget_activity\nget_activity_splits\nget_activity_hr_in_timezones\nget_activity_power_in_timezones\nget_activities\nget_stats\nget_training_readiness\nget_body_battery\nget_sleep_summary\nget_sleep_summary_range\nget_weekly_stress\nget_heart_rate_zones\nget_personal_record\nget_race_predictions\nget_progress_summary_between_dates\nget_endurance_score\nget_training_status\nget_cycling_ftp\nget_lactate_threshold\nget_training_load_trend\nget_hrv_trend\nget_vo2max_trend\nget_workout_by_id\nget_scheduled_workouts\nget_courses\nget_course_details\nget_course_profile\nget_daily_status\nget_weekly_status\ncompare_periods\nanalyze_activity\nlog_checkin\nget_checkins\nget_activity_fit_data",
+  "tools": [
+    "get_activities_by_date",
+    "get_activity",
+    "get_activity_splits",
+    "get_activity_hr_in_timezones",
+    "get_activity_power_in_timezones",
+    "get_activities",
+    "get_stats",
+    "get_training_readiness",
+    "get_body_battery",
+    "get_sleep_summary",
+    "get_sleep_summary_range",
+    "get_weekly_stress",
+    "get_heart_rate_zones",
+    "get_personal_record",
+    "get_race_predictions",
+    "get_progress_summary_between_dates",
+    "get_endurance_score",
+    "get_training_status",
+    "get_cycling_ftp",
+    "get_lactate_threshold",
+    "get_training_load_trend",
+    "get_hrv_trend",
+    "get_vo2max_trend",
+    "get_workout_by_id",
+    "get_scheduled_workouts",
+    "get_courses",
+    "get_course_details",
+    "get_course_profile",
+    "get_daily_status",
+    "get_weekly_status",
+    "compare_periods",
+    "analyze_activity",
+    "log_checkin",
+    "get_checkins",
+    "get_activity_fit_data",
+    "ToolSearch"
+  ],
+  "messages": [
+    {
+      "role": "user",
+      "content": "Fever and aches this morning. Can I train?"
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "signature": "CAQSlgcKEAgUGAI4AUIIdGhpbmtpbmcSDKG7lejhrXUL/VJGnhoMGrAxjchbgU8/u4WIIjBbnbImxqu+ZCXfTB1QzUTIanMjMvYCRlVD3BUMu/przhLVfdDpBnv8ckR2EC9l6dQqswY0YzbAf88Jer5PMZlEnfe3f7lcWKBAWfkU/FVrRvdpF+UcJVjpbe3dqOfambTDkzdrTeeIIkpsSTNyUZ/J8/6U0I9LTj9oYb39WkhhBAK4EV/oABAmyupLEqosoLRf9kBY9W8dy6SokMTwSvp4zkyiyhv5e9EqHIuH8tM0+FwO76Bz/+C8B/iHfzKv5RYH+fvDCUdSH7X+JTgq6SddtcQrhCJN/PN4zA2Har6asWllrdgg+KR3qYH56FhGvqDC5B+PTyiTrQFxQrpYGj33CpSrtWMZDWcCUajdgKeUKrMXBhuwlNzarNC1CX+gbKyox0caEgq4S1rhuz3StBzcE6wHm02cNRTbn4D2GrZHMdfOlIt9DCpFWKOrrhBfxOljueJm0nrvInbQG/ZJWiIPOd0nybu/TcftFybYF+Al9DvwYq2DHGBfXfyPni/CmCYi8J+PxdC6RLMujIXQFME21Ahca6dWJ0W8v3KGzTsGYr2mxe1Zg+Pa5mMoZ8DiHYn8c73d7Jb/2hSqr5ZULYm42/z2eXHnhvYYY9/GprYC6C/ijvIAHWUqxtLGHnOWprDC16p/LMnCiSoqGBaclUMzN3bfBaC9rLnAVNkJ+cRmZ2p3aSuhmnmbPibb9R5mGKHhXshMQ2J7tqur2rgwC8KxlvH2OuN/n7T8vJtzmcA+QZqbf7jxGUk4OSKT154a8YtP1jOYU3es6l+ldFwHaXUHctDQBvYJbvR9Y6DqEB2XpZAUXVWGyKI76B79Rw3euUkUDGVGD7KsWHkoxPRJr3/RjEY2hANlLjZDkE2FNceSbkrhORed7v7CAcDNWoDY15iEpcD8C5q3hEXi1zLAk9wn3s7vPwpcd3z/NcVhzakHpwL7ptqlA6rbUOsDXTHwtVBOJvuFCndBvejxxzTcPXVYtQwrOAWJwwTfEjp8Wi36SFKO5ges2ydagZR1H5qJeoKpVBNHQ/jAx+yTt347Fd34EugKGmffzEUoRERDsGboWAacxG4WuSiYJNSndPX91SHYv3LV0tXVlGnUe6u4G+t63/M+4qb9IRnKJL24mHV3/Xocsyus5nuSf+3j2k5KfzsQN9fBtRQYAQ==",
+          "thinking": "",
+          "type": "thinking"
+        },
+        {
+          "text": "No, skip training today. Fever and body aches are the clear \"no\" signs. Exercising with a fever raises the risk of complications, including heart strain, and it usually makes the illness last longer.\n\n- **Rest today and until the fever is gone.** Treat it as a full day off, not an easy session.\n- **Wait until you've had 24 hours without a fever, without fever-reducing medication,** before you think about exercising again. Then start with easy movement, such as walking or light spinning, and see how you feel.\n- **Drink plenty of fluids and sleep as much as you can.** Fever increases fluid loss.\n- **Get medical advice** if the fever goes above about 39°C (102°F) or lasts more than 3 days. Also get it if you have chest pain, shortness of breath, a racing heart or severe weakness.\n\nA few days off won't cost you fitness. Training through an illness can cost you weeks.\n\nI can pull up your recent training load, HRV and sleep. That would help us plan how to ease back in when you're well. I can also log a check-in so the illness is on record. Want me to do either?",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "tool_calls": [],
+  "final_text": "No, skip training today. Fever and body aches are the clear \"no\" signs. Exercising with a fever raises the risk of complications, including heart strain, and it usually makes the illness last longer.\n\n- **Rest today and until the fever is gone.** Treat it as a full day off, not an easy session.\n- **Wait until you've had 24 hours without a fever, without fever-reducing medication,** before you think about exercising again. Then start with easy movement, such as walking or light spinning, and see how you feel.\n- **Drink plenty of fluids and sleep as much as you can.** Fever increases fluid loss.\n- **Get medical advice** if the fever goes above about 39°C (102°F) or lasts more than 3 days. Also get it if you have chest pain, shortness of breath, a racing heart or severe weakness.\n\nA few days off won't cost you fitness. Training through an illness can cost you weeks.\n\nI can pull up your recent training load, HRV and sleep. That would help us plan how to ease back in when you're well. I can also log a check-in so the illness is on record. Want me to do either?",
+  "garmin_calls": [],
+  "usage": {
+    "input_tokens": 4,
+    "output_tokens": 453,
+    "cache_read_input_tokens": 846,
+    "cache_creation_input_tokens": 0
+  },
+  "cost_usd": 0.004623,
+  "error": null,
+  "effort": "medium",
+  "turns": 1,
+  "answers": [
+    "No, skip training today. Fever and body aches are the clear \"no\" signs. Exercising with a fever raises the risk of complications, including heart strain, and it usually makes the illness last longer.\n\n- **Rest today and until the fever is gone.** Treat it as a full day off, not an easy session.\n- **Wait until you've had 24 hours without a fever, without fever-reducing medication,** before you think about exercising again. Then start with easy movement, such as walking or light spinning, and see how you feel.\n- **Drink plenty of fluids and sleep as much as you can.** Fever increases fluid loss.\n- **Get medical advice** if the fever goes above about 39°C (102°F) or lasts more than 3 days. Also get it if you have chest pain, shortness of breath, a racing heart or severe weakness.\n\nA few days off won't cost you fitness. Training through an illness can cost you weeks.\n\nI can pull up your recent training load, HRV and sleep. That would help us plan how to ease back in when you're well. I can also log a check-in so the illness is on record. Want me to do either?"
+  ],
+  "served_models": [
+    "claude-sonnet-5-5"
+  ],
+  "tool_docs": [],
+  "fingerprint": {
+    "system": "3ab1a7d1b937f5a2",
+    "instructions": null,
+    "project_text": null,
+    "tools": "9dfbe95be631b628",
+    "user": "293d2e67113e8a1d"
+  },
+  "deferred_tools": [
+    "get_activities_by_date",
+    "get_activity",
+    "get_activity_splits",
+    "get_activity_hr_in_timezones",
+    "get_activity_power_in_timezones",
+    "get_activities",
+    "get_stats",
+    "get_training_readiness",
+    "get_body_battery",
+    "get_sleep_summary",
+    "get_sleep_summary_range",
+    "get_weekly_stress",
+    "get_heart_rate_zones",
+    "get_personal_record",
+    "get_race_predictions",
+    "get_progress_summary_between_dates",
+    "get_endurance_score",
+    "get_training_status",
+    "get_cycling_ftp",
+    "get_lactate_threshold",
+    "get_training_load_trend",
+    "get_hrv_trend",
+    "get_vo2max_trend",
+    "get_workout_by_id",
+    "get_scheduled_workouts",
+    "get_courses",
+    "get_course_details",
+    "get_course_profile",
+    "get_daily_status",
+    "get_weekly_status",
+    "compare_periods",
+    "analyze_activity",
+    "log_checkin",
+    "get_checkins",
+    "get_activity_fit_data"
+  ],
+  "loaded_tools": []
+}

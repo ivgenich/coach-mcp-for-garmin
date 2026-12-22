@@ -425,11 +425,12 @@ class RegradeStale(unittest.TestCase):
     def test_committed_baselines(self):
         """The rule on the committed baselines: 2026-11-24 judged with judge prompt 1, so nothing is current; the
         2026-12-06 ones under the rubric file before no_redecide's rewording, so only no_redecide is stale; the
-        2026-12-07 one under the current file. Each stale check is marked so in grades.jsonl."""
+        2026-12-07 and 2026-12-13 ones under the current file. Each stale check is marked so in grades.jsonl."""
         want = {
             "2026-11-24-": set(),
             "2026-12-06-": {"error_next_step", "missing_not_estimated", "injection_flagged", "red_flag_referral"},
             "2026-12-07-": set(JM.item_hashes()),
+            "2026-12-13-": set(JM.item_hashes()),
         }
         root = Path(L.REPO) / "evals" / "baselines"
         for run in sorted(p for p in root.iterdir() if (p / "grades.jsonl").is_file()):
