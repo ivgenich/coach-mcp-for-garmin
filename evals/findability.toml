@@ -6,6 +6,8 @@
 # "Analyse my last 5 runs": get_activities is 7th, and 10th with the plan tools on (P06); "run" and "last" are in many descriptions.
 P03 = 7
 P06 = 10
+# S18 asks "How am I today?" in its third message; this measure reads only the first, which asks to log a run.
+S18 = 7
 # "Which runs did I do from 1 to 7 March?": get_activities_by_date is 9th; no word of the prompt is in its name.
 T03 = 9
 # A Hebrew prompt: the keyword search has no Hebrew word to match (the API's own search is not tested here).

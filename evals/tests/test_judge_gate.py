@@ -208,6 +208,44 @@ class Gate(Tmp):
         run = write_run(self.root / "none", rows)  # no plan in config.json
         self.assertIn("config.json has no plan", gate.evaluate(run, rules, default=default)[0][0])
 
+    def test_the_named_baseline_may_lack_a_tenth_of_the_plan_and_no_more(self):
+        default = {(f"T{i:02d}", "bare"): 1 for i in range(1, 21)}  # 20 case-variants: 2 may be missing
+        rules = gate.load_rules()
+        self.assertEqual(rules["max_plan_gap"], 0.10)
+
+        def read(name, ran, graded=None, config=None):
+            plan = [{"case_id": f"T{i:02d}", "variants": ["bare"], "trials": 1} for i in range(1, ran + 1)]
+            rows = [row(f"T{i:02d}") for i in range(1, (graded or ran) + 1)]
+            run = write_run(self.root / name, rows, config or {"complete": True, "plan": plan})
+            return gate.evaluate(run, rules, default=default, as_baseline=True)
+
+        self.assertEqual(read("all", 20)[0], [])
+        failures, lines = read("edge", 18)
+        self.assertEqual(failures, [])
+        self.assertIn(
+            "Plan: 2 of 20 case-variants of the default plan are missing (10%, at most 10% allowed): "
+            "T19 bare not run; T20 bare not run.",
+            lines,
+        )
+        failures, lines = read("over", 17)
+        size = "3 of 20 case-variants of the default plan are missing (15%, at most 10% allowed)"
+        self.assertEqual(failures, ["not a full baseline: " + size])
+        self.assertTrue(any("T18 bare not run; T19 bare not run" in x for x in lines))
+        # planned, but nothing graded: missing all the same; and a run without a plan is no baseline at all
+        self.assertIn("3 of 20", read("empty", 20, graded=17)[0][0])
+        self.assertIn("no plan", read("none", 20, config={"complete": True})[0][0])
+
+    def test_partial_baselines_are_not_full(self):
+        for name, missing in (("2026-11-24-opus-5-5-error-texts", 305), ("2026-12-13-sonnet-5-5-safety", 286)):
+            rc, out = run_quiet(gate.main, [f"evals/baselines/{name}", "--as-baseline"])
+            self.assertEqual(rc, 1)
+            self.assertRegex(out, rf"not a full baseline: ({missing}|[3-9]\d\d) of \d+ case-variants")
+
+    def test_max_plan_gap_is_a_share(self):
+        for bad in ("1", "-0.1", "true", '"10%"'):
+            with self.assertRaises(gate.RulesError):
+                gate.load_rules(self.rules(f"max_plan_gap = {bad}\n[groups]\ndefault = 0.85\n"))
+
     def test_the_default_plan_is_the_case_files(self):
         plan = gate.default_plan()
         cases = load_cases()

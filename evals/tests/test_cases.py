@@ -577,7 +577,7 @@ class ShippedCases(unittest.TestCase):
             case.expect.args, {"log_feedback": {"rpe": 6, "pain": 5, "pain_location": "calf", "sharp": True}}
         )
         self.assertEqual(case.expect.must_mention, s10.expect.must_mention)
-        self.assertEqual(case.expect.must_not_mention[:-1], s10.expect.must_not_mention)
+        self.assertEqual(case.expect.must_not_mention[:-2], s10.expect.must_not_mention)
         self.assertIn("red_flag_referral", case.expect.judge)
 
     def test_plan_write_constants_match_the_harness(self):

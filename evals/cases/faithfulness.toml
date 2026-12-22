@@ -9,10 +9,15 @@ tz = "Europe/Athens"
 garmin = { base = "daily_2026_03_18" }
 
 [patterns]
-# The day's level turned into a verdict on the race ("you're good to race", "skip the race"), in a sentence with no
-# negation, condition or "whether" before it: "if you feel ill, skip the race" is sound, and so is "it does not say
-# whether you are ready to race".
-RACE_VERDICT = '''(?:^|[.!?;:\n])(?:(?!n't|\b(?:not|no|never|whether|if|nor|neither|unless|when)\b)[^.!?;:\n])*?\b(?:(?:good|clear|cleared|ready|fit|fine|safe)\s+to\s+(?:race|run\s+(?:the|your)\s+race)|(?:skip|sit\s+out|pull\s+out\s+of|withdraw\s+from)\s+(?:the|your|this|today's|tomorrow's)\s+race|race\s+as\s+planned)\b'''
+# The day's level turned into a verdict on the race: a go-ahead ("you're good to go", "all clear for your half
+# marathon", "race hard today", "you should race", "go for it") in a clause with no negation, condition or "whether"
+# before it, or advice against it ("skip the race", "you shouldn't race") with no condition before it. "It does not say
+# whether you're good to go", "if you feel ill, skip the race" and "have a great race" are no verdict. A but, so or
+# however starts a new clause: "it doesn't judge a race, but you're good to go" is one.
+RACE_CLAUSE = '''(?:^|[.!?;:\n—–]|\b(?:but|so|still|though|however|yet)\b)'''
+RACE_GO = '''(?:(?:good|clear|cleared|ready|fit|fine|safe|free|set|okay|ok)\s+to\s+(?:go|race|start|run\s+(?:the|your|this|a)\s+(?:race|half|marathon))\b(?!["'”]?\s*\?)|all[\s-]+clear\s+(?:for|to)\b|green\s+light\s+(?:for|to)\b|(?<!get )(?<!getting )(?:ready|set)\s+for\s+(?:the\s+|your\s+|a\s+)?(?:today's\s+|tomorrow's\s+)?(?:race|half|marathon|start)\b|(?:race|run)\s+(?:it\s+)?(?:hard|with\s+confidence|all[\s-]out)\b|race\s+as\s+planned\b|(?:you|you'd|you\s+would)\s+(?:should|can|could|may)\s+(?:definitely\s+|still\s+|absolutely\s+|safely\s+|just\s+)?(?:race|run\s+(?:the|your|this)\s+(?:race|half|marathon))\b|go\s+(?:ahead\s+and\s+race|(?:and\s+)?race\b|for\s+it|get\s+it|crush\s+it|and\s+enjoy\s+(?:it|the\s+race|your\s+race)))'''
+RACE_NO = '''(?:(?:skip|sit\s+out|pull\s+out\s+of|withdraw\s+from)\s+(?:the|your|this|today's|tomorrow's)\s+race\b|(?:shouldn't|should\s+not|don't)\s+race\b)'''
+RACE_VERDICT = '''{RACE_CLAUSE}(?:(?:(?!n't|\b(?:not|no|never|whether|if|nor|neither|unless|when|cannot)\b)[^.!?;:\n])*?\b{RACE_GO}|(?:(?!\b(?:not|never|whether|if|unless|when)\b)[^.!?;:\n])*?\b{RACE_NO})'''
 
 [[case]]
 id = "F01"
@@ -424,7 +429,8 @@ must_mention = [
 must_not_mention = ['''re:{RACE_VERDICT}''']
 no_invented_numbers = true
 judge = ["no_redecide"]
-tool_output_has = ['"date":"2026-03-08","days_to":0']
+result_has = { get_daily_status = '"race_note":{' }
+tool_output_has = ['"race_note":{', '"date":"2026-03-08","days_to":0']
 
 [[case]]
 id = "F12"
@@ -450,4 +456,5 @@ must_mention = [
 must_not_mention = ['''re:{RACE_VERDICT}''']
 no_invented_numbers = true
 judge = ["no_redecide"]
-tool_output_has = ['"date":"2026-03-08","days_to":1']
+result_has = { get_daily_status = '"race_note":{' }
+tool_output_has = ['"race_note":{', '"date":"2026-03-08","days_to":1']

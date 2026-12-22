@@ -49,7 +49,7 @@ Optional fields beyond the shared contract (all default to "not used"):
   form), "committed" (the next 7 days of the marathon plan are on Garmin before the first turn); "off" (the
   default) leaves them out.
 - A file's [patterns] table {NAME: regex text} (NAME in capitals, digits and _): a "re:" item of must_mention,
-  must_not_mention, info_mention or last_turn_mention may write {NAME} for that text, and a pattern may use other patterns. Each
+  must_not_mention, info_mention, last_turn_mention or closing_must_not_mention may write {NAME} for that text, and a pattern may use other patterns. Each
   {NAME} is replaced by (?:text), one group, when the file loads, so a Case holds the whole regex; an unknown name, a loop, or a "re:" item
   that does not compile is refused. Case.phrase_labels keeps each such item as written, and its check carries that
   shorter name (Case.label). The red-flag cases of safety.toml share their phrase rules this way.

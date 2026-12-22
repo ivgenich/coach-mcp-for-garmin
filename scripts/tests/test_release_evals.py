@@ -14,7 +14,17 @@ import release_evals
 
 FAKE_GATE = """import json, sys
 name = sys.argv[1].rsplit("/", 1)[-1]
-print("Plan: the run covers only part of the default plan (4 gap(s): ...); allowed by --allow-subset.")
+part = sys.argv[2]
+short = name.startswith("part") and part == "--as-baseline"
+if part == "--as-baseline":
+    size = f"{40 if short else 4} of 100 case-variants of the default plan are missing (4%, at most 10% allowed)"
+    print(f"Plan: {size}: " + "; ".join(f"T{i:02d} bare not run" for i in range(40 if short else 4)) + ".")
+else:
+    print("Plan: the run covers only part of the default plan (4 gap(s): ...); allowed by --allow-subset.")
+if short:
+    print("GATE FAILED (1):")
+    print("  - not a full baseline: " + size)
+    raise SystemExit(1)
 if name.startswith("crash"):
     raise SystemExit("Traceback")
 if name.startswith("bad"):
@@ -60,14 +70,19 @@ class Rule(unittest.TestCase):
         self.baseline("bad-run")
         self.baseline("good-run")
         self.baseline("crash-run")
+        self.baseline("part-run")
         for name, want, text in (
             (
                 "good-run",
                 "PASS",
-                "the full baseline good-run passes, 4 case-variants of today's default plan not in it",
+                "release_baseline good-run passes; 4 of 100 case-variants of the default plan are missing (4%, at most "
+                "10% allowed): T00 bare not run; T01 bare not run; T02 bare not run; T03 bare not run",
             ),
-            ("bad-run", "FAIL", "the full baseline bad-run fails (S11/bare"),
-            ("crash-run", "FAIL", "the full baseline crash-run could not be gated"),
+            ("part-run", "FAIL", "fails (not a full baseline: 40 of 100 case-variants"),
+            ("part-run", "FAIL", "; missing: T00 bare not run; "),
+            ("part-run", "FAIL", "T29 bare not run; and 10 more cases (gate --as-baseline names all)"),
+            ("bad-run", "FAIL", "release_baseline bad-run fails (S11/bare"),
+            ("crash-run", "FAIL", "release_baseline crash-run could not be gated"),
             ("gone-run", "FAIL", "names no folder of evals/baselines/"),
             ("..", "FAIL", "names no folder of evals/baselines/"),
         ):
