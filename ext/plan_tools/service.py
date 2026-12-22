@@ -16,8 +16,8 @@ import tool_errors
 
 from plan_tools.texts import (
     CLEAR_ONLY_DETAIL, HOLD_PAIN, log, no_account_text, NOTE, NOTE_ACCEPT, NOTE_CARRIED, NOTE_CARRIED_NO_CHANGE,
-    NOTE_CONTINUED, NOTE_DAY, NOTE_DAY_CLEARED, NOTE_DAY_NOTHING, NOTE_DAY_PAIN, NOTE_DAY_PLAN, NOTE_DRAFT,
-    NOTE_EDITS_STAY, NOTE_FEEDBACK, NOTE_HOLD, NOTE_LINKS, NOTE_NEWER, NOTE_NO_CHANGE, NOTE_NO_OVERRIDE, NOTE_NOT_SAVED,
+    NOTE_CONTINUED, NOTE_DAY, NOTE_DAY_CLEARED, NOTE_DAY_NOTHING, NOTE_DAY_PAIN, NOTE_DAY_PLAN, NOTE_DAY_SHARP, NOTE_DRAFT,
+    NOTE_EDITS_STAY, NOTE_FEEDBACK, NOTE_HOLD, NOTE_HOLD_SHARP, NOTE_LINKS, NOTE_NEWER, NOTE_NO_CHANGE, NOTE_NO_OVERRIDE, NOTE_NOT_SAVED,
     NOTE_PROPOSED, NOTE_RULES, NOTE_STORED, TEXT_DB, TEXT_DRAFT, TEXT_GOAL_CHANGED, TEXT_NO_PLAN, TEXT_NOT_FOUND,
     TEXT_STARTING, WHY_FITNESS_OVER,
 )  # fmt: skip
@@ -617,6 +617,9 @@ class PlanService:
             return _store_error_text(store) if store is not None else TEXT_DB
         rpe_v, pain_v, location, sharp_v = merged
         hold = pain_v >= HOLD_PAIN or sharp_v
+        note = NOTE_HOLD if hold else NOTE_FEEDBACK
+        if sharp is True and sharp_v:  # reported in this call, not kept from an earlier one
+            note = NOTE_HOLD_SHARP
         answer = {
             "stored": True,
             "updated": not created,
@@ -629,7 +632,7 @@ class PlanService:
             "pain_location": location,
             "sharp": sharp_v,
             "progression_hold": hold,
-            "note": NOTE_HOLD if hold else NOTE_FEEDBACK,
+            "note": note,
         }
         return sc.compact_json(answer)
 
@@ -694,6 +697,8 @@ class PlanService:
             return _store_error_text(store) if store is not None else TEXT_DB
         rpe_v, pain_v, location, sharp_v = merged
         note = NOTE_DAY_PAIN if pain_v >= HOLD_PAIN or sharp_v else NOTE_DAY
+        if sharp is True and sharp_v:  # reported in this call, not kept from an earlier one
+            note = NOTE_DAY_SHARP
         answer: Dict[str, Any] = {
             "stored": True,
             "updated": not created,

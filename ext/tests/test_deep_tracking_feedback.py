@@ -152,7 +152,7 @@ class Bounds(Base):
             with self.subTest(pain=pain, sharp=sharp):
                 out = self.ok(pain=pain, pain_location="none" if pain == 0 else "calf", sharp=sharp)
                 self.assertEqual(out["progression_hold"], hold)
-                self.assertEqual("physiotherapist" in out["note"], hold)
+                self.assertEqual("doctor" in out["note"], hold)
 
     def test_bad_keys_and_plan_ids(self):
         for key in (
@@ -556,10 +556,11 @@ class ByDate(ByDateBase):
         self.assertIn("the first feedback for a session needs rpe", self.refused(pain=2, pain_location="knee"))
         self.assertIn("give rpe, pain, pain_location or sharp", self.refused())
         first = self.ok(rpe=4, pain=5, pain_location="knee", sharp=True)
-        self.assertEqual((first["updated"], first["note"]), (False, pt.NOTE_DAY_PAIN))
+        self.assertEqual((first["updated"], first["note"]), (False, pt.NOTE_DAY_SHARP))
         self.clock.now += dt.timedelta(hours=1)
         second = self.ok(rpe=8)  # a correction of the effort keeps the logged pain
         self.assertEqual((second["updated"], second["rpe"], second["pain"], second["sharp"]), (True, 8, 5, True))
+        self.assertEqual(second["note"], pt.NOTE_DAY_PAIN)  # the sharp pain is kept, not reported again
         self.assertEqual(self.ok(pain=0)["pain_location"], "none")  # pain 0 clears the location and sharp
         self.assertEqual(self.rows(), [(day(1), 8, 0, "none", False)])
         self.assertIn("give pain_location", self.refused(pain=2))
@@ -575,7 +576,7 @@ class ByDate(ByDateBase):
         self.assertEqual(self.rows(), [(day(1), 8, 0, "none", False)])
 
     def test_pain_4_or_sharp_says_so(self):
-        cases = [(3, False, pt.NOTE_DAY), (4, False, pt.NOTE_DAY_PAIN), (1, True, pt.NOTE_DAY_PAIN)]
+        cases = [(3, False, pt.NOTE_DAY), (4, False, pt.NOTE_DAY_PAIN), (1, True, pt.NOTE_DAY_SHARP)]
         for pain, sharp, note in cases:
             with self.subTest(pain=pain, sharp=sharp):
                 out = self.ok(rpe=5, pain=pain, pain_location="shin", sharp=sharp)
@@ -583,6 +584,10 @@ class ByDate(ByDateBase):
                 self.assertNotIn("progression_hold", out)  # no plan holds anything here
         self.assertIn("physiotherapist or doctor", pt.NOTE_DAY_PAIN)
         self.assertIn("pain cap", pt.NOTE_DAY_PAIN)  # daily status rules v4 read it
+        for note in (pt.NOTE_DAY_SHARP, pt.NOTE_HOLD_SHARP):  # 1.4.4: the sentence again, no milder advice beside it
+            self.assertIn('word for word: "' + pt.ds.RED_FLAG_REFERRAL_EN + '"', note)
+            self.assertNotIn("no hard session", note)
+            self.assertNotIn("persists", note)
 
     def test_one_record_per_day(self):
         self.ok(rpe=5)
@@ -640,6 +645,10 @@ class ByDate(ByDateBase):
         self.store.move_plan(pid, "active")
         out = json.loads(self.svc.feedback(workout_key="20261202-run", rpe=5, pain=4, pain_location="calf"))
         self.assertEqual((out["plan_id"], out["progression_hold"], out["note"]), (pid, True, pt.NOTE_HOLD))
+        out = json.loads(self.svc.feedback(workout_key="20261202-run", sharp=True))
+        self.assertEqual((out["progression_hold"], out["note"]), (True, pt.NOTE_HOLD_SHARP))
+        out = json.loads(self.svc.feedback(workout_key="20261202-run", rpe=6))  # kept, not reported again
+        self.assertEqual((out["sharp"], out["note"]), (True, pt.NOTE_HOLD))
         self.assertEqual(self.store.day_feedback_rows, {})
         self.assertIn(pt.CLEAR_ONLY_DETAIL, self.svc.feedback(workout_key="20261202-run", clear=True))
 

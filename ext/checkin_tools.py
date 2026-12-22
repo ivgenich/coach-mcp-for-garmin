@@ -483,7 +483,7 @@ class CheckinService:
             return tool_errors.bad_input_text(str(exc))
         except _STORE_FAILURES as exc:
             return self._failure_text("log_checkin", exc, prep.store)
-        return sc.compact_json(self._stored_answer(prep.day, old, new))
+        return sc.compact_json(self._stored_answer(prep.day, old, new, prep.given.get("sharp") is True))
 
     def log(
         self,
@@ -545,12 +545,20 @@ class CheckinService:
         return await asyncio.to_thread(self._write, prep)
 
     @staticmethod
-    def _stored_answer(day: dt.date, old: Optional[Dict[str, Any]], new: Dict[str, Any]) -> Dict[str, Any]:
+    def _stored_answer(
+        day: dt.date, old: Optional[Dict[str, Any]], new: Dict[str, Any], sharp_now: bool = False
+    ) -> Dict[str, Any]:
+        """The answer to a stored check-in. sharp_now: this call reported sharp pain, so the red-flag text stands in
+        for the "easy only" note (caps itself is unchanged)."""
+        import daily_status  # here, as in log_description()
+
         changed, kept, not_answered = checkin.diff(old, new)
         caps = checkin.record_caps(new)
         note = NOTE_STORED
         if caps:
-            note += " " + " ".join(CAP_NOTES[c] for c in caps) + " " + NOTE_CAPS_END
+            sharp = sharp_now and new.get("sharp") is True
+            said = [CAP_NOTES[c] for c in caps if not (sharp and c == "no_hard")]
+            note += " " + " ".join([*said, daily_status.RED_FLAG_STORED if sharp else NOTE_CAPS_END])
         return {
             "stored": True,
             "updated": old is not None,

@@ -17,8 +17,11 @@ import unittest
 
 import checkin
 import checkin_store as cs
+import daily_status
 import history_store
 import plan_store as ps
+
+import test_checkin_tools as checkin_cases
 
 UTC = dt.timezone.utc
 TODAY = dt.date(2026, 12, 7)
@@ -553,6 +556,28 @@ class RulesV6Setting(unittest.TestCase):
         self.assertIn(checkin.RULES_V6_WARN_ON, logs.output[0])
         self.assertIn(checkin.RULES_V6_WARN_BAD, logs.output[1])
         self.assertNotIn("maybe", "\n".join(logs.output))
+
+
+class SharpPainNote(checkin_cases.Case):
+    """1.4.4: log_checkin's answer asks for the referral sentence again when the call itself reports sharp pain."""
+
+    def test_sharp_pain_reported_now(self):
+        out = self.log(feel=4, pain=5, pain_location="calf", sharp=True)
+        self.assertEqual(out["caps"], ["no_hard"])  # the cap is what it was; only the note differs
+        self.assertIn(daily_status.RED_FLAG_STORED, out["note"])
+        self.assertNotIn("no hard session", out["note"])
+        out = self.log(feel=3)  # the sharp pain is kept, not reported again
+        self.assertIs(out["checkin"]["sharp"], True)
+        self.assertNotIn(daily_status.RED_FLAG_STORED, out["note"])
+        self.assertIn("no hard session", out["note"])
+
+    def test_pain_that_is_not_sharp_and_a_rest_cap(self):
+        out = self.log(pain=5, pain_location="calf", sharp=False)
+        self.assertNotIn(daily_status.RED_FLAG_STORED, out["note"])
+        out = self.log(symptoms="chest_fever_aches", sharp=True)
+        self.assertEqual(out["caps"], ["rest", "no_hard"])
+        self.assertIn("advises rest on this date", out["note"])
+        self.assertIn(daily_status.RED_FLAG_STORED, out["note"])
 
 
 if __name__ == "__main__":
