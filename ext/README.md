@@ -201,8 +201,8 @@ raises, and it keeps every script and emoji sequence readable.
   in full: links and HTML tags become `[link]` and `[html]`, markdown images `[image]`,
   and the text is capped at 100 characters for names and 2,000 for descriptions and
   notes. Strings outside free-text keys lose markdown images, markdown links and HTML tags
-  (`neutralize_markup`: a FIT file's own enum string, such as `sport`, is the case); bare URLs
-  stay. Keys and non-string values never change, other printable ASCII strings outside
+  (`neutralize_markup`: a FIT file's own enum string, such as `sport`, is the case) and are cut at 500
+  characters when they hold a space; bare URLs stay. Keys and non-string values never change, other printable ASCII strings outside
   free-text keys (ids, timestamps, URLs) come back identical, and the JSON stays valid.
   An answer with nothing to clean is returned byte for byte. Non-JSON answers are left
   alone.

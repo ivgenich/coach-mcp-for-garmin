@@ -167,11 +167,13 @@ no setting reaches it unless `entrypoint.sh` names it.
 Names, descriptions and notes come from you or from apps
 and coaches linked to your Garmin account. Before they reach Claude, the server removes
 invisible and control characters, caps their length and replaces most links and HTML tags
-with `[link]` and `[html]` (`ext/text_hygiene.py`). Every other text value of an upstream
+with `[link]` and `[html]` (`ext/text_hygiene.py`); `<tel:...>` or any other `<scheme:...>` too, except workout
+notation such as `<HR:150>`. Every other text value of an upstream
 answer (an id, an enum word such as a FIT file's `sport`) loses its invisible characters and its
 markdown images (reference-style ones too, the `]:` of a link definition, and any `![` left becomes `! [`),
 markdown links, most HTML tags (the ones that can load or link something, such as `a`, `img`, `iframe` and
-`script`) and `<https://...>` links too; a plain URL stays there, since some are Garmin's own (`url`). The server instructions and tool
+`script`) and `<https://...>` links too; a plain URL stays there, since some are Garmin's own (`url`),
+and a text with spaces is cut at 500 characters. The server instructions and tool
 descriptions tell Claude that this text is data. That lowers the risk of prompt injection
 but cannot remove it: a visible instruction in a workout description still reaches Claude
 as text. Take care when the same chat also has connectors that can act, such as sending
