@@ -269,8 +269,8 @@ class Permissions(unittest.TestCase):
             code = "\n".join(text.code_lines(read(os.path.join(WORKFLOWS, name))))
             with self.subTest(file=name):
                 self.assertEqual("packages: write" in code, name == "release-image.yml")
-                # OIDC tokens: the image attestation, and Scorecard signing the results it publishes.
-                self.assertEqual("id-token: write" in code, name in ("release-image.yml", "scorecard.yml"))
+                # OIDC: the image attestation, Scorecard's results, the MCP Registry (test_registry_entry.py).
+                self.assertEqual("id-token: write" in code, name[:-4] in ("release-image", "scorecard", "registry"))
                 self.assertEqual("docker/login-action" in code, name == "release-image.yml")
 
     def test_no_secret_but_the_jobs_own_token(self):

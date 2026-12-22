@@ -20,6 +20,11 @@ Nothing to set. By default no level, flag, recommendation or rules version chang
   everything on such a day, and the other notes under the recommendation.
 - **Daily rules version 6 can be turned on** with `RULES_V6=on`: a check-in's cap carries over, and a race day has a
   code of its own. The default stays version 5 ([Daily status](daily-status.md)).
+- **A weekly backup:** `python3 scripts/backup.py` saves your plans, feedback and, new, your check-ins from Railway to
+  your computer, and puts them back ([Weekly backup](maintenance.md#weekly-backup)). deploy.sh's export before a deploy
+  holds the check-ins too, from the first deploy over 1.4.5.
+- **One deploy command** for the app, the worker and the scheduler: `python3 scripts/deploy-all.py`
+  ([All three with one command](history-worker.md#all-three-with-one-command)).
 
 ### 1.4.4: a clearer red-flag answer, and upstream's fixes
 
@@ -699,8 +704,9 @@ Your Garmin login or key and your Claude sign-ins stay, so you don't reconnect C
   Fly.io: change the image tag ([Render](deploy-render.md#updates), [Fly.io](deploy-fly.md#updates)).
   Coolify: the tag in its compose editor ([Coolify](deploy-vps.md#coolify)).
 - Railway with deploy.sh: in your clone, `git fetch --tags`, `git checkout vX.Y.Z` (the release
-  you want), then `./scripts/deploy.sh`. With history search on, also redeploy the worker and the
-  scheduler from the same checkout ([History worker](history-worker.md#stopping-redeploying-forgetting)).
+  you want), then `./scripts/deploy.sh`. With history search on, `python3 scripts/deploy-all.py` instead: it
+  deploys the worker and the scheduler too, and checks all three
+  ([All three with one command](history-worker.md#all-three-with-one-command)).
 - Docker: in the project folder, `./scripts/setup.sh --upgrade vX.Y.Z` (the release you want).
   It backs up the volume first, then fetches the tags, checks out the release and starts that
   release's published image (it rebuilds instead when you build from source). Your settings and
@@ -727,7 +733,8 @@ Railway: dashboard → the service → **Deployments** → the last deployment f
 change → **Redeploy**. With history search, do the same on the worker and the cron service. The
 `/data` volume (Garmin login) is untouched. deploy.sh's record does not
 see that redeploy, nor a rollback to a release before 1.2.5: after one, delete that service's lines
-from the record ([The pre-race freeze](maintenance.md#the-pre-race-freeze)).
+from the record ([The pre-race freeze](maintenance.md#the-pre-race-freeze)). `scripts/deploy-all.py` prints the
+commands that go back with deploy.sh when it stops, which keep the record right.
 
 With Docker: `./scripts/setup.sh --upgrade <previous tag>`; the upgrade printed this command
 with the tag you came from. It starts the previous release's image again: an exact version stays
@@ -756,6 +763,9 @@ A rollback from 1.4.0 to 1.3.1 or earlier, with a history database:
   per activity (the `activity_feedback` rows) without a word. The plans and the feedback by date come in
   as usual. Keep the 1.4.0 file to import it again after the update
   ([Back up before a deploy](maintenance.md#back-up-before-a-deploy-railway)).
+
+A plans export made by 1.4.5 imports into an older server, which leaves out its check-ins without a word. Keep the
+file to import it again after the update.
 
 ## Support
 

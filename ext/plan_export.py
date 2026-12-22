@@ -1,6 +1,7 @@
-"""Export and import of the training plans and their feedback (1.2.5): one JSON file of the plan tables.
+"""Export and import of the training plans, their feedback (1.2.5) and the check-ins (1.4.5): one JSON file.
 
     python launch.py --export-plans FILE      write the file (mode 600); FILE - writes it to stdout, one line
+    python launch.py --export-plans - --packed    the same, compressed, in short lines with a checksum (export_file.py)
     python launch.py --import-plans FILE [--rebind-account]
                                               add the file's rows the database does not have yet (FILE -: stdin)
 
@@ -8,8 +9,9 @@ Both need DATABASE_URL (history search's Postgres). The file holds every plan of
 status, with its versions (the inputs and the engine's answer), its sessions and their links to finished
 activities (plan_workouts, with the server's own Garmin workout ids), the feedback after a session
 (plan_feedback), the weekly changes (plan_changes), the feedback by date (day_feedback, migration 005) and the
-feedback per activity (activity_feedback, migration 007, 1.4.0: rpe, equipment and declared lengths) when the
-database has those tables, and three meta values: the salt of the account fingerprint, the plan install tag and
+feedback per activity (activity_feedback, migration 007, 1.4.0: rpe, equipment and declared lengths) and the
+morning check-ins (checkins, migration 006; in the file from 1.4.5) when the database has those tables, and three
+meta values: the salt of the account fingerprint, the plan install tag and
 the account the database's history index belongs to (account_fp; None before the worker has indexed a day,
 and None while the server is signed in to another Garmin account: meta account_mismatch).
 It never holds a commit, apply or cancel token, the history days and weeks or their vectors, nor the stored
@@ -22,6 +24,10 @@ file imported twice adds nothing the second time, and an older file never overwr
 is checked in Python before any SQL runs (plan_store's rule: Postgres would log a failing row's values), and a
 file that fails a check changes nothing. On Postgres the CLI first runs history_store's migrations (an empty
 database gets the schema), then the import runs in one transaction.
+
+Check-ins are kept 90 days (checkin.CHECKIN_DAYS), so neither the export nor the import takes an older one: an old
+file never brings back what the retention removed. A server before 1.4.5 imports a file with check-ins and leaves
+them out; a file without them imports here as before.
 
 Accounts. A plan belongs to an account fingerprint made with the database's salt (history.meta fp_salt).
 Into a database with no salt yet the import copies the file's salt (and its install tag), so the server's
@@ -44,15 +50,24 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import os
 import re
 import sys
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 import activity_feedback as af
+import checkin
 import plan_store as ps
+from export_file import (  # noqa: F401 - re-exported
+    FORMAT,
+    MAX_FILE_BYTES,
+    ImportRefused,
+    _FileProblem,
+    _json_line,
+    _read,
+    _write,
+    pack,
+)
 
-FORMAT = "coach-mcp-plans"
 FORMAT_VERSION = 1
 _TAG_RE = re.compile(r"[0-9a-f]{8}")  # plan_store.install_tag: 4 random bytes in hex
 META_KEYS = (ps.META_SALT, ps.META_INSTALL_TAG, ps.META_ACCOUNT)  # the import writes only the first two
@@ -61,10 +76,13 @@ META_KEYS = (ps.META_SALT, ps.META_INSTALL_TAG, ps.META_ACCOUNT)  # the import w
 READ_KEYS = META_KEYS + (ps.META_MISMATCH,)
 DAY_TABLE = "day_feedback"  # migration 005 (1.2.5): read and written only where the table exists
 ACTIVITY_TABLE = "activity_feedback"  # migration 007 (1.4.0): the same
+CHECKIN_TABLE = "checkins"  # migration 006 (1.3.0), in the file from 1.4.5: the same
 # The tables of one account each (not of a plan), read and written only where the database has them.
-ACCOUNT_TABLES = (DAY_TABLE, ACTIVITY_TABLE)
-USAGE = "usage: launch.py --export-plans FILE | --import-plans FILE [--rebind-account]   (FILE - is stdout or stdin)"
-MAX_FILE_BYTES = 200_000_000
+ACCOUNT_TABLES = (DAY_TABLE, ACTIVITY_TABLE, CHECKIN_TABLE)
+USAGE = (
+    "usage: launch.py --export-plans FILE | --export-plans - --packed | --import-plans FILE [--rebind-account]   "
+    "(FILE - is stdout or stdin; --database-url-stdin last: another database, its address on stdin's first line)"
+)
 
 # The tables in the order a restore writes them (each child after its plan), with their columns and keys.
 COLUMNS: Dict[str, Tuple[str, ...]] = {
@@ -123,6 +141,7 @@ COLUMNS: Dict[str, Tuple[str, ...]] = {
         "created_at",
         "updated_at",
     ),
+    CHECKIN_TABLE: ("account_fp", "day", *checkin.FIELDS, "created_at", "updated_at"),
 }
 KEYS: Dict[str, Tuple[str, ...]] = {
     "plans": ("plan_id",),
@@ -132,13 +151,10 @@ KEYS: Dict[str, Tuple[str, ...]] = {
     "plan_changes": ("change_id",),
     DAY_TABLE: ("account_fp", "day"),
     ACTIVITY_TABLE: ("account_fp", "activity_id"),
+    CHECKIN_TABLE: ("account_fp", "day"),
 }
 PLAN_TABLES = ("plans", "plan_versions", "plan_workouts", "plan_feedback", "plan_changes")
 JSON_COLUMNS = ("inputs", "body", "from_value", "to_value", "evidence", "lengths_override")
-
-
-class ImportRefused(ValueError):
-    """The file or the database does not allow the import (a fixed text, never a value); nothing changed."""
 
 
 NO_DAY_TABLE = (
@@ -149,7 +165,8 @@ NO_ACTIVITY_TABLE = (
     "import: the file has feedback per activity and this database has no table for it: update the server to "
     "1.4.0 or later first"
 )
-NO_TABLE = {DAY_TABLE: NO_DAY_TABLE, ACTIVITY_TABLE: NO_ACTIVITY_TABLE}
+NO_CHECKIN_TABLE = "import: the file has check-ins and this database has no table for them"
+NO_TABLE = {DAY_TABLE: NO_DAY_TABLE, ACTIVITY_TABLE: NO_ACTIVITY_TABLE, CHECKIN_TABLE: NO_CHECKIN_TABLE}
 
 
 # --- values: to and from the file ---------------------------------------------------------------------------
@@ -183,10 +200,11 @@ def document(tables: Mapping[str, List[Mapping[str, Any]]], meta: Mapping[str, O
     ACCOUNT_TABLES table only when the store has it; `meta` the READ_KEYS the database has."""
     import version
 
+    now = dt.datetime.now(dt.timezone.utc)
     doc: Dict[str, Any] = {
         "format": FORMAT,
         "format_version": FORMAT_VERSION,
-        "exported_at": _out(dt.datetime.now(dt.timezone.utc).replace(microsecond=0)),
+        "exported_at": _out(now.replace(microsecond=0)),
         "server_version": version.VERSION,
         "meta": {k: meta.get(k) for k in META_KEYS},
     }
@@ -194,8 +212,14 @@ def document(tables: Mapping[str, List[Mapping[str, Any]]], meta: Mapping[str, O
         doc["meta"][ps.META_ACCOUNT] = None
     for table in COLUMNS:
         if table in tables:
-            doc[table] = sorted((_row_out(table, r) for r in tables[table]), key=_sort_key(table))
+            rows = _kept(table, tables[table], now)
+            doc[table] = sorted((_row_out(table, r) for r in rows), key=_sort_key(table))
     return doc
+
+
+def _kept(table: str, rows: List[Any], now: dt.datetime) -> List[Any]:
+    """The rows the retention still allows: no check-in past its 90 days, whatever the file or the table holds."""
+    return [r for r in rows if r["day"] >= checkin.cutoff(now)] if table == CHECKIN_TABLE else rows
 
 
 class _Bad(ValueError):
@@ -268,6 +292,10 @@ def _workout_key(value: Any) -> str:
 
 def _or_none(check: Callable[[Any], Any]) -> Callable[[Any], Any]:
     return lambda value: None if value is None else check(value)
+
+
+def _checkin(name: str) -> Callable[[Any], Any]:
+    return lambda value: checkin.check_field(name, value)
 
 
 def _same(check: Callable[[Any], Any]) -> Callable[[Any], Any]:
@@ -355,6 +383,13 @@ CHECKS: Dict[str, Dict[str, Callable[[Any], Any]]] = {
         "created_at": _time,
         "updated_at": _time,
     },
+    CHECKIN_TABLE: {
+        "account_fp": _match(ps.FP_RE),
+        "day": _date,
+        **{name: _checkin(name) for name in checkin.FIELDS},
+        "created_at": _time,
+        "updated_at": _time,
+    },
 }
 
 
@@ -371,6 +406,11 @@ def _checked_rows(table: str, rows: Any) -> List[Dict[str, Any]]:
                 clean[col] = CHECKS[table][col](row[col])
             except (ValueError, TypeError, OverflowError):
                 raise ImportRefused(f"plans file: {table} row {n}: {col} is not valid") from None
+        if table == CHECKIN_TABLE:
+            try:
+                checkin.check_record(clean)
+            except checkin.CheckinError:
+                raise ImportRefused(f"plans file: {table} row {n}: pain, its place and sharp do not fit") from None
         key = tuple(clean[k] for k in KEYS[table])
         if key in seen:
             raise ImportRefused(f"plans file: {table} row {n} repeats the key of an earlier row")
@@ -521,11 +561,18 @@ def _memory_tables(store: ps.MemoryPlanStore) -> Dict[str, List[Mapping[str, Any
     acts = getattr(store, "activity_feedback_rows", None)  # 1.4.0: keyed (account_fp, activity_id)
     if isinstance(acts, dict):
         tables[ACTIVITY_TABLE] = [{**r, "account_fp": fp, "activity_id": aid} for (fp, aid), r in acts.items()]
+    checkins = getattr(store, "checkin_rows", None)  # keyed as MemoryCheckinStore.rows (tests)
+    if isinstance(checkins, dict):
+        tables[CHECKIN_TABLE] = [{**r, "account_fp": fp, "day": day} for (fp, day), r in checkins.items()]
     return tables
 
 
 # Each ACCOUNT_TABLES table's rows in MemoryPlanStore: its attribute, and the second key column.
-_MEMORY_HOMES = {DAY_TABLE: ("day_feedback_rows", "day"), ACTIVITY_TABLE: ("activity_feedback_rows", "activity_id")}
+_MEMORY_HOMES = {
+    DAY_TABLE: ("day_feedback_rows", "day"),
+    ACTIVITY_TABLE: ("activity_feedback_rows", "activity_id"),
+    CHECKIN_TABLE: ("checkin_rows", "day"),
+}
 
 
 def _pg_has(store: ps.PgPlanStore, c: Any, table: str) -> bool:
@@ -638,10 +685,12 @@ def _pg_import(
 
 def import_data(store: Any, doc: Any, *, rebind: bool = False) -> Dict[str, Tuple[int, int]]:
     """Add the file's rows the store does not have; {table: (added, rows in the file)}: a row --rebind-account
-    leaves out counts as not added. ImportRefused (and nothing changed) when the file or the accounts do not
+    leaves out counts as not added, and so does a check-in past its 90 days. ImportRefused (and nothing changed) when the file or the accounts do not
     allow it."""
     tables, meta = check_document(doc)
     sizes = {t: len(rows) for t, rows in tables.items()}
+    now = dt.datetime.now(dt.timezone.utc)
+    tables = {t: _kept(t, rows, now) for t, rows in tables.items()}
     if _is_memory(store):
         added = _memory_import(store, tables, meta, rebind)
     else:
@@ -652,70 +701,19 @@ def import_data(store: Any, doc: Any, *, rebind: bool = False) -> Dict[str, Tupl
 # --- launch.py --export-plans / --import-plans ----------------------------------------------------------------
 
 
-class _FileProblem(Exception):
-    """The file could not be read or written (an OSError's class name only)."""
-
-
-def _write(path: str, text: str) -> None:
-    """The file with mode 600 from its creation (a file already there is replaced and set to 600)."""
-    try:
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            if hasattr(os, "fchmod"):
-                os.fchmod(fh.fileno(), 0o600)
-            fh.write(text)
-    except OSError as exc:
-        raise _FileProblem(type(exc).__name__) from None
-
-
-def _read(path: str, stdin: Any) -> Any:
-    try:
-        if path == "-":
-            text = stdin.read(MAX_FILE_BYTES + 1)
-        else:
-            with open(path, encoding="utf-8") as fh:
-                text = fh.read(MAX_FILE_BYTES + 1)
-    except OSError as exc:
-        raise _FileProblem(type(exc).__name__) from None
-    except UnicodeDecodeError:
-        raise ImportRefused("plans file: not UTF-8 text") from None
-    if len(text) > MAX_FILE_BYTES:
-        raise ImportRefused("plans file: too large")
-    try:
-        return json.loads(text)
-    except ValueError:
-        pass
-    # The export's one line among other lines (a terminal between the server and the file adds a count line).
-    found = [doc for doc in (_json_line(line) for line in text.splitlines()) if doc is not None]
-    if len(found) == 1:
-        return found[0]
-    raise ImportRefused("plans file: not JSON")
-
-
-def _json_line(line: str) -> Optional[Dict[str, Any]]:
-    """The export document a line holds (carriage returns ignored), else None."""
-    line = line.strip("\r")
-    if not line.startswith("{"):
-        return None
-    try:
-        doc = json.loads(line)
-    except ValueError:
-        return None
-    return doc if isinstance(doc, dict) and doc.get("format") == FORMAT else None
-
-
 def summary(counts: Mapping[str, Tuple[int, int]]) -> str:
     """One line of counts, e.g. "plans 2 of 2, plan_versions 5 of 5, ..."."""
     return ", ".join(f"{t} {a} of {n}" for t, (a, n) in counts.items())
 
 
-def _export(store: Any, path: str, stdout: Any) -> str:
+def _export(store: Any, path: str, stdout: Any, packed: bool = False) -> str:
     if not store.ready():
         raise ImportRefused("plans export: the plan tables do not exist; nothing to export")
     doc = export_data(store)
     if path == "-":
         # One line, ASCII only: it survives a terminal between the server and the reader (railway ssh).
-        stdout.write(json.dumps(doc, sort_keys=True, separators=(",", ":")) + "\n")
+        text = json.dumps(doc, sort_keys=True, separators=(",", ":")) + "\n"
+        stdout.write(pack(text) if packed else text)
         stdout.flush()
     else:
         _write(path, json.dumps(doc, sort_keys=True, indent=1) + "\n")
@@ -732,23 +730,33 @@ def cli(
     stdout: Any = None,
     stdin: Any = None,
 ) -> int:
-    """`launch.py --export-plans FILE` and `--import-plans FILE [--rebind-account]`. Messages go to `out`
+    """`launch.py --export-plans FILE [--packed]` and `--import-plans FILE [--rebind-account]`. Messages go to `out`
     (stderr), the file's JSON to `stdout` only with FILE -. Returns the exit code."""
     out = out or sys.stderr
     flags = list(args)
+    other = len(flags) > 2 and flags[-1] == "--database-url-stdin"
+    if other:
+        flags.pop()
     mode = flags[0] if flags else ""
     rebind = flags[2:] == ["--rebind-account"] and mode == "--import-plans"
-    if len(flags) < 2 or mode not in ("--export-plans", "--import-plans") or (flags[2:] and not rebind):
+    packed = flags == ["--export-plans", "-", "--packed"]
+    if len(flags) < 2 or mode not in ("--export-plans", "--import-plans") or (flags[2:] and not (rebind or packed)):
         print(USAGE, file=out)
         return 2
     name, path = mode[2:8], flags[1]
-    dsn = (environ.get("DATABASE_URL") or "").strip()
+    if other:  # never on a command line, which `ps` shows; without an address, never the server's own database
+        dsn = (stdin or sys.stdin).readline(4096).strip()
+        if not dsn:
+            print(f"plans {name}: no database address on stdin", file=out)
+            return 1
+    else:
+        dsn = (environ.get("DATABASE_URL") or "").strip()
     if not dsn:
         print(f"plans {name}: DATABASE_URL is not set (the plans live in history search's database)", file=out)
         return 1
     try:
         if mode == "--export-plans":
-            print(_export((build_store or ps.PgPlanStore)(dsn), path, stdout or sys.stdout), file=out)
+            print(_export((build_store or ps.PgPlanStore)(dsn), path, stdout or sys.stdout, packed), file=out)
             return 0
         doc = _read(path, stdin or sys.stdin)
         check_document(doc)  # a file that fails a check changes nothing, not even the schema

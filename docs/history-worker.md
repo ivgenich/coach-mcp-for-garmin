@@ -66,6 +66,31 @@ with nothing changed, when the project has no service of that name, when the nam
 another control character, starts with `-`, starts or ends with a space, is longer than 100
 characters, or is the app's name.
 
+### All three with one command
+
+Once the three services exist, `python3 scripts/deploy-all.py` (from 1.4.5) deploys the checked-out commit to the
+app, then the worker, then the scheduler. It runs `deploy.sh` for each, with everything deploy.sh checks, exports and
+records, and passes on `--not-a-release` and `--freeze-override "reason"`. The names come from the same
+`DEPLOY_..._SERVICE` variables. Between and after the deploys it also:
+
+- waits until Railway says that each new deployment is live, the scheduler's too (up to 15 minutes each,
+  `DEPLOY_WAIT_S`);
+- asks the running app and worker, over `railway ssh`, for their version, and whether the database has this version's
+  migrations (`ext/deploy_probe.py`);
+- runs `scripts/test-connector.sh` on the app's public address.
+
+The scheduler runs once a day and exits, so nothing can be asked there: its live deployment and the deploy record are
+the check. The command reads no variable of your services, and shows the server's address as `<server>`; deploy.sh's
+own output names that address, as always, but no secret.
+
+It stops at the first failure and prints what each service runs, the command to go on, and the commands to go back to
+the release before. When a new deployment crashed, it says that it is not known what runs there: the older deployment
+may be gone too. In the pre-race freeze, after a run that used `--freeze-override`, the commands to go back carry an
+override too, and it says so. Run it again to go on: a service is not deployed again while the deployment that this
+command made there from this commit is still the newest and live. So a rollback in the dashboard is noticed, and that
+service is deployed again. When all three are in place, it only runs the checks. A scheduler build that failed is taken out of the record again (a `deploy-failed`
+line), so the pre-race freeze compares with what really runs.
+
 By hand, without deploy.sh, the same upload is the command below. No check covers it: not the
 release check, not the pre-race freeze, and nothing is recorded.
 
@@ -79,7 +104,8 @@ For the scheduler, use `--detach --service scheduler` in place of `--ci --servic
 1. **Postgres.** In the project: New, Database, PostgreSQL, using a template with the
    pgvector extension. Keep it on the private network (no public TCP proxy). Turn backups
    on or off as you prefer (see "Forget" under
-   [Stopping, redeploying, forgetting](#stopping-redeploying-forgetting)).
+   [Stopping, redeploying, forgetting](#stopping-redeploying-forgetting)). Railway's own backups need its Pro
+   plan; [a weekly backup](maintenance.md#weekly-backup) to your computer works on every plan.
 2. **App.** On the existing service, add the variables `HISTORY=1`, `HISTORY_SEARCH=on` and
    `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` (a reference variable: pick it from the
    list). With `GARMIN_AUTH=full` also add `HISTORY_TOKEN_KEY` (below). Then run
@@ -322,9 +348,8 @@ DELETE FROM history.jobs WHERE status = 'failed' AND key = 'index_day:2026-11-23
   `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=30` (a day's Garmin calls take a few seconds). The app
   needs none: it holds no state, and Caddy (PID 1) stops at once, which ends the server with
   it.
-- **Update.** Deploy the same commit to all three: in your clone, `./scripts/deploy.sh` (the
-  app), then `./scripts/deploy.sh --worker` and `./scripts/deploy.sh --scheduler`
-  ([Set it up on Railway](#set-it-up-on-railway)).
+- **Update.** Deploy the same commit to all three: in your clone, `python3 scripts/deploy-all.py`
+  ([All three with one command](#all-three-with-one-command)).
 - **Pause indexing.** Remove the worker service, or set its replicas to 0. Jobs wait in the
   queue.
 - **Forget.** Set `HISTORY_FORGET=yes` on the app, the worker and the scheduler (see
