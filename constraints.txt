@@ -81,7 +81,7 @@ mcp-types==2.3.0
 mdurl==0.1.2
 opentelemetry-api==1.45.3
 opentelemetry-exporter-http-transport==0.66b3
-opentelemetry-exporter-otlp-common==0.66b3
+opentelemetry-exporter-otlp-common==0.67b1
 opentelemetry-exporter-otlp-proto-common==1.45.3
 opentelemetry-exporter-otlp-proto-http==1.45.3
 opentelemetry-proto==1.45.3
