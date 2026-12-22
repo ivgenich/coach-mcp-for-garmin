@@ -152,7 +152,9 @@ the commit and its release tag (or `not-a-release`). The record is `~/.local/sta
 [pre-race freeze](maintenance.md#the-pre-race-freeze) compares with it.
 
 The history worker and scheduler ([History worker](history-worker.md)) are deployed the same way,
-with the same checks: `./scripts/deploy.sh --worker` and `./scripts/deploy.sh --scheduler`.
+with the same checks: `./scripts/deploy.sh --worker` and `./scripts/deploy.sh --scheduler`. With all three
+services, one command deploys and checks them: `python3 scripts/deploy-all.py`
+([All three with one command](history-worker.md#all-three-with-one-command)).
 
 The project and service are named `coach-mcp-for-garmin`; for another service name, put
 `DEPLOY_SERVICE=<name>` in front of every run, not only the first. In the same way the history

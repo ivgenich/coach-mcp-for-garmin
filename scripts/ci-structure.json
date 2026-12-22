@@ -172,6 +172,7 @@
     "analysis_jobs",
     "analysis_tools",
     "checkin_tools",
+    "deploy_probe",
     "enqueue",
     "feature_startup",
     "history_jobs",

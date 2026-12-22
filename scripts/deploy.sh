@@ -460,13 +460,13 @@ on_freeze_list() {
 }
 
 # Sets LAST_TIME, LAST_COMMIT and LAST_TAG from the last deploy of service $2
-# in project $1 that this computer recorded (all empty: none).
+# in project $1 that this computer recorded (all empty: none), less one that never went live (deploy-all.py).
 last_deploy() {
   local out
   LAST_TIME="" LAST_COMMIT="" LAST_TAG=""
   [[ -f $RECORD_FILE ]] || return 0
-  out="$(awk -F '\t' -v p="$1" -v s="$2" '$2 == "deployed" && $3 == p && $4 == s { t = $1; c = $5; g = $6 }
-    END { print t; print c; print g }' "$RECORD_FILE" 2>/dev/null)" || return 0
+  out="$(awk -F '\t' -v p="$1" -v s="$2" '$3 == p && $4 == s { if ($2 == "deployed") { T = t; C = c; G = g; t = $1; c = $5; g = $6 }
+    else if ($2 == "deploy-failed" && $5 == c) { t = T; c = C; g = G } } END { print t; print c; print g }' "$RECORD_FILE" 2>/dev/null)" || return 0
   LAST_COMMIT="$(sed -n 2p < <(printf '%s\n' "$out"))"
   if [[ $LAST_COMMIT =~ ^[0-9a-f]{40}$ ]]; then
     LAST_TIME="$(sed -n 1p < <(printf '%s\n' "$out"))"
