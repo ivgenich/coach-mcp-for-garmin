@@ -8,6 +8,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.4.4] - 2026-12-22
+
 ### Changed
 
 - Upstream garmin_mcp 8358db9 (was a2ca5fc): `get_vo2max_trend` takes `sport` (`auto`, `running`, `cycling` or

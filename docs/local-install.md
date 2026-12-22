@@ -31,7 +31,7 @@ from your phone or on claude.ai, deploy it instead: the [Quickstart](../README.m
 In a terminal:
 
 ```sh
-uvx --python 3.14 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.3 coach-garmin-login
+uvx --python 3.14 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.4 coach-garmin-login
 ```
 
 It asks for your Garmin email, password and the code Garmin sends. The password is used once and
@@ -72,7 +72,7 @@ release (`shasum -a 256 coach-mcp-for-garmin.mcpb`), or check where it was built
 One line (`full` mode; put your own time zone):
 
 ```sh
-claude mcp add garmin-coach --scope user --env GARMIN_AUTH=full --env REPORT_TZ=Europe/London -- uvx --python 3.14 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.3 coach-garmin
+claude mcp add garmin-coach --scope user --env GARMIN_AUTH=full --env REPORT_TZ=Europe/London -- uvx --python 3.14 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.4 coach-garmin
 ```
 
 In `key` mode use `--env GARMIN_AUTH=key --env GARMIN_PERSONAL_API_KEY=<your key>` instead. Claude
@@ -86,7 +86,7 @@ The same command works in Claude Desktop without the bundle: in its config file
   "mcpServers": {
     "garmin-coach": {
       "command": "uvx",
-      "args": ["--python", "3.14", "--from", "git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.3", "coach-garmin"],
+      "args": ["--python", "3.14", "--from", "git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.4", "coach-garmin"],
       "env": {"GARMIN_AUTH": "full", "REPORT_TZ": "Europe/London"}
     }
   }
