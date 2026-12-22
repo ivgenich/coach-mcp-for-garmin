@@ -6,6 +6,8 @@ that every label is the person's own. The committed runs are read only; labels g
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import tempfile
 import unittest
@@ -101,8 +103,11 @@ class Sitting(Base):
 
     def test_stats_show_the_random_sample_apart(self):
         self.sit(["y"] * 12, count=12)
-        m = L.stats(self.labels)["per_item"][ITEM]
-        self.assertEqual((m["n"], m["random"]["n"]), (12, 6))
+        result = L.stats(self.labels)
+        self.assertEqual((result["per_item"][ITEM]["n"], result["random"][ITEM]["n"]), (12, 6))
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            L._print_stats(result)
+        self.assertIn("random sample (label next): n 6, agreement", out.getvalue())
 
     def test_the_short_view(self):
         text = json.dumps({"date": "2026-03-08", "level": "green", "missing": [], "readiness": 70})

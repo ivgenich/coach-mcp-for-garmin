@@ -437,7 +437,7 @@ def stats(labels_path=LABELS_PATH, rubrics_path=RUBRICS_PATH, root=REPO) -> dict
             continue
         labels.append({**r, "judge": v[0], "judge_model": v[1]})
     out = _measure([(r["human"], r["judge"]) for r in labels])
-    out["per_item"] = {}
+    out["per_item"], out["random"] = {}, {}
     for item_id in sorted(hashes):
         rows = [r for r in labels if r["item"] == item_id]
         m = _measure([(r["human"], r["judge"]) for r in rows])
@@ -446,9 +446,10 @@ def stats(labels_path=LABELS_PATH, rubrics_path=RUBRICS_PATH, root=REPO) -> dict
         m["judge_prompt_hash"] = prompt["hash"]
         m["stale"] = stale[item_id]
         m.update(_split(rows))
-        m["random"] = _measure([(r["human"], r["judge"]) for r in rows if r.get("pick") == RANDOM])
         m["calibrated"] = _passes(m, m["judge_model"])
         out["per_item"][item_id] = m
+        # beside per_item, not in it: calibration.json holds what the gate reads, and the gate does not read this
+        out["random"][item_id] = _measure([(r["human"], r["judge"]) for r in rows if r.get("pick") == RANDOM])
     out["judge_model"] = _one_model(labels)
     out["judge_prompt"] = prompt
     out["rubric_hash"] = current
@@ -686,7 +687,7 @@ def _print_stats(result, plan=None) -> None:
                     f"    {part}: n {s['n']} (human no {s['human_no']}), agreement {_fmt(s['agreement'])}, "
                     f"recall on 'no' {_fmt(s['no_recall'])}"
                 )
-        r = m["random"]
+        r = result["random"][item_id]
         if r["n"]:
             print(
                 f"    random sample (label next): n {r['n']}, agreement {_fmt(r['agreement'])}, judge missed "
