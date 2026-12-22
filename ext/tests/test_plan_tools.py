@@ -1126,6 +1126,17 @@ class DescriptionNamesEveryEdit(unittest.TestCase):
             self.assertEqual(text.count(pt.TRAINING_ONLY), 1)
         self.assertIn("only with their approval in this conversation", pt.PREVIEW_DESCRIPTION.split("\n\n", 1)[0])
 
+    def test_every_consent_sentence_of_the_served_preview_comes_early(self):
+        # 1.4.5: the notes on accept_changes and on plan_commit's token stood after 5,000 characters of arguments.
+        import plan_writes
+
+        for notes in ((pt.ACCEPT_NOTE,), (plan_writes.PREVIEW_COMMIT_NOTE, pt.ACCEPT_NOTE)):
+            served = pt._consent_first(pt.PREVIEW_DESCRIPTION, *notes)
+            for note in notes:
+                self.assertLess(served.index(note) + len(note), 3000)
+            self.assertEqual(sorted(served), sorted("\n\n".join((pt.PREVIEW_DESCRIPTION, *notes))), "nothing lost")
+            self.assertTrue(served.startswith(pt.PREVIEW_DESCRIPTION.split("\n\n", 1)[0]))
+
     def test_the_write_and_review_texts_say_what_the_code_does(self):
         # 1.4.1 (review D11): plan_commit writes rides, swims and bricks too and skips a day with another workout
         # of the same sport; rule A8 also fires on a rest or no-hard cap (review rules v2); a fitness plan has no

@@ -295,6 +295,13 @@ def _given(scope: Mapping[str, Any]) -> Dict[str, Any]:
     return {k: v for k, v in scope.items() if k in _TOOL_ARGS}
 
 
+def _consent_first(description: str, *notes: str) -> str:
+    """`description` with `notes`, the texts that hold a consent rule, right after its first paragraph (which holds
+    the first one): a client that cuts a long description keeps its start (Claude Code: 4,096 characters)."""
+    first, _, rest = description.partition("\n\n")
+    return "\n\n".join((first, *notes, rest))
+
+
 def register(
     adder: Callable[..., Any],
     cfg: Any,
@@ -448,10 +455,10 @@ def register(
         adder(
             plan_preview_w,
             name="plan_preview",
-            description=PREVIEW_DESCRIPTION + "\n\n" + ACCEPT_NOTE + "\n\n" + plan_writes.PREVIEW_COMMIT_NOTE,
+            description=_consent_first(PREVIEW_DESCRIPTION, plan_writes.PREVIEW_COMMIT_NOTE, ACCEPT_NOTE),
         )
     else:
-        adder(plan_preview, name="plan_preview", description=PREVIEW_DESCRIPTION + "\n\n" + ACCEPT_NOTE)
+        adder(plan_preview, name="plan_preview", description=_consent_first(PREVIEW_DESCRIPTION, ACCEPT_NOTE))
     adder(plan_get, name="plan_get", description=GET_DESCRIPTION)
     if writes:
         plan_writes.register(adder, get_client, svc._store, svc._today, apply=tracking, **(write_options or {}))

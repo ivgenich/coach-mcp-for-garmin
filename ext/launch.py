@@ -1531,20 +1531,6 @@ def _build_setup_page(config, environ):
     return page
 
 
-def _with_database_writes(instructions, allowed):
-    """`instructions` with what the app's own database keeps, whichever text main() picked."""
-    if _FEATURES.activity_feedback and "log_feedback" in allowed:
-        # ACTIVITY_FEEDBACK=on: log_feedback's activity form also keeps the activity's date, sport, band and time.
-        instructions = server_instructions.with_activity_feedback(instructions)
-    if allowed & CHECKIN_WRITE_TOOLS:
-        # CHECKIN=on: log_checkin writes the app's database; the text says so, whichever text it is.
-        instructions = server_instructions.with_checkin(instructions)
-    if _analysis_wanted(_FEATURES):
-        # ANALYSIS_STORE=on: analyze_activity keeps its numbers in the app's database; trends go to get_metric_trend.
-        instructions = server_instructions.with_analysis_store(instructions, "get_metric_trend" in allowed)
-    return instructions
-
-
 def _skills_overrides(features, allowed):
     """SKILLS on (the default from 1.4.2): {"extensions": [the MCP Skills extension]}, serving the workflow guides
     whose tools are in `allowed` (skills_server.py, docs/skills.md), and the startup line naming them. SKILLS=off:
@@ -1653,19 +1639,19 @@ def main(argv=None, local_install=False):
     # (the mode's) and, with the sign-in on, the sign-in itself.
     _AUTH = None
     _SETUP = None
-    instructions = server_instructions.INSTRUCTIONS_KEY if _KEY_MODE else server_instructions.INSTRUCTIONS
-    # PLAN_TRACKING=on: log_feedback and plan_activate write the app's database, so "No tool changes any data."
-    # is false too.
-    tracking = not _KEY_MODE and bool(plan_tracking_tools(_FEATURES))
-    if tracking:
-        instructions = getattr(server_instructions, "INSTRUCTIONS_TRACKING", instructions)
-    if _FEATURES.plan_writes and not _KEY_MODE and allowed & PLAN_WRITE_TOOLS:
-        # PLAN_WRITES=on: "No tool changes any data." is false now. The plan's workout writes leave this process
-        # only through garmin_paths' method allowlist, admitted here.
-        name = "INSTRUCTIONS_PLAN_TRACKING" if tracking else "INSTRUCTIONS_PLAN"
-        instructions = getattr(server_instructions, name, instructions)
+    writes = _FEATURES.plan_writes and not _KEY_MODE and bool(allowed & PLAN_WRITE_TOOLS)
+    if writes:
+        # The plan's workout writes leave this process only through garmin_paths' method allowlist, admitted here.
         garmin_paths.allow_plan_writes(set(garmin_paths.WRITE_PATHS))
-    instructions = _with_database_writes(instructions, allowed)
+    instructions = server_instructions.choose(
+        allowed,
+        key_mode=_KEY_MODE,
+        writes=writes,
+        tracking=not _KEY_MODE and bool(plan_tracking_tools(_FEATURES)),
+        activity_feedback=_FEATURES.activity_feedback,
+        checkin=_FEATURES.checkin,
+        analysis=_analysis_wanted(_FEATURES),
+    )
     overrides: dict[str, Any] = {
         "name": SERVER_NAME,
         "title": SERVER_TITLE,

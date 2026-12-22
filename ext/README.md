@@ -28,7 +28,7 @@ and full mode. `log_checkin` (the morning check-in, the app's own database only)
 writes, never a name in the file or the variable and never an upstream write tool; the server
 instructions then say which tools change data (`server_instructions.INSTRUCTIONS_TRACKING`,
 `INSTRUCTIONS_PLAN` or `INSTRUCTIONS_PLAN_TRACKING`, `with_checkin()` for `CHECKIN=on` and
-`with_analysis_store()` for `ANALYSIS_STORE=on`).
+`with_analysis_store()` for `ANALYSIS_STORE=on`; `server_instructions.choose()` picks).
 
 Startup checks: `entrypoint.sh` runs `launch.py --check-config` before it starts Caddy.
 It checks the tool policy and `REPORT_TZ` (`status_common.check_report_tz`: required, a
@@ -234,7 +234,10 @@ server's database."; where the first paragraph already names what writes the app
 joins that sentence (`STORE_JOIN`; with the check-in sentence: "log_checkin and analyze_activity write only this
 server's database."); a plan-write text says "change Garmin data". When `get_metric_trend` is listed, the routing
 paragraph gets "Swim, EF, decoupling, interval or best-effort trends -> get_metric_trend." and the fixed-rules
-sentence names it. Every text routes one workout to `analyze_activity` ("How was my swim?" or intervals) and names
+sentence names it. With the plan tools listed and Garmin writes off (from 1.4.5) `with_plan_tools()` adds "New plan ->
+plan_assess, then plan_preview; stored -> plan_get." and, for `log_feedback` and `log_checkin` when listed, where
+"Log this" goes, in place of the hints on raw splits and date ranges. `choose()` makes the text for one set of
+switches; `launch.main()` sends what it returns. Every text routes one workout to `analyze_activity` ("How was my swim?" or intervals) and names
 it in the fixed-rules sentence. The five texts are joined from named parts (`RED_FLAG_RULE`, `ROUTES`, `RULES`,
 `DATA_RULE`, `ERRORS`, `LAST_LINE` and their key and plan forms), so each rule is written once, and a test pins the
 SHA-256 of every combination. Every error group keeps its next step,
