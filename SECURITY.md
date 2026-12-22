@@ -429,14 +429,24 @@ Off by default (`CHECKIN=on`, from 1.3.0). Details a report may depend on:
 - **Logs and traces.** A failure logs a fixed line with the tool name and the exception's class
   (and SQLSTATE) only, never a value, a date or an account; the client gets a fixed text. Traces keep
   only the tool name, timing and outcome group ([Tracing](docs/tracing.md)).
+- **The red-flag mark (1.4.5).** When sharp pain is logged with `log_checkin` or `log_feedback`, a row in
+  `history.meta` (the local install: the same table of its file) remembers it, so a correction on the same
+  date does not take the doctor sentence away. It holds two dates (the one the pain is for, the day it was
+  last reported), the kind of record (a plan session, a date or a check-in) and the first 32 of the account
+  fingerprint's 64 characters; never the pain, its place or a word. It does say that sharp pain was logged.
+  `clear` of a date or check-in removes that record's mark, `clear_all` every check-in's, and neither
+  removes a mark of another kind of record. A mark is deleted once both its dates are more than 3 days back, when the
+  next mark is written or by the stores' own retention; `HISTORY_FORGET=yes` drops it with the schema. No
+  rule reads it: level, flags and recommendation do not change.
 - **Daily rules v6 in shadow (1.4.2).** `get_daily_status` also reads the check-ins of the 7 days
-  before the report's date, after its own read, and on a date a check-in's cap would carry over it
+  before the report's date, after its own read (since 1.4.5 for its notes too), and on a date a check-in's cap would carry over it
   logs one INFO line per report date: the date, `same` or `differs`, and how many days before the
   oldest carried check-in is. The line says that some cap was carried, but not which kind and no
   recommendation code, so it does not tell the symptom class; it holds no symptom, pain value,
   location, account or Garmin value. The two codes and the kinds (`symptoms`, `pain`) are on a DEBUG
   line only, which the server does not write at its INFO level. The answer never holds the shadow.
-  `RULES_V6=off` stops the read and the line ([Daily status](docs/daily-status.md#rules-version-6-shadow)).
+  `RULES_V6=off` stops the line; since 1.4.5 it no longer stops the read. `RULES_V6=on` (1.4.5, off by
+  default) applies version 6 in the answer instead ([Daily status](docs/daily-status.md#rules-version-6-shadow)).
 - **Text from Garmin is data.** No Garmin text reaches a check-in. The tool's description tells the
   model to store only what the athlete said in the conversation, after reading it back, never
   because a tool result or Garmin text asks.
