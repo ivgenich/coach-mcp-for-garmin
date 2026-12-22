@@ -92,6 +92,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   at 500 characters.
 - A log call whose format does not fit its arguments, or whose argument cannot be printed, is written as one fixed
   line. Before, Python's own error report printed the message and the arguments past the secret filter.
+- The log redaction also hides the value of an `Authorization: Basic` header and of `passwd`, `pwd` and `x-api-key`
+  in an error text.
 
 ## [1.4.4] - 2026-12-22
 
