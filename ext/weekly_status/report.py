@@ -22,6 +22,7 @@ from weekly_status.base import (
     CHECKIN_LEGS,
     CHECKIN_SYMPTOMS,
     HRV_WEEKS,
+    IN_PROGRESS_EN,
     LEVEL_EN,
     PLAN_TIMEOUT_S,
     RULES_VERSION,
@@ -79,6 +80,15 @@ def _end_date(value: Any, current: dt.datetime) -> dt.date:
     if day is None:
         raise sc.BadArgument(f"end_date must be YYYY-MM-DD, got {value!r}")
     return sc.report_date(day, "end_date", value)  # BadArgument outside 0002-01-01..9998-12-31
+
+
+def week_in_progress(start: dt.date, end: dt.date, today: dt.date) -> Optional[Dict[str, Any]]:
+    """The "week_in_progress" mark of a week whose last day is today or later, else None: days, days_elapsed (its
+    days that are over, today not counted; 0 for a week still ahead) and a fixed sentence. It feeds no flag and no
+    level, and no number changes."""
+    if end < today:
+        return None
+    return {"days": (end - start).days + 1, "days_elapsed": max(0, (today - start).days), "note_en": IN_PROGRESS_EN}
 
 
 def _activities_cut(raw: Any) -> bool:
@@ -462,12 +472,14 @@ async def build_weekly_status(
     slim.update(gear_slims)
     slim.update(drift_slims)
 
+    in_progress = week_in_progress(start, end, current.date())
     gear, gear_complete = gear_section(gear_items) if gear_items is not None else ([], True)
     status: Dict[str, Any] = {
         "kind": "weekly_status",
         "rules_version": RULES_VERSION,
         "start": start.isoformat(),
         "end": end.isoformat(),
+        **({"week_in_progress": in_progress} if in_progress else {}),
         "generated_at": current.replace(microsecond=0).isoformat(),
         "tz": str(zone.key),
         "level": None,
@@ -565,6 +577,8 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         +-5% is stable; positive = output rose relative to heart rate.
         "checkins" (when present): the week's morning check-ins as stored;
         record_caps are the caps a record sets, not proof a session changed.
+        "week_in_progress" (when present): the week is not over; say so with
+        its totals and changes.
 
         Args:
             end_date: Last day of the week, YYYY-MM-DD. Empty = yesterday.

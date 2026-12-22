@@ -5,6 +5,12 @@ days before: HRV 7-day against 28-day average, average sleep and nights under 6 
 per sport, load (acute, chronic, ACWR), plan completion, the week's long session (aerobic
 decoupling), VO2max and training status, weight, and gear mileage.
 
+From 1.4.5 the answer says when the week is not over, that is when `end_date` is today or later: `week_in_progress`, after
+`end`, with `days` (7), `days_elapsed` (the days that are over: 6 when the week ends today, 0 when it is still ahead)
+and a fixed `note_en`. The text has one line for it under the level. The totals, averages and `change_pct` are as
+before, of the days so far against a full week; no flag and no level reads the mark. The default week ended yesterday
+and has none.
+
 Planned sessions often move a day or two, so a planned workout is done when Garmin linked
 an activity to it, or an activity of the same sport was recorded on the planned day, up to
 1 day earlier or up to 2 days later (as many workouts as possible and, among those ways, as
