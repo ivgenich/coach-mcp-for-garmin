@@ -421,8 +421,8 @@ class DryRun(unittest.TestCase):
         published = [s for s in found if '"registry:ghcr.io/ivgenich/$name:latest"' in s]
         self.assertEqual(len(published), 1)
         self.assertIn(
-            "if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && "
-            "github.ref == 'refs/heads/main')",
+            "if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && "
+            "github.ref == 'refs/heads/main')) }}",
             published[0],
         )
         self.assertIn("for name in coach-mcp-for-garmin coach-mcp-for-garmin-history; do", published[0])
