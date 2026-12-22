@@ -169,6 +169,7 @@ suffix):
 | `coach.status.sources` | `coach_status_sources_total` | `coach_source_name`, `coach_outcome` |
 | `coach.history.lag_days` | `coach_history_lag_days` | none |
 | `coach.history.searches` | `coach_history_searches_total` | `coach_tool`, `coach_outcome`, `coach_history_channels` |
+| `coach.skills.loaded` | `coach_skills_loaded_total` | `coach_skill_name` (since 1.4.5: how often a client loaded each skill with `skills/get`; one read as a resource is not counted) |
 | `coach.jobs` | `coach_jobs_total` | `coach_job_kind`, `coach_job_status` |
 | `coach.queue.depth` | `coach_queue_depth` | `coach_job_status` |
 | `coach.queue.oldest_age` | `coach_queue_oldest_age_seconds` | none |

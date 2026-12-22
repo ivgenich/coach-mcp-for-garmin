@@ -77,6 +77,8 @@ claude mcp add garmin-coach --scope user --env GARMIN_AUTH=full --env REPORT_TZ=
 In `key` mode use `--env GARMIN_AUTH=key --env GARMIN_PERSONAL_API_KEY=<your key>` instead. Claude
 Code then keeps the key in plain text in its settings file in your home folder (`~/.claude.json`).
 
+From 1.4.5 the command is also there under the project's own name, `coach-mcp-for-garmin`: the same server.
+
 The same command works in Claude Desktop without the bundle: in its config file
 (**Settings > Developer > Edit Config**) add
 
