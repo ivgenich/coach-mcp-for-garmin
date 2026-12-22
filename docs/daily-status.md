@@ -21,7 +21,8 @@ The tool returns JSON with:
   max heart rate, training `load`, aerobic and anaerobic training effect (`null` when
   Garmin has none). `null` when the activity search failed. No rule reads it; the report
   text shows it as one "Done today" line.
-- `flags` (which rules fired) and `missing` (which values Garmin had none for).
+- `flags` (which rules fired) and `missing` (which values Garmin had none for; a value of another type than
+  expected, or an absurd number, counts as none).
 - `in_range` (1.2.4): the ids of the rules that had every value they read and fired no flag, in
   the rules' order, so an answer can say what was checked and is fine. A rule with a missing
   value is in neither list (`load_spike` without Garmin's status is judged by the ratio, as when

@@ -26,6 +26,7 @@ from daily_status.extract import (
     morning_snapshot,
     night,
     readiness_snapshots,
+    scalar,
     sleep_end_local,
 )
 from daily_status.workouts import (
@@ -199,7 +200,7 @@ async def _full(
     by_key: Dict[Any, str] = {}  # same workout twice -> one call
     for label, d in (("today", d0), ("tomorrow", d_next)):
         for i, entry in enumerate(planned[d] or [], 1):
-            key = entry.get("workoutId") or entry.get("workoutUuid")
+            key = scalar(entry.get("workoutId")) or scalar(entry.get("workoutUuid"))
             if key is not None and key in by_key:
                 source_of[id(entry)] = by_key[key]
                 continue

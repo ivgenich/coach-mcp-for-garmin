@@ -27,6 +27,11 @@ def _text(value: Any) -> Optional[str]:
     return None
 
 
+def scalar(value: Any) -> Any:
+    """value, or None for a list or an object where Garmin sends one value (an id, a code): it cannot be looked up."""
+    return None if isinstance(value, (list, dict)) else value
+
+
 def _status_code(value: Any) -> Optional[str]:
     text = _text(value)
     return text.upper() if text else None
@@ -93,7 +98,7 @@ def _hours_from_minutes_fallback(minutes: Any, phrase: Any = None) -> Optional[f
 
 def _hours_from_recovery_minutes(minutes: Any, phrase: Any) -> Optional[float]:
     fn = _upstream("health_wellness", "_hours_from_recovery_minutes") or _hours_from_minutes_fallback
-    return fn(minutes, phrase)
+    return fn(minutes if sc.num(minutes) is not None else None, phrase)
 
 
 def _lt_speed_fallback(value: Any) -> Optional[float]:
@@ -403,7 +408,7 @@ def extract_readiness(
         out["readiness"] = _nonneg_int(morning.get("score"))
         out["readiness_level"] = _status_code(morning.get("level"))
         out["readiness_at"] = _snapshot_clock(morning, zone)
-        out["readiness_context"] = READINESS_CONTEXTS.get(morning.get("inputContext"))
+        out["readiness_context"] = READINESS_CONTEXTS.get(scalar(morning.get("inputContext")))
         latest = _nonneg_int(newest.get("score"))
         if newest is not morning and latest != out["readiness"]:
             out["readiness_latest"] = latest
@@ -517,7 +522,7 @@ def completion_activities(
     timed.sort(key=lambda t: (t[0][0] or dt.date.min, t[0][1] or dt.datetime.min))
     out = []
     for i, ((start_day, _), a) in enumerate(timed):
-        activity_id = a.get("activityId")
+        activity_id = scalar(a.get("activityId"))
         out.append(
             {
                 "date": start_day.isoformat() if start_day is not None else None,

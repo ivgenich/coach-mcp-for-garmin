@@ -190,6 +190,7 @@ from daily_status.extract import (
     pick_training_device as pick_training_device,
     primary_device_id as primary_device_id,
     readiness_snapshots as readiness_snapshots,
+    scalar as scalar,
     sleep_end_local as sleep_end_local,
     sleep_hours as sleep_hours,
     snapshot_time as snapshot_time,
