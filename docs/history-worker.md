@@ -183,6 +183,10 @@ the history packages; [The image](deploy-docker.md#the-image)):
 | worker | `ROLE=worker`, its own variables | `worker`, `ROLE=worker`; gets `GARMIN_AUTH`, the key or `HISTORY_TOKEN_KEY`, `REPORT_TZ` and `DATABASE_URL` from `.env` by name, never the owner secret; a small volume `worker-data` keeps the search model |
 | scheduler | `ROLE=enqueue` with a cron schedule | `scheduler`: a small loop that runs `ROLE=enqueue` at start and then every 24 hours (after a failure, again in 15 minutes); on the internal network only, no Garmin setting |
 
+`docker compose ps` shows the scheduler as `unhealthy` while its last run failed (the reason is in
+`docker compose logs scheduler`) and as `healthy` again after a run that ended well. Nothing restarts
+because of it.
+
 Docker has no cron of its own, and the image has none either. The loop needs nothing more: the
 jobs say "index what is missing", so the hour does not matter, a run after a restart adds nothing
 twice, and the app adds the catch-up jobs at each start anyway. Force a run with

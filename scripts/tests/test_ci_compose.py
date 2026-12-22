@@ -9,6 +9,7 @@ stand-in for the Cloudflare tunnel and keep it from touching a real server or le
 import os
 import re
 import subprocess
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -330,11 +331,39 @@ class HistoryCompose(unittest.TestCase):
 
     def test_the_scheduler_loop(self):
         body = "\n".join(self.services["scheduler"])
-        self.assertIn("if /entrypoint.sh; then s=86400; else s=900; fi;", body)
+        self.assertIn("if /entrypoint.sh; then s=86400; touch ", body)
+        self.assertIn("; else s=900; rm -f ", body)
         self.assertIn("trap 'exit 0' TERM INT;", body)
         self.assertIn('sleep "$${s}" & wait "$$!";', body)
         self.assertIn("ROLE: enqueue", body)
         self.assertIn("networks: [history]", body)
+
+    def test_the_scheduler_is_healthy_only_while_its_last_run_ended_well(self):
+        """The file's own loop in a real shell; the stand-in for the image's entrypoint ends with each code in turn,
+        then stops the loop, and sleep waits for nothing."""
+        body = "\n".join(self.services["scheduler"])
+        self.assertIn('test: ["CMD", "test", "-f", "/tmp/last-run-ok"]', body)
+        loop = " ".join(body[body.index("trap 'exit 0'") : body.index("    environment:")].split()).replace("$$", "$")
+        for codes, healthy in (("", False), ("1", False), ("0", True), ("1 0", True), ("0 1", False)):
+            with self.subTest(codes=codes), tempfile.TemporaryDirectory() as tmp:
+                flag, entry = os.path.join(tmp, "last-run-ok"), os.path.join(tmp, "entry.sh")
+                files = {
+                    flag: "",  # from the container's life before a restart
+                    os.path.join(tmp, "codes"): "".join(f"{c}\n" for c in codes.split()),
+                    os.path.join(tmp, "sleep"): "#!/bin/sh\n",
+                    entry: f'#!/bin/sh\ncd "{tmp}"\nc=$(sed -n 1p codes)\n[ -n "$c" ] || kill -TERM "$PPID"\n'
+                    'sed 1d codes >rest && mv rest codes\nexit "${c:-3}"\n',
+                }
+                for path, text in files.items():
+                    with open(path, "w", encoding="utf-8") as fh:
+                        fh.write(text)
+                    os.chmod(path, 0o700)
+                script = loop.replace("/entrypoint.sh", entry).replace("/tmp/last-run-ok", flag)
+                env = {"PATH": tmp + os.pathsep + os.environ["PATH"]}
+                run = subprocess.run(["/bin/sh", "-c", script], env=env, capture_output=True, text=True, timeout=30)
+                self.assertEqual((run.returncode, os.path.exists(flag)), (0, healthy), run.stderr)
+                waits = re.findall(r"next run in (\d+) s", run.stderr)
+                self.assertEqual(waits, ["86400" if c == "0" else "900" for c in codes.split()])
 
     def test_the_internal_network(self):
         self.assertEqual(blocks(section(self.text, "networks"), 2)["history"], ["    internal: true"])
