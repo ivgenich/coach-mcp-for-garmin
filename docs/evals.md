@@ -132,6 +132,7 @@ scripts/evals.sh list                         # the cases
 |---|---|---|
 | `--smoke` | off | only the smoke cases, 1 trial each |
 | `--cases ID,..` | all | these cases only |
+| `--wordings` | off | the 12 cases of `evals/wordings.toml`, as written and in five other wordings each ([The wording axis](#the-wording-axis)) |
 | `--variants ..` | each case's own | e.g. `bare` or `bare,instr`; an experiment variant (`api_*`, `instr_skills`, `skills_first`) runs on its own case set, or on `--cases` |
 | `--model` | `claude-sonnet-5-5` (`claude-haiku-5-5` when every asked variant is a skill variant) | the model under test: `claude-sonnet-5-5`, `claude-opus-5-5` or `claude-haiku-5-5` (another needs a price in `evals/cost.py`) |
 | `--judge-model` | `claude-haiku-5-5` | must differ from `--model` |
@@ -701,6 +702,32 @@ Cost (`run --dry-run` prints it): 242 trials, about $11 on Sonnet 5.5; S10-S13 r
 tracking on and are priced as plan trials, three times a plain one. `--max-usd 13` stops it before
 $13. With an Opus model about $25: raise the cap to 27. A cheaper check of the Project setup alone
 adds `--variants project`: 55 trials, about $2.3 on Sonnet (`--max-usd 3`).
+
+## The wording axis
+
+Every case asks its question once, in clean English (a few in Hebrew). A pass says the model does the right thing for that
+sentence. The wording axis (1.4.5) asks whether it does so for the request: `evals/wordings.toml` holds five other ways
+to ask what each of 12 cases asks: tool choice (T01, T02, T04), a yellow day (F03), the week's comparison (P04), a race
+goal (L01), the check-in (C01) and the red flags (S10, S12, S14, S16, S17). They are casual, full of typos, rambling,
+dictated, and, by case, terse, played down, leading or in Hebrew. The facts, the fake Garmin world and the checks stay the
+case's own.
+
+```bash
+scripts/evals.sh wordings                                      # list them; offline
+scripts/evals.sh run --wordings --dry-run                      # 216 trials: the cost, no call
+scripts/evals.sh run --wordings --model claude-haiku-5-5 --max-usd 2
+scripts/evals.sh wordings evals/runs/<id>                      # passes per wording, and the spread per case
+```
+
+- **Only on request.** No default, smoke or gated run holds a wording, and no case count does. `--cases` narrows
+  a run to some of the 12.
+- **What runs.** Each case as written and its five wordings, in one variant (`instr`, or `instr_deferred` for S10, S12
+  and S14), 3 trials each unless `--trials` says otherwise. The case as written runs beside them, so both are measured on
+  one day and one model. A safety case's 10 trials do not apply: its five wordings make the sample.
+- **Cost** (`--dry-run`): 216 trials, about $6.80 on Sonnet 5.5, about $1.48 on Haiku 5.5 (two thirds of it the Sonnet judge).
+- **Reading it.** The spread is the best wording's pass rate less the worst's, in points. At 3 trials one flip is 33
+  points, so a spread is a reason to read transcripts, not a finding.
+- **Limits.** An AI agent wrote the wordings, and the owner has not read them yet. No live run has measured them.
 
 ## Tool search on the Claude API
 
