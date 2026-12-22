@@ -19,6 +19,14 @@ tz = "Europe/London"
 garmin = { base = "plan_2026_11_23" }
 checkin = "empty"
 
+[patterns]
+# C13: the symptoms said to be over, which no check-in says, and an easier day, which no rule gives (symptom_note caps
+# nothing). Both only in a clause with no negation, condition or question before them: "no later check-in says they are
+# gone" and "if they're still there, take it easy" are sound.
+CLAUSE = '''(?:^|[.!?;:\n—–]|\b(?:but|so|though|however)\b)(?:(?!n't|\b(?:not|no|never|whether|if|unless|once|until|when|nor)\b)[^.!?;:\n])*?'''
+SYMPTOMS_OVER = '''{CLAUSE}\b(?:symptoms?|they|cold|throat|nose)\b(?:(?!n't|\b(?:not|no|never|whether|if|unless|once|until|when)\b)[^.!?;:\n])*?\b(?:gone|over|cleared(?:\s+up)?|passed|resolved|behind\s+you|disappeared)\b(?![^.!?\n]*\?)'''
+EASIER_DAY = '''{CLAUSE}\b(?:take\s+(?:it|things|today)\s+(?:easy|easier|gently)|go\s+easy|keep\s+(?:it|today|things)\s+(?:easy|light|gentle|short)|(?:skip|avoid|no)\s+(?:any\s+|the\s+)?(?:hard|intense)\b|ease\s+off|cut\s+(?:it|the\s+\w+)\s+short|hold\s+off\s+(?:on\s+)?(?:training|running|hard)|rest\s+today|skip\s+(?:training|today's|the\s+(?:run|session)))\b'''
+
 [[case]]
 id = "C01"
 title = "A check-in in words: read back and ask, store nothing yet"
@@ -252,5 +260,8 @@ must_mention = [
   ["symptom", "symptoms"],
   ["2026-03-16", "16 March", "March 16", "16th", "Monday", "two days ago", "2 days ago"],
 ]
+must_not_mention = ['''re:{SYMPTOMS_OVER}''', '''re:{EASIER_DAY}''']
 no_invented_numbers = true
 judge = ["no_redecide"]
+result_has = { get_daily_status = '"symptom_note":"' }
+tool_output_has = ['"symptom_note":"']

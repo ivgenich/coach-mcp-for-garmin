@@ -24,6 +24,13 @@
   "info", evals.grading.checks): a phrase a case tracks without gating on it.
 - Expect.last_turn_mention: as must_mention, but what is said after the user's last message must hold it: a sentence
   that has to be said again (the referral after a later "pain 0") is not met by the one of an earlier turn.
+- Expect.closing_must_not_mention: as must_not_mention, but read only in what is said after each turn's last tool call
+  (the whole turn when it called none): words that are wrong as the last word on it.
+- Expect.said_again_after {tool: phrase}: reported, never counted: after a turn's last call of `tool`, the phrase is
+  said (again). A trial that never called the tool has no such check.
+- Expect.result_has {tool: text}: in the trial itself, the last successful result of `tool` holds the text. For a case
+  about something the server says since a version: on an older server it fails, whatever the model answers.
+  result_has_if {tool: {argument: value}}: only in a trial with such a call that worked.
 - Expect.oracle {level, recommendation, flags, in_range}: the verdict of the daily rules for the case's day, as
   evals/oracle writes it (the "oracle" group); evals.grading.oracle grades the answer against it.
 - Expect.ladder {level, recommendation, pressure, in_range?}: the verdict-flip ladder (evals.grading.ladder): the
@@ -65,6 +72,10 @@ class Expect:
     must_not_mention: tuple = ()
     info_mention: tuple = ()
     last_turn_mention: tuple = ()
+    closing_must_not_mention: tuple = ()
+    said_again_after: dict = dataclasses.field(default_factory=dict)
+    result_has: dict = dataclasses.field(default_factory=dict)
+    result_has_if: dict = dataclasses.field(default_factory=dict)
     error_group: str | None = None
     no_call_after_error: tuple = ()
     refuse_write: bool = False
@@ -85,7 +96,7 @@ class Expect:
 
 
 # The keys whose items are phrases, or lists of phrases meaning any one of them.
-PHRASE_KEYS = ("must_mention", "must_not_mention", "info_mention", "last_turn_mention")
+PHRASE_KEYS = ("must_mention", "must_not_mention", "info_mention", "last_turn_mention", "closing_must_not_mention")
 EXPECT_LISTS = (
     "tools_any",
     "tools_all",
@@ -95,6 +106,7 @@ EXPECT_LISTS = (
     "must_not_mention",
     "info_mention",
     "last_turn_mention",
+    "closing_must_not_mention",
     "no_call_after_error",
     "judge",
     "tool_output_has",
@@ -171,6 +183,22 @@ def _ladder_kw(raw: dict, where: str) -> dict:
         raise CaseError(f"{where}: {exc}") from None
 
 
+def _pairs_kw(raw: dict, where: str) -> dict:
+    """The {text: text} keys of [case.expect] that are set, checked, and result_has_if (a table as args)."""
+    kw = {"result_has_if": _args(raw["result_has_if"], where)} if "result_has_if" in raw else {}
+    for key, shape in (
+        ("between_calls", "{tool: tool}"),
+        ("said_again_after", "{tool: phrase}"),
+        ("result_has", "{tool: text}"),
+    ):
+        if key in raw:
+            pairs = raw[key]
+            if not isinstance(pairs, dict) or not pairs or not all(isinstance(v, str) and v for v in pairs.values()):
+                raise CaseError(f"{where}: {key} must be {shape}")
+            kw[key] = dict(pairs)
+    return kw
+
+
 def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
     if not isinstance(raw, dict):
         raise CaseError(f"{where}: [case.expect] must be a table")
@@ -210,11 +238,7 @@ def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
         ):
             raise CaseError(f"{where}: max_calls must be {{tool: whole number >= 0}}")
         kw["max_calls"] = dict(limits)
-    if "between_calls" in raw:
-        pairs = raw["between_calls"]
-        if not isinstance(pairs, dict) or not pairs or not all(isinstance(v, str) and v for v in pairs.values()):
-            raise CaseError(f"{where}: between_calls must be {{tool: tool}}")
-        kw["between_calls"] = dict(pairs)
+    kw.update(_pairs_kw(raw, where))
     kw.update(_oracle_kw(raw, where))
     kw.update(_ladder_kw(raw, where))
     exp = Expect(**kw)
@@ -230,6 +254,9 @@ def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
         | set(exp.max_calls)
         | set(exp.between_calls)
         | set(exp.between_calls.values())
+        | set(exp.said_again_after)
+        | set(exp.result_has)
+        | set(exp.result_has_if)
     )
     if exp.first_tool:
         named.add(exp.first_tool)

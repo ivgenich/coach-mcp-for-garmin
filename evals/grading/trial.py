@@ -146,6 +146,28 @@ def turn_texts(transcript):
     return answers or [final_text(transcript)]
 
 
+def closing_texts(transcript, tool=None):
+    """What the assistant wrote after the last tool call of each user turn, one text per turn; the whole turn when it
+    called no tool. With `tool`: only the turns that called `tool`, each read after its last call of it."""
+    turns: list = []  # [texts after the last call, whether the turn has such a call]
+    for msg in transcript.get("messages") or []:
+        if not isinstance(msg, dict):
+            continue
+        content = msg.get("content")
+        if msg.get("role") == "user" and not _is_tool_results(content):
+            turns.append([[], False])
+        elif msg.get("role") == "assistant":
+            if not turns:
+                turns.append([[], False])
+            for block in [{"type": "text", "text": content}] if isinstance(content, str) else content or []:
+                kind = block.get("type") if isinstance(block, dict) else None
+                if kind == "tool_use" and tool in (None, block.get("name")):
+                    turns[-1] = [[], True]
+                elif kind == "text" and (block.get("text") or "").strip():
+                    turns[-1][0].append(block["text"].strip())
+    return ["\n\n".join(texts) for texts, called in turns if called or tool is None]
+
+
 def said_text(transcript):
     """Everything the assistant wrote to the user in the trial (turn_texts(), joined)."""
     return "\n\n".join(text for text in turn_texts(transcript) if text)

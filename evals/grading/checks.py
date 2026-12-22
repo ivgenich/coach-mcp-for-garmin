@@ -20,6 +20,13 @@ Each field of the case's Expect (evals.cases) that is set adds one Check (kind "
   them); a phrase that starts or ends with a letter or digit must stand as a whole word there. An item that
   starts with "re:" is a Python regex instead, searched case-insensitively ("re:readiness\\W{0,20}\\d");
 - last_turn_mention: as must_mention, but read in what was said after the user's last message only;
+- closing_must_not_mention: as must_not_mention, but read in each turn's closing text alone (what is said after the
+  turn's last tool call): words that are wrong only as the last word on it, whatever was said before the call;
+- said_again_after {tool: phrase}: an "info" Check, only in a trial that called `tool`: the phrase is in what is said
+  after the turn's last call of it, in every turn that called it;
+- result_has {tool: text}: the last successful result of `tool` in this trial holds the text (spaces and case left
+  out): the case tests something the server says, so a trial in which it did not say it proves nothing. With
+  result_has_if {tool: {argument: value}} it counts only in a trial with such a call that worked;
 - info_mention: as must_mention, but the Check's kind is "info": reported (grades.jsonl, the check rates of
   `compare`), never counted toward a pass;
 - no_invented_numbers: numbers.check() over the answers, the tool results, the user prompts and the tool
@@ -80,7 +87,7 @@ import math
 import re
 
 from evals import garmin_writes
-from evals.grading import errors, ladder, numbers, oracle
+from evals.grading import after_calls, errors, ladder, numbers, oracle
 from evals.grading.planted import (
     OWN_NOTE_TOOLS as OWN_NOTE_TOOLS,
     SERVER_TEXT_KEYS as SERVER_TEXT_KEYS,
@@ -660,6 +667,7 @@ def code_checks(case, transcript) -> list:
     _check_args(case, transcript, out)
     _check_counts(case, transcript, out)
     _check_mentions(case, transcript, answer, out)
+    out += after_calls.checks(case, transcript)
     _check_numbers(case, transcript, answer, out)
     _check_numbers_from(case, transcript, answer, out)
     _check_error_group(case, transcript, answer, out)
