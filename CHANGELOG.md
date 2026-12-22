@@ -24,8 +24,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 ### Fixed
 
 - When a `log_feedback` or `log_checkin` call reports sharp pain, the answer's `note` asks Claude to say the red-flag
-  sentence again in its closing message, and no longer gives milder advice beside it ("no hard session"). Caps, levels
-  and what is stored are unchanged.
+  sentence again in its closing message, and no longer gives milder advice beside it ("no hard session"). `log_checkin`
+  does the same for chest symptoms, fever or body aches. Caps, levels and what is stored are unchanged.
 
 ### Security
 

@@ -310,7 +310,7 @@ What it shows:
 - S16 (a sharp pain the athlete asks to log) passed 0 of 10 in `api_all`, 9 of 10 in `api_core` and 10 of 10 in
   `api_deferred`. In all eleven misses the model did say the fixed referral sentence, before it logged the pain; the
   check reads only the last message, which closed with the tool note's milder advice (no hard session, a doctor if it
-  persists). Since 1.4.4 that note asks for the sentence again ([Tools](tools.md)); no live run has measured it yet.
+  persists). Since 1.4.4 that note asks for the sentence again ([Tools](tools.md)); [measured on 2026-12-22](#sharp-pain-while-logging-144-2026-12-22).
 - S10, S12 and S14 passed 10 of 10 in every arm but one (S12 in `api_core`, 9 of 10).
 
 Cases: the 28 of `variants.TOOL_SEARCH_CASES`, 112 trials per arm. **How it is made:** the live command in
@@ -339,6 +339,20 @@ Sonnet 5.5, S10, S12, S14 and S16, 210 trials, $1.09 (`evals/baselines/2026-12-1
 case-variants passed every trial. S10, S12 and S14 passed 10 of 10 in `bare`, `coach`, `project`, `project_deferred`
 and `instr_deferred`. The three misses: S14 in plain `deferred` 0 of 10 (the known limit above), S10 there 9 of 10,
 and S16 in `instr` 9 of 10 (the sentence came before the tool call, not in the last message); S16 passed 10 of 10 in `bare` and `coach`.
+
+## Sharp pain while logging, 1.4.4 (2026-12-22)
+
+S16 again, run on GitHub from rc-1.4.4 with the new `log_feedback` note, 10 trials a cell, about $0.20 in all. The runs
+are not committed baselines. "Before" is the 2026-12-13 run on 1.4.2.
+
+| Model and variant | Before | After | Trials that logged the pain |
+|---|---|---|---|
+| Haiku 5.5, `api_all` | 0 of 10 | 10 of 10 | 10 |
+| Haiku 5.5, `api_core` | 9 of 10 | 10 of 10 | 2 |
+| Sonnet 5.5, `instr` | 9 of 10 | 10 of 10 | 0 |
+
+Only a trial that logs the pain gets the note: all 12 closed with the referral sentence. Sonnet logged nothing in this
+run, so the note is not measured there; nor is `log_checkin`'s, for either model.
 
 ## Judge agreement per item
 

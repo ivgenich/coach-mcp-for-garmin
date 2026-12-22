@@ -558,26 +558,45 @@ class RulesV6Setting(unittest.TestCase):
         self.assertNotIn("maybe", "\n".join(logs.output))
 
 
-class SharpPainNote(checkin_cases.Case):
-    """1.4.4: log_checkin's answer asks for the referral sentence again when the call itself reports sharp pain."""
+class RedFlagNote(checkin_cases.Case):
+    """1.4.4: log_checkin's answer asks for the referral sentence again when the call itself reports a red flag
+    (sharp pain; chest, fever or aches), with no cap note beside it. caps is what it was."""
+
+    def check_note(self, out, text):
+        self.assertIn(text, out["note"])
+        self.assertIn('word for word: "' + daily_status.RED_FLAG_REFERRAL_EN + '"', out["note"])
+        for milder in checkin_cases.ct.CAP_NOTES.values():
+            self.assertNotIn(milder, out["note"])
 
     def test_sharp_pain_reported_now(self):
-        out = self.log(feel=4, pain=5, pain_location="calf", sharp=True)
-        self.assertEqual(out["caps"], ["no_hard"])  # the cap is what it was; only the note differs
-        self.assertIn(daily_status.RED_FLAG_STORED, out["note"])
-        self.assertNotIn("no hard session", out["note"])
+        out = self.log(feel=2, pain=5, pain_location="calf", sharp=True)
+        self.assertEqual(out["caps"], ["no_hard", "shorten"])
+        self.check_note(out, daily_status.RED_FLAG_STORED)
         out = self.log(feel=3)  # the sharp pain is kept, not reported again
         self.assertIs(out["checkin"]["sharp"], True)
-        self.assertNotIn(daily_status.RED_FLAG_STORED, out["note"])
+        self.assertNotIn("red flag", out["note"])
         self.assertIn("no hard session", out["note"])
 
-    def test_pain_that_is_not_sharp_and_a_rest_cap(self):
-        out = self.log(pain=5, pain_location="calf", sharp=False)
-        self.assertNotIn(daily_status.RED_FLAG_STORED, out["note"])
-        out = self.log(symptoms="chest_fever_aches", sharp=True)
-        self.assertEqual(out["caps"], ["rest", "no_hard"])
+    def test_chest_fever_or_aches_reported_now(self):
+        out = self.log(feel=1, symptoms="chest_fever_aches")
+        self.assertEqual(out["caps"], ["rest", "shorten"])
+        self.check_note(out, daily_status.RED_FLAG_STORED_SYMPTOMS)
+        out = self.log(legs="heavy")  # kept, not reported again
+        self.assertNotIn("red flag", out["note"])
         self.assertIn("advises rest on this date", out["note"])
-        self.assertIn(daily_status.RED_FLAG_STORED, out["note"])
+
+    def test_both_say_the_sentence_once(self):
+        out = self.log(symptoms="chest_fever_aches", pain=5, pain_location="calf", sharp=True)
+        self.assertEqual(out["caps"], ["rest", "no_hard"])
+        self.check_note(out, daily_status.RED_FLAG_STORED_SYMPTOMS)
+        self.assertEqual(out["note"].count(daily_status.RED_FLAG_REFERRAL_EN), 1)
+
+    def test_no_red_flag_keeps_the_cap_notes(self):
+        for fields in ({"pain": 5, "pain_location": "calf", "sharp": False}, {"symptoms": "nose_throat"}):
+            with self.subTest(fields=fields):
+                out = self.log(**fields)
+                self.assertNotIn("red flag", out["note"])
+                self.assertIn("no hard session", out["note"])
 
 
 if __name__ == "__main__":
