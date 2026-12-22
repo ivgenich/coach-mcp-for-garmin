@@ -12,7 +12,6 @@ from __future__ import annotations
 import asyncio
 import copy
 import datetime as dt
-import hashlib
 import importlib.metadata
 import importlib.util
 import json
@@ -25,64 +24,79 @@ import unittest
 from unittest import mock
 from zoneinfo import ZoneInfo
 
+from test_daily_status_support import (
+    ATHLETE,
+    DAILY_KEYS,
+    DAY,
+    DONE_EASY,
+    DONE_HARD,
+    EASY,
+    EASY_ID,
+    FakeClient,
+    GOLDEN_DAYS,
+    GarminConnectConnectionError,
+    GarminConnectTooManyRequestsError,
+    HARD,
+    HAVE_UPSTREAM,
+    HEBREW,
+    KeyModeClient,
+    NEEDS_UPSTREAM,
+    NEXT,
+    NOW,
+    OK_TREND,
+    PAIN,
+    PREV,
+    PREV2,
+    PRE_SLEEP,
+    PROFILE,
+    RANGE_RIDE_ID,
+    RANGE_RUN_ID,
+    RTL_RUN,
+    SESSION,
+    SWIM_ID,
+    THRESHOLD_ID,
+    TZ,
+    TZ_NAME,
+    WAKE,
+    build,
+    checkin,
+    curated,
+    default_data,
+    entry,
+    fake_checkin,
+    fake_tracking,
+    fixture,
+    flag,
+    golden_payloads,
+    golden_status,
+    hard_today,
+    load,
+    pain_client,
+    plan_client,
+    planned,
+    range_schedule,
+    recovery,
+    repeat,
+    row,
+    run,
+    setUpModule as setUpModule,
+    snapshot,
+    stable,
+    step,
+    tearDownModule as tearDownModule,
+    with_activity_ids,
+)
+
 import mcp2_compat
-
-# On mcp 2.x, serve garmin_mcp's `from mcp.server.fastmcp import FastMCP` from
-# the adapter, as the image's .pth file does; a no-op on mcp 1.x.
-mcp2_compat.register_finder()
-
 import daily_status as ds
 import status_common as sc
 import weekly_status as ws
 import tool_errors
 
-STATUS_LOG = logging.getLogger("garmin_ext.status")
-_saved_log = None
-
-
-def setUpModule():
-    # fetch_all logs every failed source. Keep the test output clean; assertLogs still sees them.
-    global _saved_log
-    _saved_log = (STATUS_LOG.handlers[:], STATUS_LOG.propagate)
-    STATUS_LOG.handlers, STATUS_LOG.propagate = [logging.NullHandler()], False
-
-
-def tearDownModule():
-    STATUS_LOG.handlers, STATUS_LOG.propagate = _saved_log
-
-
-HAVE_UPSTREAM = importlib.util.find_spec("garmin_mcp") is not None
-NEEDS_UPSTREAM = "needs upstream garmin_mcp (workout curation)"
-
-# Tests set their own zone: REPORT_TZ is required and has no default.
-TZ_NAME = "Europe/Athens"
-TZ = ZoneInfo(TZ_NAME)
-DAY = "2026-03-18"  # a Wednesday; Athens is on UTC+2 that week
-PREV, PREV2, NEXT = "2026-03-17", "2026-03-16", "2026-03-19"
-NOW = dt.datetime(2026, 3, 18, 6, 30, tzinfo=TZ)
-FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "daily_status")
-
-# Synthetic workout ids the fake calendar points at (fixture files carry no ids).
-EASY_ID, THRESHOLD_ID, SWIM_ID = 7770001, 7770002, 7770003
-RANGE_RUN_ID, RANGE_RIDE_ID = 7770004, 7770005
-# Synthetic athlete thresholds (the lactate_threshold and cycling_ftp fixtures).
-ATHLETE = {"lt_speed_mps": 3.7, "lt_hr": 172, "ftp_w": 240}
 EMPTY_SUMMARY = (
     "Garmin Connect request failed: No data received from server. Garmin Connect may be "
     "unreachable; check your network connection or try again later."
 )
-
-
-class GarminConnectConnectionError(Exception):
-    """Same name and module as garminconnect's; upstream's proxy re-raises it with a hint appended.
-
-    The module matters: the tool-error table reads only Garmin, network and timeout errors."""
-
-    __module__ = "garminconnect.exceptions"
-
-
-class GarminConnectTooManyRequestsError(Exception):
-    __module__ = "garminconnect.exceptions"
 
 
 class GarminConnectAuthenticationError(Exception):
@@ -111,122 +125,10 @@ class ProxyClient:
         return getattr(self._inner, name)
 
 
-def fixture(name):
-    with open(os.path.join(FIXTURES, name + ".json"), encoding="utf-8") as fh:
-        return json.load(fh)
-
-
-def run(coro):
-    return asyncio.run(coro)
-
-
-# --- rule-level helpers -------------------------------------------------------
-
-
-def recovery(**kw):
-    base = {
-        "sleep_hours": 7.5,
-        "sleep_hours_prev": 7.5,
-        "hrv": 60,
-        "hrv_7d": 60,
-        "hrv_range": {"low_upper": 44, "balanced_low": 50, "balanced_upper": 70},
-        "rhr": 48,
-        "rhr_7d": 48,
-        "readiness": 70,
-        "recovery_hours": 2.0,
-    }
-    base.update(kw)
-    return base
-
-
-def load(**kw):
-    base = {"acwr": 1.0, "acwr_status": "OPTIMAL"}
-    base.update(kw)
-    return base
-
-
-EASY = {"class": "easy"}
-HARD = {"class": "hard_or_long"}
-DONE_EASY = {"class": "easy", "completed": True}
-DONE_HARD = {"class": "hard_or_long", "completed": True}
-OK_TREND = [(60, 50), (60, 50), (60, 50)]
-
-
 def rules(rec=None, ld=None, today=(), trend=OK_TREND):
     today = None if today is None else list(today)
     flags, missing = ds.evaluate_rules(rec or recovery(), ld or load(), today, trend)
     return [f["id"] for f in flags], missing, flags
-
-
-def flag(flag_id):
-    return {"id": flag_id, "level": ds.FLAG_LEVELS[flag_id], "label_en": ds.flag_label(flag_id)}
-
-
-# --- workout helpers (upstream's curated shape) -------------------------------
-
-
-def step(
-    kind,
-    end="time",
-    value=600.0,
-    target=None,
-    zone=None,
-    low=None,
-    high=None,
-    sec=None,
-    sec_zone=None,
-    sec_low=None,
-    sec_high=None,
-    unit=None,
-):
-    s = {"type": kind, "end_condition": end}
-    if value is not None:
-        s["end_condition_value"] = value
-    for prefix, t, z, lo, hi in (("", target, zone, low, high), ("secondary_", sec, sec_zone, sec_low, sec_high)):
-        if t:
-            s[f"{prefix}target_type"] = t
-            if lo is not None:
-                s[f"{prefix}target_value_low"] = lo
-            if hi is not None:
-                s[f"{prefix}target_value_high"] = hi
-            if z is not None:
-                s[f"{prefix}target_zone"] = z
-    if unit:
-        s["target_value_unit"] = unit
-    return s
-
-
-def repeat(count, *steps):
-    return {
-        "type": "repeat",
-        "end_condition": "iterations",
-        "end_condition_value": float(count),
-        "repeat_count": count,
-        "steps": list(steps),
-        "step_count": len(steps),
-    }
-
-
-def curated(*steps, sport="running", secs=None, meters=None):
-    w = {"name": "w", "sport": sport, "segments": [{"order": 1, "sport": sport, "steps": list(steps)}]}
-    if secs:
-        w["estimated_duration_seconds"] = secs
-    if meters:
-        w["estimated_distance_meters"] = meters
-    return w
-
-
-def entry(name="Workout", sport="running", secs=None, meters=None, date=DAY, **kw):
-    e = {
-        "scheduleDate": date,
-        "workoutName": name,
-        "workoutType": sport,
-        "estimatedDurationInSecs": secs,
-        "estimatedDistanceInMeters": meters,
-        "associatedActivityId": None,
-    }
-    e.update(kw)
-    return e
 
 
 def classify(steps=(), name="Workout", sport="running", secs=None, meters=None, details=True, athlete=None):
@@ -234,126 +136,8 @@ def classify(steps=(), name="Workout", sport="running", secs=None, meters=None, 
     return ds.classify_workout(entry(name, sport, secs, meters), cur, athlete=athlete)
 
 
-# --- fake Garmin client -------------------------------------------------------
-
-
-def schedule_with_ids():
-    data = fixture("schedule")
-    items = data["data"]["workoutScheduleSummariesScalar"]
-    for item, workout_id in zip(items, (EASY_ID, THRESHOLD_ID, SWIM_ID)):
-        item["workoutId"] = workout_id
-    return data
-
-
 # A synthetic Garmin Coach workout uuid (canonical shape).
 COACH_UUID = "c0ac0000-1111-2222-3333-444455556666"
-
-
-def default_data():
-    return {
-        f"stats:{DAY}": fixture("stats"),
-        f"sleep:{DAY}": fixture("sleep_night"),
-        f"sleep:{PREV}": fixture("sleep_prev_night"),
-        f"readiness:{DAY}": fixture("readiness"),
-        f"hrv:{DAY}": fixture("hrv_d0"),
-        f"hrv:{PREV}": fixture("hrv_d1"),
-        f"hrv:{PREV2}": fixture("hrv_d2"),
-        f"training_status:{DAY}": fixture("training_status"),
-        "schedule": schedule_with_ids(),
-        f"activities:{PREV}": fixture("activities_prev"),
-        f"workout:{EASY_ID}": fixture("workout_easy_run"),
-        f"workout:{THRESHOLD_ID}": fixture("workout_threshold_run"),
-        f"workout:{SWIM_ID}": fixture("workout_technique_swim"),
-        f"workout:{RANGE_RUN_ID}": fixture("workout_pace_range_run"),
-        f"workout:{RANGE_RIDE_ID}": fixture("workout_power_range_ride"),
-        "lactate_threshold": fixture("lactate_threshold"),
-        "cycling_ftp": fixture("cycling_ftp"),
-    }
-
-
-def range_schedule():
-    """Today a single-step pace-range run, tomorrow a ride with power ranges in a repeat."""
-    return {
-        "data": {
-            "workoutScheduleSummariesScalar": [
-                entry("Aerobic pace run", secs=3000, meters=9000.0, workoutId=RANGE_RUN_ID),
-                entry("Threshold 4x8", "cycling", secs=4080, date=NEXT, workoutId=RANGE_RIDE_ID),
-            ]
-        }
-    }
-
-
-def with_activity_ids(activities, first=8880001):
-    for i, activity in enumerate(activities):
-        activity["activityId"] = first + i
-    return activities
-
-
-class FakeClient:
-    """Synchronous stand-in for upstream's Garmin proxy, serving fixtures."""
-
-    garmin_connect_activities = "/activitylist-service/activities/search/activities"
-
-    def __init__(self, data=None, fail=None, slow=None):
-        self.data = default_data() if data is None else data
-        self.fail = fail or {}
-        self.slow = slow or {}
-        self.calls = []
-        self.queries = []
-        self._lock = threading.Lock()
-
-    def _serve(self, key, empty):
-        with self._lock:
-            self.calls.append(key)
-        if key in self.slow:
-            time.sleep(self.slow[key])
-        if key in self.fail:
-            raise self.fail[key]
-        return copy.deepcopy(self.data.get(key, empty))
-
-    def get_stats(self, d):
-        return self._serve(f"stats:{d}", {})
-
-    def get_sleep_data(self, d):
-        return self._serve(f"sleep:{d}", {})
-
-    def get_training_readiness(self, d):
-        return self._serve(f"readiness:{d}", [])
-
-    def get_hrv_data(self, d):
-        return self._serve(f"hrv:{d}", {})
-
-    def get_training_status(self, d):
-        return self._serve(f"training_status:{d}", {})
-
-    def query_garmin_graphql(self, query):
-        self.queries.append(query)
-        return self._serve("schedule", {"data": {"workoutScheduleSummariesScalar": []}})
-
-    def get_workout_by_id(self, workout_id):
-        return self._serve(f"workout:{workout_id}", {})
-
-    def get_lactate_threshold(self, *, latest=True, start_date=None, end_date=None, aggregation="daily"):
-        assert latest is True and start_date is None
-        return self._serve("lactate_threshold", {})
-
-    def get_cycling_ftp(self):
-        return self._serve("cycling_ftp", {})
-
-    def connectapi(self, path, params=None):
-        if path == self.garmin_connect_activities:
-            assert params["startDate"] == params["endDate"], params
-            return self._serve(f"activities:{params['startDate']}", [])
-        prefix = "workout-service/fbt-adaptive/"
-        if path.startswith(prefix):
-            return self._serve(f"workout:{path[len(prefix) :]}", {})
-        raise AssertionError(f"unexpected path {path}")
-
-
-def build(client=None, **kw):
-    kw.setdefault("tz", TZ_NAME)
-    kw.setdefault("now", NOW)
-    return run(ds.build_daily_status(client or FakeClient(), kw.pop("date", ""), **kw))
 
 
 # --- rules --------------------------------------------------------------------
@@ -647,21 +431,6 @@ class LevelAndRecommendation(unittest.TestCase):
         self.assertEqual(ds.pain_cap_out(dict(PAIN))["source"], "plan_session")
 
 
-# --- extraction ---------------------------------------------------------------
-
-
-def snapshot(ts, minutes, score=52, phrase=None, date=DAY):
-    return {
-        "calendarDate": date,
-        "timestampLocal": ts,
-        "score": score,
-        "level": "MODERATE",
-        "recoveryTime": minutes,
-        "recoveryTimeChangePhrase": phrase,
-        "acuteLoad": 600,
-    }
-
-
 def readiness(payload, now=NOW, is_today=True):
     return ds.extract_readiness(payload, DAY, zone=TZ, now=now, is_today=is_today)
 
@@ -798,18 +567,6 @@ class RecoveryHours(unittest.TestCase):
 
         for args in ((90, None), (0, None), (-5, None), (None, None), (True, None), (899, "REACHED_ZERO"), (61, "X")):
             self.assertEqual(ds._hours_from_minutes_fallback(*args), upstream(*args), args)
-
-
-def row(ts, context, minutes=300, score=52, sleep_score=74, phrase=None):
-    """A readiness row with Garmin's inputContext; sleep_score=None = not scored yet."""
-    out = dict(snapshot(ts, minutes, score=score, phrase=phrase), inputContext=context)
-    if sleep_score is not None:
-        out["sleepScore"] = sleep_score
-    return out
-
-
-PRE_SLEEP = row("2026-03-18T00:13:00.0", ds.REALTIME_CONTEXT, minutes=0, score=41, sleep_score=None)
-WAKE = row("2026-03-18T06:10:00.0", ds.WAKEUP_CONTEXT, minutes=240, score=63)
 
 
 class MorningReadiness(unittest.TestCase):
@@ -2062,14 +1819,6 @@ class EndToEnd(unittest.TestCase):
                 build(**kw)
 
 
-# --- text ---------------------------------------------------------------------
-
-
-def planned(name, sport="running", secs=1800, meters=None, hard_zone=None, date=DAY):
-    steps = [step("interval", target="heart.rate.zone", zone=hard_zone or 2)]
-    return ds.classify_workout(entry(name, sport, secs, meters, date=date), curated(*steps, sport=sport))
-
-
 def status(today=None, tomorrow=None, **payload_changes):
     payloads = {
         "stats": fixture("stats"),
@@ -2093,10 +1842,6 @@ def status(today=None, tomorrow=None, **payload_changes):
     )
 
 
-HEBREW = re.compile("[\u0590-\u05ff]")
-# Hebrew workout names for the right-to-left tests, written as escapes so the
-# file holds no Hebrew letters: "run", "swim", "ride".
-RTL_RUN = "\u05e8\u05d9\u05e6\u05d4"
 RTL_SWIM = "\u05e9\u05d7\u05d9\u05d9\u05d4"
 RTL_RIDE = "\u05e8\u05db\u05d9\u05d1\u05d4"
 DIRECTION_MARKS = ("\u200e", "\u200f")
@@ -2578,38 +2323,6 @@ class DebugOutput(unittest.TestCase):
         self.assertIn("note", out["debug"]["stats"]["keys"])
 
 
-# --- public API ---------------------------------------------------------------
-
-# The status fields and RULES_VERSION are public API. These key sets were recorded from the code with this
-# file's FakeClient (both interpreters gave the same sets); a change to them is a change to the public API.
-DAILY_KEYS = frozenset(
-    {
-        "kind",
-        "rules_version",
-        "date",
-        "weekday_en",
-        "generated_at",
-        "tz",
-        "level",
-        "level_en",
-        "level_reason",
-        "recommendation",
-        "recommendation_en",
-        "recovery",
-        "load",
-        "today",
-        "today_done",
-        "tomorrow",
-        "flags",
-        "in_range",
-        "explain",
-        "missing",
-        "thresholds",
-        "thresholds_athlete",
-        "thresholds_read",
-        "sources",
-    }
-)
 PROBE_KEYS = frozenset(
     {"kind", "date", "generated_at", "tz", "sleep_synced", "sleep_end_local", "readiness_ready", "sources"}
 )
@@ -3108,16 +2821,6 @@ class ValuelessTargets(unittest.TestCase):
 KEY_SKIP = "skipped: " + sc.NOT_WITH_KEY
 
 
-class KeyModeClient(FakeClient):
-    """FakeClient whose methods Garmin's Personal API lacks fail the test if called."""
-
-    def _not_in_key_mode(self, *args, **kwargs):
-        raise AssertionError("key mode called a skipped source")
-
-    get_training_readiness = get_training_status = query_garmin_graphql = _not_in_key_mode
-    get_workout_by_id = get_lactate_threshold = get_cycling_ftp = _not_in_key_mode
-
-
 class KeyMode(unittest.TestCase):
     def test_texts(self):
         self.assertEqual(KEY_SKIP, "skipped: not available with a Garmin Personal API key")
@@ -3217,141 +2920,12 @@ class KeyMode(unittest.TestCase):
         self.assertEqual(out["key_mode_note"], sc.KEY_MODE_NOTE)
 
 
-# --- training plan (PLAN_TRACKING=on) -------------------------------------------
-
-PROFILE = 71000001
-SESSION = {
-    "workout_key": "wk-1",
-    "date": DAY,
-    "role": "easy",
-    "sport": "run",
-    "planned_km": 8.0,
-    "planned_min": 50,
-    "link_status": None,
-    "feedback_due": False,
-    "feedback_for": None,
-    "extra": "dropped",
-}
-# plan_tracking.recent_pain's answer: pain 5 after yesterday's long run, no hard plan session left today.
-PAIN = {
-    "workout_key": "20260317-run",
-    "date": PREV,
-    "role": "long",
-    "sport": "run",
-    "pain": 5,
-    "pain_location": "calf",
-    "sharp": False,
-    "hard_left": False,
-}
-
-
-_V3 = object()  # fake_tracking's day_pain default: a module without recent_day_pain (the v3 lookup)
-
-
-def fake_tracking(
-    store="store",
-    session=SESSION,
-    ours=None,
-    counts=None,
-    raise_in=None,
-    gate=None,
-    account="fp-1",
-    pain=None,
-    day_pain=_V3,
-):
-    """A stand-in for plan_tracking (the lead's module): records its calls. day_pain: recent_day_pain's answer
-    (rules v4); left out, the module has no recent_day_pain."""
-    import types
-
-    mod = types.ModuleType("plan_tracking")
-    mod.calls = []
-
-    def step(name, *args):
-        mod.calls.append((name,) + args)
-        if gate is not None and name == "refresh_links":
-            gate.wait(5)  # a stuck database until the test releases it
-        if raise_in == name:
-            raise RuntimeError("db down: secret row value")
-
-    def configured_store():
-        step("configured_store")
-        return store
-
-    def account_fp(st, pid):
-        step("account_fp", st, pid)
-        return account
-
-    def refresh_links(st, fp, day, activities, scheduled, *, tz=None, today=None):
-        step("refresh_links", st, fp, day, activities, scheduled, tz)
-        mod.refresh_today = today
-        return "state-1"
-
-    def today_plan(st, fp, day, *, state="unset"):
-        step("today_plan", st, fp, day)
-        assert state == "state-1", state  # the lookup hands refresh_links' state over
-        return copy.deepcopy(session)
-
-    def ours_by_garmin_id(st, fp, ids, *, state="unset"):
-        step("ours_by_garmin_id", st, fp, list(ids))
-        assert state == "state-1", state
-        return {i: row for i, row in (ours or {}).items() if i in ids}
-
-    def week_counts(st, fp, week_start, *, state="unset"):
-        step("week_counts", st, fp, week_start)
-        return copy.deepcopy(counts)
-
-    def recent_pain(st, fp, day, *, state="unset"):
-        step("recent_pain", st, fp, day)
-        assert state == "state-1", state
-        return copy.deepcopy(pain)
-
-    def recent_day_pain(st, fp, day, *, state="unset"):
-        step("recent_day_pain", st, fp, day)
-        assert state == "state-1", state
-        return copy.deepcopy(day_pain)
-
-    for fn in (configured_store, account_fp, refresh_links, today_plan, ours_by_garmin_id, week_counts, recent_pain):
-        setattr(mod, fn.__name__, fn)
-    if day_pain is not _V3:
-        mod.recent_day_pain = recent_day_pain
-    return mod
-
-
 def join_plan_threads(gate):
     """Release a held fake lookup and wait for the plan-status threads (the CI isolation check)."""
     gate.set()
     for thread in threading.enumerate():
         if thread.name == "plan-status":
             thread.join(5)
-
-
-def plan_client():
-    data = default_data()
-    data[f"stats:{DAY}"]["userProfileId"] = PROFILE
-    data[f"activities:{DAY}"] = with_activity_ids(fixture("activities_today"))
-    return FakeClient(data)
-
-
-def pain_client(hard_today=False):
-    """The fixtures with the profile id and no activity today (today's easy run still to do); hard_today:
-    the threshold run moved from tomorrow to today."""
-    data = default_data()
-    data[f"stats:{DAY}"]["userProfileId"] = PROFILE
-    if hard_today:
-        data["schedule"]["data"]["workoutScheduleSummariesScalar"][1]["scheduleDate"] = DAY
-    return FakeClient(data)
-
-
-def hard_today():
-    """pain_client with today's hard session, for the check-in tests."""
-    return pain_client(hard_today=True)
-
-
-def stable(status):
-    """A status as text without its call timings, to compare two runs byte for byte."""
-    status = dict(status)
-    status.pop("sources", None)
-    return sc.compact_json(status)
 
 
 class PlanSection(unittest.TestCase):
@@ -3776,13 +3350,6 @@ RANK = {
 }
 
 
-def checkin(**kw):
-    """A stored check-in: every field null (not answered) but the ones given."""
-    record = dict.fromkeys(ds.CHECKIN_KEYS)
-    record.update(kw)
-    return record
-
-
 class LevelReason(unittest.TestCase):
     def test_each_branch(self):
         rec, empty = recovery(), recovery(sleep_hours=None, readiness=None)
@@ -4124,39 +3691,6 @@ class CapStage(unittest.TestCase):
         self.assertEqual(status["pain_cap"]["advice_en"], ds.PAIN_CAP_ADVICE_EN)
 
 
-def fake_checkin(record=None, enabled=True, raise_in=None, gate=None, unavailable=False):
-    """A stand-in for ext/checkin.py (the check-in lane's module): checkin_for(account, day) and enabled();
-    unavailable: it has CheckinUnavailable, which checkin_for raises when raise_in names it."""
-    import types
-
-    mod = types.ModuleType("checkin")
-    mod.calls = []
-    if unavailable:
-
-        class CheckinUnavailable(RuntimeError):
-            pass
-
-        mod.CheckinUnavailable = CheckinUnavailable
-
-    def enabled_():
-        mod.calls.append(("enabled",))
-        if raise_in == "enabled":
-            raise RuntimeError("db down: secret row value")
-        return enabled
-
-    def checkin_for(account, day):
-        mod.calls.append(("checkin_for", account, day))
-        if gate is not None:
-            gate.wait(5)
-        if raise_in == "checkin_for":
-            raise (mod.CheckinUnavailable if unavailable else RuntimeError)("db down: secret row value")
-        return copy.deepcopy(record)
-
-    mod.enabled = enabled_
-    mod.checkin_for = checkin_for
-    return mod
-
-
 def join_checkin_threads(gate):
     gate.set()
     for thread in threading.enumerate():
@@ -4443,407 +3977,6 @@ class CheckinInStatus(unittest.TestCase):
         self.assertIn("Recommendation:", text)
 
 
-# --- the explain pack (1.3.2): the decisions of these days are recorded from the code before the pack -------------
-
-# Each day: the fixtures with some values changed (golden_payloads), mostly at a rule's edge. explain_golden.json
-# holds, per day, the decision fields and a hash of the whole answer without "explain", recorded on 1.3.1's code
-# before the explain pack existed: the pack must leave every one of them as it was.
-GOLDEN_DAYS = {
-    "fixtures": {},
-    "fixtures_hard": {"today": "hard"},
-    "calendar_unknown": {"today": "unknown"},
-    "nothing_planned": {"today": "none"},
-    "low_hrv_at_edge": {"hrv": 53},
-    "low_hrv_one_above": {"hrv": 54},
-    "low_hrv_from_overnight": {"hrv": None, "overnight_hrv": 50},
-    "high_rhr_at_edge": {"rhr": 51},
-    "high_rhr_one_below": {"rhr": 50},
-    "short_sleep": {"sleep_s": 19800, "prev_s": 25000},
-    "short_sleep_by_seconds": {"sleep_s": 21564, "prev_s": 25000},
-    "short_sleep_prev_unknown": {"sleep_s": 19800, "prev_s": None},
-    "sleep_rounds_to_six": {"sleep_s": 21590},
-    "sleep_debt": {"sleep_s": 19800, "prev_s": 20000},
-    "sleep_debt_cleared": {"sleep_s": 21600, "prev_s": 20000},
-    "low_readiness_at_edge": {"readiness": 39},
-    "readiness_at_threshold": {"readiness": 40},
-    "load_spike_status": {"acwr_status": "HIGH", "acute": 700, "chronic": 582},
-    "load_spike_very_high": {"acwr_status": "VERY_HIGH", "acute": 1000, "chronic": 582},
-    "load_spike_ratio": {"acwr_status": None, "acute": 880, "chronic": 582},
-    "load_ratio_at_red_edge": {"acwr_status": None, "acute": 873, "chronic": 582},
-    "load_rising_ratio_over_status": {"acwr_status": "OPTIMAL", "acute": 763, "chronic": 582},
-    "load_rising_at_edge": {"acwr_status": "OPTIMAL", "acute": 757, "chronic": 582},
-    "load_status_high_ratio_low": {"acwr_status": "HIGH", "acute": 600, "chronic": 582},
-    "hrv_trend_all_below": {"hrv_7d": 52, "trend": [(53, 55), (54, 55)]},
-    "hrv_trend_today_not_below": {"hrv_7d": 55, "trend": [(53, 55), (54, 55)]},
-    "hrv_trend_earlier_not_below": {"hrv_7d": 52, "trend": [(55, 55), (54, 55)]},
-    "hrv_trend_day_missing": {"hrv_7d": 52, "trend": [(53, 55), None]},
-    "recovery_hard_edge": {"today": "hard", "recovery_min": 393},
-    "recovery_hard_below": {"today": "hard", "recovery_min": 386},
-    "recovery_done_hard": {"today": "done_hard"},
-    "three_yellow": {"hrv": 50, "rhr": 52, "readiness": 30},
-    "red_and_yellow": {"hrv": 50, "sleep_s": 19800, "prev_s": 19000, "today": "hard"},
-    "incomplete": {"sleep_s": None, "readiness": None},
-    "incomplete_with_flag": {"sleep_s": None, "readiness": None, "rhr": 55},
-    "no_hrv_no_rhr": {"hrv": None, "hrv_7d": None, "rhr": None},
-    "all_flags": {
-        "hrv": 40,
-        "hrv_7d": 50,
-        "trend": [(50, 55), (51, 55)],
-        "rhr": 60,
-        "sleep_s": 18000,
-        "prev_s": 18000,
-        "readiness": 20,
-        "acwr_status": "VERY_HIGH",
-        "acute": 1000,
-        "chronic": 582,
-        "today": "hard",
-    },
-}
-GOLDEN_FILE = os.path.join(FIXTURES, "explain_golden.json")
-_UNSET = object()
-
-
-def golden_payloads(
-    hrv=_UNSET,
-    hrv_7d=_UNSET,
-    overnight_hrv=_UNSET,
-    trend=None,
-    rhr=_UNSET,
-    sleep_s=_UNSET,
-    prev_s=_UNSET,
-    readiness=_UNSET,
-    recovery_min=_UNSET,
-    acwr_status=_UNSET,
-    acute=_UNSET,
-    chronic=_UNSET,
-    today="easy",
-):
-    """(payloads, today) for daily_status_from: the fixtures with the values given (None: Garmin has none)."""
-    p = {
-        "stats": fixture("stats"),
-        "sleep": fixture("sleep_night"),
-        "sleep_prev": fixture("sleep_prev_night"),
-        "readiness": fixture("readiness"),
-        "hrv": fixture("hrv_d0"),
-        "hrv_d1": fixture("hrv_d1"),
-        "hrv_d2": fixture("hrv_d2"),
-        "training_status": fixture("training_status"),
-        "activities_prev": fixture("activities_prev"),
-    }
-    summary = p["hrv"]["hrvSummary"]
-    if hrv is not _UNSET:
-        summary["lastNightAvg"] = hrv
-    if hrv_7d is not _UNSET:
-        summary["weeklyAvg"] = hrv_7d
-    if overnight_hrv is not _UNSET:
-        p["sleep"]["avgOvernightHrv"] = overnight_hrv
-    for i, point in enumerate(trend or [], 1):
-        if point is None:
-            p[f"hrv_d{i}"] = {}
-        else:
-            p[f"hrv_d{i}"]["hrvSummary"]["weeklyAvg"], p[f"hrv_d{i}"]["hrvSummary"]["baseline"]["balancedLow"] = point
-    if rhr is not _UNSET:
-        p["stats"]["restingHeartRate"] = rhr
-    for key, seconds in (("sleep", sleep_s), ("sleep_prev", prev_s)):
-        if seconds is None:
-            p[key] = {}
-        elif seconds is not _UNSET:
-            p[key]["dailySleepDTO"]["sleepTimeSeconds"] = seconds
-    if readiness is None:
-        p["readiness"] = []
-    elif readiness is not _UNSET:
-        p["readiness"][0]["score"] = readiness
-    if recovery_min is not _UNSET:
-        p["readiness"][0]["recoveryTime"] = recovery_min
-    dto = p["training_status"]["mostRecentTrainingStatus"]["latestTrainingStatusData"]["device-a"][
-        "acuteTrainingLoadDTO"
-    ]
-    for key, value in (
-        ("acwrStatus", acwr_status),
-        ("dailyTrainingLoadAcute", acute),
-        ("dailyTrainingLoadChronic", chronic),
-    ):
-        if value is not _UNSET:
-            dto[key] = value
-    hard = planned("Threshold 4x8", hard_zone=4)
-    days = {
-        "easy": [planned("Easy aerobic run")],
-        "hard": [hard],
-        "done_hard": [dict(hard, completed=True), planned("Easy aerobic run")],
-        "none": [],
-        "unknown": None,
-    }
-    return p, days[today]
-
-
-def golden_status(name):
-    payloads, today = golden_payloads(**GOLDEN_DAYS[name])
-    return ds.daily_status_from(payloads, day=dt.date(2026, 3, 18), zone=TZ, now=NOW, today=today, tomorrow=[])
-
-
-def golden_record(status):
-    """The decision fields of an answer, and a hash of the answer and its text without the explain pack."""
-    rest = {k: v for k, v in status.items() if k != "explain"}
-    digest = hashlib.sha256(sc.compact_json(rest).encode("utf-8")).hexdigest()
-    text = hashlib.sha256(ds.render_text(status).encode("utf-8")).hexdigest()
-    return {
-        "level": status["level"],
-        "level_reason": status["level_reason"],
-        "recommendation": status["recommendation"],
-        "flags": [f["id"] for f in status["flags"]],
-        "in_range": status["in_range"],
-        "missing": status["missing"],
-        "answer_sha256": digest,
-        "text_sha256": text,
-    }
-
-
-class ExplainGolden(unittest.TestCase):
-    def test_decisions_as_before_the_explain_pack(self):
-        with open(GOLDEN_FILE, encoding="utf-8") as fh:
-            golden = json.load(fh)
-        self.assertEqual(sorted(golden), sorted(GOLDEN_DAYS))
-        for name in GOLDEN_DAYS:
-            with self.subTest(day=name):
-                self.assertEqual(golden_record(golden_status(name)), golden[name])
-
-    def test_the_days_cover_every_flag_both_ways(self):
-        fired, quiet = set(), set()
-        for name in GOLDEN_DAYS:
-            status = golden_status(name)
-            fired.update(f["id"] for f in status["flags"])
-            quiet.update(status["in_range"])
-        self.assertEqual(fired, set(ds.FLAG_LEVELS))
-        self.assertEqual(quiet, set(ds.FLAG_LEVELS))
-
-
-def _set_path(recovery, load, path, value):
-    section, key = path.split(".")
-    (recovery if section == "recovery" else load)[key] = value
-
-
-def _fired_after(status_inputs, path, value):
-    rec, ld, today, trend, thresholds = (copy.deepcopy(x) for x in status_inputs)
-    _set_path(rec, ld, path, value)
-    flags, _ = ds.evaluate_rules(rec, ld, today, trend, thresholds)
-    return {f["id"] for f in flags}
-
-
-# Wellness words only: the explain sentences never name a condition.
-DIAGNOSIS_RE = re.compile(
-    r"(?i)\b(diagnos\w*|disease|illness|sick\w*|infection|overtrain\w*|injur\w*|disorder|syndrome|symptom\w*|"
-    r"arrhythmia|insomnia|patholog\w*|medical)\b"
-)
-# Rule inputs for the explain tests: (recovery, load, today, hrv_trend), each changing the defaults of recovery()
-# and load() at or near a rule's edge, with thresholds THRESHOLDS or moved ones.
-EXPLAIN_CASES = [
-    (recovery(), load(), [HARD], OK_TREND),
-    (recovery(hrv=50), load(), [EASY], OK_TREND),
-    (recovery(hrv=49, hrv_7d=60), load(), [EASY], OK_TREND),
-    (recovery(rhr=53), load(), [EASY], OK_TREND),
-    (recovery(rhr=60, rhr_7d=48), load(), [EASY], OK_TREND),
-    (recovery(sleep_hours=5.99), load(), [EASY], OK_TREND),
-    (recovery(sleep_hours=4.2, sleep_hours_prev=5.99), load(), [EASY], OK_TREND),
-    (recovery(sleep_hours=5.5, sleep_hours_prev=None), load(), [EASY], OK_TREND),
-    (recovery(readiness=39), load(), [EASY], OK_TREND),
-    (recovery(readiness=1), load(), [EASY], OK_TREND),
-    (recovery(), load(acwr=1.31), [EASY], OK_TREND),
-    (recovery(), load(acwr=1.51, acwr_status=None), [EASY], OK_TREND),
-    (recovery(), load(acwr=2.07, acwr_status=None), [EASY], OK_TREND),
-    (recovery(), load(acwr=1.4, acwr_status="HIGH"), [EASY], OK_TREND),
-    (recovery(recovery_hours=6.0), load(), [HARD], OK_TREND),
-    (recovery(recovery_hours=30.4), load(), [HARD, DONE_EASY], OK_TREND),
-    (recovery(hrv_7d=49), load(), [EASY], [(49, 50), (40, 50), (49, 50)]),
-    (recovery(hrv_7d=30, hrv=29), load(), [EASY], [(30, 50), (40, 50), (49, 50)]),
-    (
-        recovery(hrv=30, hrv_7d=45, rhr=70, sleep_hours=3.0, sleep_hours_prev=2.5, readiness=5, recovery_hours=20.0),
-        load(acwr=1.45, acwr_status="OPTIMAL"),
-        [HARD],
-        [(45, 50), (44, 50), (43, 50)],
-    ),
-]
-MOVED = dict(
-    ds.THRESHOLDS,
-    hrv_drop_ms=7,
-    rhr_rise_bpm=3,
-    sleep_h=6.5,
-    readiness=33,
-    acwr_yellow=1.25,
-    acwr_red=1.45,
-    recovery_h=8,
-)
-
-
-def explain_of(rec, ld, today, trend, thresholds=ds.THRESHOLDS):
-    in_range = []
-    flags, _ = ds.evaluate_rules(rec, ld, list(today), trend, thresholds, in_range)
-    in_range.sort(key=list(ds.FLAG_LEVELS).index)
-    return flags, in_range, ds.explain_rules(rec, ld, trend, flags, thresholds)
-
-
-class ExplainPack(unittest.TestCase):
-    def all_cases(self):
-        for thresholds in (ds.THRESHOLDS, MOVED):
-            for rec, ld, today, trend in EXPLAIN_CASES:
-                yield (rec, ld, list(today), trend, thresholds)
-
-    def test_one_entry_per_fired_flag_only(self):
-        seen_in_range = set()
-        for case in self.all_cases():
-            flags, in_range, explain = explain_of(*case)
-            fired = [f["id"] for f in flags]
-            seen_in_range.update(in_range)
-            with self.subTest(fired=fired, thresholds=case[4] is MOVED):
-                self.assertEqual([e["id"] for e in explain], [i for i in ds.FLAG_LEVELS if i in fired])
-                self.assertFalse({e["id"] for e in explain} & set(in_range))
-        self.assertEqual(seen_in_range, set(ds.FLAG_LEVELS))  # every rule was in range somewhere and got no entry
-
-    def test_the_smallest_change_clears_and_one_step_less_does_not(self):
-        cleared = set()
-        for case in self.all_cases():
-            for e in explain_of(*case)[2]:
-                if e["to_clear"] is None:
-                    continue
-                change = e["to_clear"]
-                step = ds.EXPLAIN_INPUTS[change["input"]][0]
-                short = change["value"] - step if change["op"] == ">=" else change["value"] + step
-                short = round(short, 2)
-                with self.subTest(flag=e["id"], change=change, thresholds=case[4] is MOVED):
-                    self.assertNotIn(e["id"], _fired_after(case, change["input"], change["value"]))
-                    self.assertIn(e["id"], _fired_after(case, change["input"], short))
-                    self.assertEqual(round(e["value"] + change["change"], 2), change["value"])
-                    cleared.add(e["id"])
-        self.assertEqual(cleared, set(ds.FLAG_LEVELS))
-
-    def test_value_threshold_and_margin_are_the_rules_numbers(self):
-        for case in self.all_cases():
-            rec, ld, _, trend, t = case
-            for e in explain_of(*case)[2]:
-                with self.subTest(flag=e["id"], thresholds=t is MOVED):
-                    if isinstance(e["value"], str):
-                        self.assertEqual((e["threshold"], e["margin"], e["unit"]), (None, None, None))
-                        continue
-                    self.assertAlmostEqual(e["margin"], abs(e["value"] - e["threshold"]), places=6)
-                    self.assertGreaterEqual(e["margin"], 0)
-                    expected = {
-                        "low_hrv": (rec["hrv"], rec["hrv_7d"] - t["hrv_drop_ms"]),
-                        "hrv_low_trend": (rec["hrv_7d"], rec["hrv_range"]["balanced_low"]),
-                        "high_rhr": (rec["rhr"], rec["rhr_7d"] + t["rhr_rise_bpm"]),
-                        "short_sleep": (rec["sleep_hours"], t["sleep_h"]),
-                        "sleep_debt": (rec["sleep_hours"], t["sleep_h"]),
-                        "low_readiness": (rec["readiness"], t["readiness"]),
-                        "load_spike": (ld["acwr"], t["acwr_red"]),
-                        "load_rising": (ld["acwr"], t["acwr_yellow"]),
-                        "recovery_incomplete": (rec["recovery_hours"], t["recovery_h"]),
-                    }[e["id"]]
-                    self.assertEqual((e["value"], e["threshold"]), expected)
-                    for row in e.get("days", []):
-                        self.assertLess(row["value"], row["threshold"])  # a fired rule: every day below
-                        self.assertAlmostEqual(row["margin"], row["threshold"] - row["value"], places=6)
-                    if e["id"] == "hrv_low_trend":
-                        self.assertEqual([r["day"] for r in e["days"]], ["d0", "d-1", "d-2"])
-                        self.assertEqual([(r["value"], r["threshold"]) for r in e["days"][1:]], trend[1:])
-                    if e["id"] == "sleep_debt":
-                        self.assertEqual([r["value"] for r in e["days"]], [rec["sleep_hours"], rec["sleep_hours_prev"]])
-
-    def test_fired_entries_have_fixed_fields(self):
-        for case in self.all_cases():
-            for e in explain_of(*case)[2]:
-                with self.subTest(flag=e["id"]):
-                    base = ["id", "value", "threshold", "margin", "unit"] + (["days"] if "days" in e else [])
-                    self.assertEqual(list(e), base + ["rule", "to_clear", "to_clear_none", "en"])
-                    self.assertEqual((e["to_clear"] is None), (e["to_clear_none"] is not None))
-                    self.assertIn(e["to_clear_none"], (None, ds.NO_CLEAR_GARMIN_STATUS))
-                    self.assertTrue(e["en"].startswith(ds.flag_label(e["id"], case[4]).split(":")[0] + ": "))
-                    self.assertNotRegex(e["en"], DIAGNOSIS_RE)
-                    if e["to_clear"] is not None:
-                        unit = e["unit"]
-                        word = "or more" if e["to_clear"]["op"] == ">=" else "or less"
-                        value = ds._fmt_threshold(e["to_clear"]["value"])
-                        self.assertIn(f"{value} {unit} {word}" if unit else f"{value} {word}", e["en"])
-
-    def test_garmin_status_has_no_smallest_change(self):
-        _, _, explain = explain_of(recovery(), load(acwr=0.9, acwr_status="VERY_HIGH"), [EASY], OK_TREND)
-        (spike,) = [e for e in explain if e["id"] == "load_spike"]
-        self.assertEqual(
-            {k: spike[k] for k in ("value", "threshold", "margin", "to_clear", "to_clear_none")},
-            {
-                "value": "VERY_HIGH",
-                "threshold": None,
-                "margin": None,
-                "to_clear": None,
-                "to_clear_none": "garmin_status",
-            },
-        )
-        self.assertNotIn("load_rising", [e["id"] for e in explain])  # not checked on a spike day, as in in_range
-
-    def test_example(self):
-        _, _, explain = explain_of(recovery(hrv=48, hrv_7d=60), load(), [EASY], OK_TREND)
-        self.assertEqual(
-            explain[0],
-            {
-                "id": "low_hrv",
-                "value": 48,
-                "threshold": 50,
-                "margin": 2,
-                "unit": "ms",
-                "rule": "recovery.hrv <= recovery.hrv_7d - 10",
-                "to_clear": {"input": "recovery.hrv", "op": ">=", "value": 51, "change": 3},
-                "to_clear_none": None,
-                "en": "Low HRV: last night's HRV 48 ms is at or below 50 ms (7-day average 60 ms minus 10 ms). It "
-                "would clear at 51 ms or more, with the other values as they are.",
-            },
-        )
-
-    def test_flags_over_several_days_say_what_would_have_cleared_this_flag(self):
-        # 1.4.0 review (L2): the past days are fixed, so the sentence is a counterfactual about this flag, not the
-        # level; nothing says a past value "can change".
-        cases = {
-            "sleep_debt": (
-                EXPLAIN_CASES[6],
-                "Sleep debt: under 6 h of sleep two nights in a row (last night 4.2 h, "
-                "the night before 5.99 h). With the night before as it was, this flag would have cleared with last "
-                "night's sleep at 6 h or more.",
-            ),
-            "hrv_low_trend": (
-                EXPLAIN_CASES[16],
-                "Low HRV trend: Garmin's 7-day HRV average was below the low end of "
-                "the balanced range on each of 3 days; today 49 ms against 50 ms. With the earlier days as they were, "
-                "this flag would have cleared with today's average at 50 ms or more.",
-            ),
-        }
-        for flag, (case, en) in cases.items():
-            with self.subTest(flag=flag):
-                (entry,) = [e for e in explain_of(*case)[2] if e["id"] == flag]
-                self.assertEqual(entry["en"], en)
-                self.assertNotIn("can change", entry["en"])
-
-    def test_steps(self):
-        self.assertEqual([ds.at_least(6, 0.01, strict=s) for s in (False, True)], [6.0, 6.01])
-        self.assertEqual([ds.at_most(1.3, 0.01, strict=s) for s in (False, True)], [1.3, 1.29])
-        self.assertEqual([ds.at_most(6, 0.1, strict=s) for s in (False, True)], [6.0, 5.9])
-        self.assertEqual([ds.at_least(50, 1, strict=s) for s in (False, True)], [50, 51])
-        self.assertEqual(ds.at_least(6.005, 0.01, strict=False), 6.01)
-        self.assertEqual(ds.at_most(1.255, 0.01, strict=True), 1.25)
-
-    def test_in_the_answer_after_in_range(self):
-        out = build()
-        keys = list(out)
-        self.assertEqual(keys[keys.index("in_range") + 1], "explain")
-        self.assertEqual((out["flags"], out["explain"]), ([], []))  # a green day: an empty list, never omitted
-        self.assertNotIn("explain", build(probe=True))
-        for name in GOLDEN_DAYS:
-            status = golden_status(name)
-            with self.subTest(day=name):
-                ids = [e["id"] for e in status["explain"]]
-                self.assertEqual(ids, [i for i in ds.FLAG_LEVELS if i in ids])
-                self.assertEqual(set(ids), {f["id"] for f in status["flags"]})
-
-
-if __name__ == "__main__":
-    unittest.main()
-
-
 # --- daily rules v6 in shadow (1.4.2): computed and logged, never in the answer -----------------------------------
 
 
@@ -5118,3 +4251,7 @@ class RulesV6Shadow(unittest.TestCase):
             self.assertNotIn(word, "\n".join(logs.output))
         self.assertNotRegex(ds.SHADOW_LOG, r"%r")
         self.assertNotRegex(ds.SHADOW_LOG_DEBUG, r"%r")
+
+
+if __name__ == "__main__":
+    unittest.main()
