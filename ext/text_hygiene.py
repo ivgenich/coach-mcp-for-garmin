@@ -418,18 +418,42 @@ def _replace(spans, text, make):
 # Reference-style images (![a][r], ![a][] and the shortcut ![a], which a "[r]: url" line makes an image),
 # autolinks (<https://...>), and the "]:" of a reference definition (security review X7).
 _REF_IMAGE_RE = re.compile(r"!\[[^\[\]\n]*\](?:\[[^\[\]\n]*\])?")
-_AUTOLINK_RE = re.compile(r"<[A-Za-z][A-Za-z0-9+.\-]{1,31}:[^\s<>]*>")
+_AUTOLINK_START_RE = re.compile(r"<[A-Za-z][A-Za-z0-9+.\-]{1,31}:")
+_AUTOLINK_STOP_RE = re.compile(r"[\s>]")
 _DEFINITION_RE = re.compile(r"\]:")
 # Review 1.4.1 C11: a "!" left before a "[" a later pass made ("!!!!!<a>" -> "!!!![html]" -> ...) began a new
 # image at each round, so the result depended on the round cap and a second cleaning changed it. The last pass
 # breaks every "![" left, so no image can start there and the passes reach a fixed point.
 _IMAGE_START_RE = re.compile(r"!\[")
+
+
+def _autolink_spans(folded):
+    """(start, end, None) for each autolink, leftmost first: "<scheme:" up to the first ">", with no space before it.
+    The body may hold "<", as an HTML tag's may: taken from the inside out, one level a round, five nested ones
+    outlasted _LINK_ROUNDS and left the outer one (CI fuzz finding, 1.4.4). Linear time: the next stop is looked up
+    once and reused while later starts lie before it."""
+    pos, stop = 0, None
+    while True:
+        m = _AUTOLINK_START_RE.search(folded, pos)
+        if m is None:
+            return
+        if stop is None or stop.start() < m.end():
+            stop = _AUTOLINK_STOP_RE.search(folded, m.end())
+            if stop is None:  # no ">" left: no later autolink can close either
+                return
+        if stop.group() == ">":
+            yield m.start(), stop.end(), None
+            pos = stop.end()
+        else:
+            pos = m.end()
+
+
 _MARKUP_PASSES = (
     _LINK_PASSES[0],
     (_regex_spans(_REF_IMAGE_RE), lambda m, original: IMAGE),
     _LINK_PASSES[1],
     _LINK_PASSES[2],
-    (_regex_spans(_AUTOLINK_RE), lambda m, original: HTML),
+    (_autolink_spans, lambda m, original: HTML),
     _LINK_PASSES[5],
     (_regex_spans(_DEFINITION_RE), lambda m, original: "] :"),
     (_regex_spans(_IMAGE_START_RE), lambda m, original: "! ["),

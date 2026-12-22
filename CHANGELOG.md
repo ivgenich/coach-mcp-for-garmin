@@ -30,6 +30,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Fixed
 
+- Text cleaning: autolinks nested five or more deep in an id or enum field (`<ab:<ab:...>>`) left the outer one in the
+  answer; now none stays (found by the CI fuzz job).
 - Key mode: `get_activity_fit_data` gets the time of each weigh-in, so W/kg uses the latest of a day.
 - When a `log_feedback` or `log_checkin` call reports sharp pain, the answer's `note` asks Claude to say the red-flag
   sentence again in its closing message, and no longer gives milder advice beside it ("no hard session"). `log_checkin`
