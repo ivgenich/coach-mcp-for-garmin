@@ -489,7 +489,7 @@ _LINK_PASSES = (
 
 def _replace(spans, text, make):
     folded = text.translate(_FULLWIDTH) if _FULLWIDTH_RE.search(text) else text
-    pieces = []
+    pieces: list[str] = []
     last = 0
     for start, end, m in spans(folded):
         made = make(m, text)
