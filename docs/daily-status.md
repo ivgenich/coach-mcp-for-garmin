@@ -20,7 +20,8 @@ The tool returns JSON with:
   first: sport and Garmin's type, name, `start_local` (HH:MM), minutes, km, average and
   max heart rate, training `load`, aerobic and anaerobic training effect (`null` when
   Garmin has none). `null` when the activity search failed. No rule reads it; the report
-  text shows it as one "Done today" line.
+  text shows it as one "Done today" line. An activity Garmin lists twice is shown once (from 1.4.5), as in the
+  weekly status.
 - `flags` (which rules fired) and `missing` (which values Garmin had none for; a value of another type than
   expected, or an absurd number, counts as none). For the sessions of yesterday and today it names only a value that Garmin sent
   and that could not be read (`load.yesterday[0].minutes`), or that no single activity can have: more than 31 days,

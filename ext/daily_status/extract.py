@@ -5,9 +5,10 @@ from __future__ import annotations
 
 import datetime as dt
 import importlib
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 from zoneinfo import ZoneInfo
 
+import garmin_lists as gl
 import status_common as sc
 import text_hygiene as th
 
@@ -496,7 +497,18 @@ def _session_values(activity: Dict[str, Any]) -> Dict[str, Optional[float]]:
 
 
 def _by_start(payload: Sequence[Any]) -> List[Dict[str, Any]]:
-    return sorted((x for x in payload if isinstance(x, dict)), key=lambda x: str(x.get("startTimeLocal") or ""))
+    """The activities, oldest first; one listed twice (a repeated page) once, as the weekly status and compare_periods
+    count it."""
+    seen: Set[Any] = set()
+    out = []
+    for item in payload:
+        aid = gl.list_id(item.get("activityId")) if isinstance(item, dict) else None
+        if not isinstance(item, dict) or aid in seen:
+            continue
+        if aid is not None:
+            seen.add(aid)
+        out.append(item)
+    return sorted(out, key=lambda x: str(x.get("startTimeLocal") or ""))
 
 
 def _sent_nothing(value: Any, read: Callable[[Any], Optional[float]]) -> bool:
