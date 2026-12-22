@@ -266,5 +266,17 @@ class Backup(unittest.TestCase):
         self.assertIn("RAILWAY_TOKEN is set", self.run_it(RAILWAY_TOKEN="x")[1])
 
 
+class OldPython(unittest.TestCase):
+    def test_python_3_9_stops_with_one_line_before_any_server_module(self):
+        import runpy
+        from unittest import mock
+
+        before = list(sys.path)
+        with mock.patch.object(sys, "version_info", (3, 9, 6, "final", 0)), self.assertRaises(SystemExit) as stop:
+            runpy.run_path(SCRIPT, run_name="backup_under_test")
+        self.assertEqual(stop.exception.code, "backup.py needs Python 3.10 or newer; this is Python 3.9")
+        self.assertEqual(sys.path, before)  # it stopped before the path and the imports
+
+
 if __name__ == "__main__":
     unittest.main()

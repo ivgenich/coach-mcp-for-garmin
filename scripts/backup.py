@@ -29,6 +29,9 @@ import re
 import subprocess
 import sys
 
+if sys.version_info[:2] < (3, 10):  # before the server's modules: they do not import on an older Python
+    sys.exit(f"backup.py needs Python 3.10 or newer; this is Python {sys.version_info[0]}.{sys.version_info[1]}")
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "ext"))
 

@@ -222,7 +222,9 @@ Keep the newest, and a copy of it on an encrypted disk besides this computer.
 
 **On a schedule (macOS).** Save this as `~/Library/LaunchAgents/coach-backup.plist`, with your clone's folder. A schedule
 does not read your shell's settings, so `PATH` must name the folders of `python3` and `railway`
-(`command -v python3 railway` prints them):
+(`command -v python3 railway` prints them). The first `python3` on that `PATH` must be 3.10 or newer (macOS's own
+`/usr/bin/python3` is older, and `backup.py` then stops with one line that says so); safest is the full path that
+`command -v python3` prints in place of `python3` in the `exec` line:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>

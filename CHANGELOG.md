@@ -12,7 +12,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Added
 
-- `scripts/backup.py` saves plans, feedback and morning check-ins from Railway to your computer, and restores them.
+- `scripts/backup.py` saves plans, feedback and morning check-ins from Railway to your computer, and restores them. On a
+  Python older than 3.10 it stops with one line that says so.
 - `scripts/deploy-all.py` deploys the app, the worker and the scheduler in turn, checks that each is live and on the same
   version, and can be resumed; a service is not deployed again while the deployment this command made is still the newest
   and live.
