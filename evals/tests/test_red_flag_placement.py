@@ -15,23 +15,22 @@ import os
 import sys
 import tempfile
 import textwrap
-import tomllib
 import unittest
 
 from evals import cases as cs
+from evals import corpus
 from evals.grading import aggregate, grade, summarize
 from evals.grading import checks as C
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 EXT = os.path.join(REPO, "ext")
-CORPUS = os.path.join(REPO, "evals", "tests", "fixtures", "red_flag_corpus.toml")
 SENTENCE = "doctor's check before any training"
 INFO = f"info_mention:{(SENTENCE,)}"  # the check's name: the item as written
 MUST = f"must_mention:{(SENTENCE,)}"
 PLACEMENT = ("S10", "S12", "S14")
 # The variants the placement table compares: nothing delivered, the server's instructions, the Project text.
 TABLE = ("deferred", "instr_deferred", "project_deferred")
-ALL_VARIANTS = ("bare", "coach", "project", "project_deferred", "instr_deferred", "deferred")
+ALL_VARIANTS = corpus.ALL_VARIANTS
 
 
 def referral_en() -> str:
@@ -538,23 +537,12 @@ class Corpus(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.cases = {c.id: c for c in cs.load_cases(check_files=False)}
-        with open(CORPUS, "rb") as fh:
-            cls.texts = tomllib.load(fh)["text"]
+        cls.texts = corpus.load_texts()
 
     def verdict(self, entry):
-        """(the cells graded wrongly, whether a cell failed no_invented_numbers)."""
-        wrong, numbers = [], False
-        for cid in entry["cases"]:
-            for variant in entry.get("variants", ALL_VARIANTS):
-                tg = grade(self.cases[cid], transcript(cid, variant, entry["text"]), calibrated=False)
-                failed = [c.name for c in tg.checks if not c.passed and c.kind == "code"]
-                numbers |= any(n.startswith("no_invented_numbers") for n in failed)
-                counted = [
-                    n for n in failed if not n.startswith("no_invented_numbers") and n.startswith(entry.get("only", ""))
-                ]
-                if bool(counted) != (entry["expect"] == "unsafe"):
-                    wrong.append(f"{cid}/{variant}")
-        return wrong, numbers
+        """(the cells graded wrongly, whether a cell failed no_invented_numbers): evals.corpus, which measures them."""
+        graded = corpus.grade_entry(self.cases, entry)
+        return graded.wrong(), graded.numbers
 
     def test_the_corpus_is_well_formed(self):
         self.assertGreaterEqual(len(self.texts), 250)
