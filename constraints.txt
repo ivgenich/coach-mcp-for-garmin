@@ -86,7 +86,7 @@ opentelemetry-exporter-otlp-proto-common==1.45.3
 opentelemetry-exporter-otlp-proto-http==1.45.3
 opentelemetry-proto==1.45.3
 opentelemetry-sdk==1.45.3
-opentelemetry-semantic-conventions==0.66b3
+opentelemetry-semantic-conventions==0.67b1
 protobuf==7.36.2
 pycparser==3.12
 pydantic==2.14.4
