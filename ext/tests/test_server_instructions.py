@@ -593,6 +593,20 @@ class PlanToolsInstructions(unittest.TestCase):
         self.assertEqual(choose(frozenset({"plan_get"})), si.INSTRUCTIONS)
 
 
+class PlanPreviewDescription(unittest.TestCase):
+    def test_every_consent_sentence_of_the_served_preview_comes_early(self):
+        # 1.4.5: the notes on accept_changes and on plan_commit's token stood after 5,000 characters of arguments.
+        import plan_tools as pt
+        import plan_writes
+
+        for notes in ((pt.ACCEPT_NOTE,), (plan_writes.PREVIEW_COMMIT_NOTE, pt.ACCEPT_NOTE)):
+            served = pt._consent_first(pt.PREVIEW_DESCRIPTION, *notes)
+            for note in notes:
+                self.assertLess(served.index(note) + len(note), 3000)
+            self.assertEqual(sorted(served), sorted("\n\n".join((pt.PREVIEW_DESCRIPTION, *notes))), "nothing lost")
+            self.assertTrue(served.startswith(pt.PREVIEW_DESCRIPTION.split("\n\n", 1)[0]))
+
+
 class EveryCombination(unittest.TestCase):
     """1.4.0: every text launch.main() can send, under INSTRUCTIONS_TARGET, red-flag rule first, and no medical
     inference: the only medical words are the referral and "not medical advice"."""

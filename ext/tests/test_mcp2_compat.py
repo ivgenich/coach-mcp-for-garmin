@@ -855,8 +855,7 @@ class ToolLoop(ShimState):
         self.assertIs(getattr(self.wrapper("with_context"), mcp2_compat.TOOL_LOOP_MARKER), False)
 
     def test_a_server_loop_tool_stays_on_the_server_loop(self):
-        # R6: an async tool marked by server_loop() runs on the server's loop, so a tool blocking the tool loop
-        # does not stop its clock; the input schema is the same as without the mark.
+        # R6: a tool marked by server_loop() runs on the server's loop whatever blocks the tool loop; same schema.
         async def own(date: str = "") -> str:
             await asyncio.sleep(0.01)
             return threading.current_thread().name
