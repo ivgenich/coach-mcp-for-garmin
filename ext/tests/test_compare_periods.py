@@ -178,7 +178,7 @@ class Totals(unittest.TestCase):
     def test_shape_and_inputs(self):
         out = self.out
         self.assertEqual(
-            (out["kind"], out["rules_version"], out["sport"], out["tz"]), ("period_comparison", 1, "all", TZ_NAME)
+            (out["kind"], out["rules_version"], out["sport"], out["tz"]), ("period_comparison", 2, "all", TZ_NAME)
         )
         self.assertEqual(
             {k: out["period"][k] for k in ("start", "end", "days", "complete", "active_days")},
@@ -225,6 +225,7 @@ class Totals(unittest.TestCase):
                 "avg_hr": 138,
                 "hr_sessions": 2,
                 "load": 162,
+                "pace_sessions": 2,
                 "pace_min_km": "5:15",
             },
         )
@@ -262,6 +263,53 @@ class Totals(unittest.TestCase):
         self.assertEqual(self.out["period"]["by_sport"]["bike"]["speed_kmh"], 33.3)
         self.assertEqual(self.out["baseline"]["by_sport"]["bike"]["speed_kmh"], 30.0)
         self.assertEqual(self.out["change"]["by_sport"]["bike"]["speed_kmh"], {"diff": 3.3, "pct": 11})
+        self.assertEqual(
+            [self.out["period"]["by_sport"][g]["pace_sessions"] for g in ("run", "bike", "swim")], [2, 1, 1]
+        )
+        self.assertNotIn("pace_sessions", self.out["period"]["by_sport"]["other"])
+        self.assertNotIn("pace_sessions", self.out["period"]["total"])
+
+    def test_a_session_with_no_distance_counts_in_the_hours_and_not_in_the_pace(self):
+        # Rules version 2 (review 1.4.5, A3). Version 1 divided all the time by all the distance: a 30-minute
+        # treadmill run with distance 0 turned 5:30/km into 11:00, an indoor ride with none 30 km/h into 15.
+        for name, distance in (("zero", 0.0), ("null", None), ("absent", "absent")):
+            with self.subTest(distance=name):
+                rows = [
+                    act(1, "2026-03-03 07:00", "running", 6.0, 33, 140, 40.0),
+                    act(2, "2026-03-04 07:00", "treadmill_running", 0.0, 33, 138, 38.0),
+                    act(3, "2026-03-05 07:00", "road_biking", 30.0, 60, 130, 70.0),
+                    act(4, "2026-03-06 07:00", "indoor_cycling", 0.0, 60, 128, 65.0),
+                    act(5, "2026-02-24 07:00", "running", 6.0, 33, 139, 40.0),
+                    act(6, "2026-02-25 07:00", "road_biking", 30.0, 60, 129, 70.0),
+                ]
+                for row in (rows[1], rows[3]):
+                    if distance == "absent":
+                        del row["distance"]
+                    else:
+                        row["distance"] = distance
+                out = build(FakeClient(rows), "2026-03-02", "2026-03-08")
+                run, bike = out["period"]["by_sport"]["run"], out["period"]["by_sport"]["bike"]
+                self.assertEqual((run["sessions"], run["km"], run["hours"], run["avg_km"]), (2, 6.0, 1.1, 3.0))
+                self.assertEqual((run["pace_sessions"], run["pace_min_km"]), (1, "5:30"))
+                self.assertEqual((bike["sessions"], bike["km"], bike["hours"]), (2, 30.0, 2.0))
+                self.assertEqual((bike["pace_sessions"], bike["speed_kmh"]), (1, 30.0))
+                self.assertEqual(out["change"]["by_sport"]["run"]["pace_sec_per_km"], 0)
+                self.assertEqual(out["change"]["by_sport"]["bike"]["speed_kmh"], {"diff": 0.0, "pct": 0})
+                self.assertEqual(out["missing"], [])
+
+    def test_no_session_with_a_distance_gives_no_pace(self):
+        rows = [
+            act(1, "2026-03-03 07:00", "indoor_cycling", 0.0, 60, 128, 65.0),
+            act(2, "2026-03-04 07:00", "treadmill_running", 0.0, 30, 138, 38.0),
+            act(3, "2026-02-25 07:00", "road_biking", 30.0, 60, 129, 70.0),
+        ]
+        out = build(FakeClient(rows), "2026-03-02", "2026-03-08")
+        bike, run = out["period"]["by_sport"]["bike"], out["period"]["by_sport"]["run"]
+        self.assertEqual((bike["pace_sessions"], bike["speed_kmh"]), (0, None))
+        self.assertEqual((run["pace_sessions"], run["pace_min_km"]), (0, None))
+        self.assertEqual(out["baseline"]["by_sport"]["run"]["pace_sessions"], 0)  # no run at all
+        self.assertEqual(out["change"]["by_sport"]["bike"]["speed_kmh"], {"diff": None, "pct": None})
+        self.assertIsNone(out["change"]["by_sport"]["run"]["pace_sec_per_km"])
 
     def test_a_sport_in_one_period_only(self):
         other = self.out["baseline"]["by_sport"]["other"]

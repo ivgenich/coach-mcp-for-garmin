@@ -7,7 +7,8 @@ numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
 ### 1.4.5: what the daily status says beside its rules
 
-Nothing to set. By default no level, flag, recommendation or rules version changes: the new sentences stand beside them.
+Nothing to set. By default no level, flag, recommendation or rules version of the daily or weekly status changes: the
+new sentences stand beside them.
 
 - **Race day and the day before:** with a race in your active plan, the daily status adds one sentence that its rules
   judge training days, not a race (`race_note`). It gives no pacing and no advice on whether to race.
@@ -22,6 +23,9 @@ Nothing to set. By default no level, flag, recommendation or rules version chang
   code of its own. The default stays version 5 ([Daily status](daily-status.md)). An install that already had
   `RULES_V6=on` set gets version 6's advice from this upgrade, and its log says so once; remove the setting to stay on
   version 5.
+- **Pace and speed in `compare_periods`** now leave out a session with no distance, such as an indoor ride with no
+  speed sensor: before, its time counted and its distance did not, so the ride speed or run pace of that period came
+  out too slow. `pace_sessions` says how many sessions the number is from (`compare_periods` rules version 2, was 1).
 - **A weekly backup:** `python3 scripts/backup.py` saves your plans, feedback and, new, your check-ins from Railway to
   your computer, and puts them back ([Weekly backup](maintenance.md#weekly-backup)). deploy.sh's export before a deploy
   holds the check-ins too, from the first deploy over 1.4.5.

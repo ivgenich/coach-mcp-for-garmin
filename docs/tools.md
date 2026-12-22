@@ -85,6 +85,11 @@ and answers a course longer than 2,000 km with a fixed `No data:` text that says
 such a course is a broken or imported track, and the tool's grid would grow with it. When some of a course's
 points hold something else than numbers, they are left out and a `missing` list counts them (since 1.4.5).
 
+`compare_periods` gives a run's and a swim's pace and a ride's speed from the time and the distance of the sessions
+that have both; `pace_sessions` says how many those are. A session with no distance (an indoor ride with no speed
+sensor, a treadmill run saved with distance 0) counts in the sessions and the hours, not in the pace or speed. This is
+its rules version 2, from 1.4.5; version 1 divided all the time by all the distance.
+
 `get_activity_fit_data` (upstream's) reads at most 8 MB of the activity file, 300,000 messages and 20 seconds,
 and at most 120,000 session, lap, event and record messages and 300,000 R-R intervals (what upstream keeps in
 memory). Upstream's own work after the read, which matches each lap against the records and the R-R intervals, is

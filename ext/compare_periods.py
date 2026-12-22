@@ -16,8 +16,10 @@ Rules (RULES_VERSION; fixed, nothing estimated):
 - Per sport and in total: sessions, km (1 decimal), hours (2 decimals) and h:mm, the average per session (km
   1 decimal, minutes whole), the longest session (km 1 decimal, minutes whole), the average heart rate
   weighted by duration over the sessions that have one (whole bpm; hr_sessions says how many), and the load
-  (whole number) only when every session has one. A run's and a swim's pace come from the totals (min/km,
-  min/100 m), a ride's speed too (km/h, 1 decimal).
+  (whole number) only when every session has one. A run's and a swim's pace (min/km, min/100 m) and a ride's
+  speed (km/h, 1 decimal) come from the time and the distance of the sessions that have both (pace_sessions
+  says how many): a session with no distance, such as an indoor ride with no speed sensor, counts in the hours
+  and not in the pace (rules version 2; version 1 divided all the time by all the distance).
 - change = period minus baseline, per metric; pct = change / baseline x 100, rounded to a whole percent the
   way get_weekly_status rounds its change_pct (Python's round, half to even), null when the baseline is 0
   or either value is null. Pace changes are in seconds (negative: faster).
@@ -50,7 +52,7 @@ import status_common as sc
 
 LOG = logging.getLogger("garmin_ext.status")
 
-RULES_VERSION = 1
+RULES_VERSION = 2
 
 # Longest period (days); a longer total is get_progress_summary_between_dates' job.
 MAX_DAYS = 92
@@ -198,7 +200,7 @@ def _mmss(seconds: Optional[float]) -> Optional[str]:
 
 
 def _pace_s(sport: Optional[str], seconds: float, meters: float) -> Optional[float]:
-    """Seconds per km (run) or per 100 m (swim) over the totals; None for other sports or no distance."""
+    """Seconds per km (run) or per 100 m (swim) from a time and a distance; None for other sports or no distance."""
     if meters <= 0 or seconds <= 0:
         return None
     if sport == "run":
@@ -208,18 +210,34 @@ def _pace_s(sport: Optional[str], seconds: float, meters: float) -> Optional[flo
     return None
 
 
+# A period (or a sport in it) with no session: zeros for the sums and the counts, no average.
+_NO_SESSIONS = {
+    "sessions": 0,
+    "seconds": 0.0,
+    "meters": 0.0,
+    "km": 0.0,
+    "hours": 0.0,
+    "hr_sessions": 0,
+    "pace_sessions": 0,
+    "load": 0,
+}
+
+
 def raw_values(acts: Optional[Sequence[Dict[str, Any]]], sport: Optional[str] = None) -> Dict[str, Any]:
     """The unrounded values of one sport (or of all, sport None) in one period: CHANGE_KEYS, hr_sessions,
-    seconds, meters and pace_s (seconds per km or per 100 m) or speed_kmh. acts None or empty: no values."""
+    seconds, meters and pace_s (seconds per km or per 100 m) or speed_kmh, both over the pace_sessions sessions
+    that have a distance and a duration. acts None or empty: no values."""
     if acts is None:
         return {}
     if not acts:
-        return {"sessions": 0, "seconds": 0.0, "meters": 0.0, "km": 0.0, "hours": 0.0, "hr_sessions": 0, "load": 0}
+        return {**_NO_SESSIONS}
     n = len(acts)
     seconds = sum(a["seconds"] for a in acts)
     meters = sum(a["meters"] for a in acts)
     with_hr = [a for a in acts if a["hr"] is not None and a["seconds"] > 0]
     hr_seconds = sum(a["seconds"] for a in with_hr)
+    paced = [a for a in acts if a["meters"] > 0 and a["seconds"] > 0]
+    paced_s, paced_m = sum(a["seconds"] for a in paced), sum(a["meters"] for a in paced)
     unknown = {key for a in acts for name in a.get("odd") or () for key in _NEEDS[name]}
     values = {
         "sessions": n,
@@ -234,8 +252,9 @@ def raw_values(acts: Optional[Sequence[Dict[str, Any]]], sport: Optional[str] = 
         "avg_hr": sum(a["hr"] * a["seconds"] for a in with_hr) / hr_seconds if hr_seconds > 0 else None,
         "hr_sessions": len(with_hr),
         "load": sum(a["load"] for a in acts) if all(a["load"] is not None for a in acts) else None,
-        "pace_s": _pace_s(sport, seconds, meters),
-        "speed_kmh": meters / 1000 / (seconds / 3600) if sport == "bike" and meters > 0 and seconds > 0 else None,
+        "pace_sessions": len(paced),
+        "pace_s": _pace_s(sport, paced_s, paced_m),
+        "speed_kmh": paced_m / 1000 / (paced_s / 3600) if sport == "bike" and paced else None,
     }
     return {key: None if key in unknown else value for key, value in values.items()}
 
@@ -270,6 +289,8 @@ def metrics(raw: Mapping[str, Any], sport: Optional[str] = None) -> Dict[str, An
     for key in ("avg_km", "avg_min", "longest_km", "longest_min", "avg_hr", "hr_sessions", "load"):
         out[key] = _shown(raw, key)
     pace_key = _PACE_KEY.get(sport or "")
+    if pace_key:
+        out["pace_sessions"] = raw.get("pace_sessions")
     if pace_key == "speed_kmh":
         out[pace_key] = _shown(raw, "speed_kmh")
     elif pace_key:
@@ -466,7 +487,8 @@ def register_tools(app: Any, get_client: Callable[[], Any]) -> Any:
         """Totals, averages and changes of training between two date ranges, computed on the server.
 
         Per sport and in total: sessions, km, hours, average and longest session, average HR, load, pace
-        (run, swim) or speed (bike), and change = period minus baseline (diff, whole pct). Use it for any
+        (run, swim) or speed (bike) over the sessions that have a distance (pace_sessions), and change =
+        period minus baseline (diff, whole pct). Use it for any
         sum, average or percent change of activities; report its numbers, never your own arithmetic. A
         period listed in "missing" has no totals: say so. Each period up to 92 days, ending today or earlier.
 
