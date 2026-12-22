@@ -609,13 +609,16 @@ class ServedMatrix(UpstreamCase):
             stack.enter_context(mock.patch.object(key_mode, "install", lambda *a, **k: None))
             stack.enter_context(mock.patch.object(garmin_guard, "install_refresh_lock", lambda *a, **k: True))
             stack.enter_context(mock.patch.object(garmin_guard, "install_atomic_token_dump", lambda *a, **k: True))
-            # The setup threads try a fake database again until it answers (1.4.1 C2): none is started here.
+            # The setup threads try a fake database again until it answers (1.4.1 C2), and a slow name lookup keeps
+            # the retention threads past the end of the test: none is started here.
             for name in (
                 "_start_token_publisher",
                 "_start_catch_up",
                 "_start_token_cleanup",
                 "_start_checkin_setup",
                 "_start_analysis_setup",
+                "_start_checkin_retention",
+                "_start_analysis_retention",
             ):
                 stack.enter_context(mock.patch.object(launch, name, lambda *a, **k: None))
             err = stack.enter_context(contextlib.redirect_stderr(io.StringIO()))

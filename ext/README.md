@@ -61,7 +61,8 @@ a climb ends after 300 m below the threshold.
 | File | Role |
 |---|---|
 | `launch.py` | Hooks the tools into upstream; `patch()`; applies the tool policy (`tool_policy.py`) and `--check-config`; turns the sign-in on and sets the server instructions in `main()`; the tool-error wrapper and the description note (`ReadOnlyFastMCP`, below) |
-| `garmin_paths.py` | The argument checks (`refused_argument`) and the Garmin path guard (`garmin_path_ok`, the `Client._run_request` wrapper and its hook check, which finds the method on garminconnect's `Client` or on the mixin it comes from), installed by `launch.py` and by the worker's Garmin client. Standard library, `tool_errors` and `wire` only |
+| `garmin_paths.py` | The argument checks (`refused_argument`) and the Garmin path guard (`garmin_path_ok`, the `Client._run_request` wrapper and its hook check, which finds the method on garminconnect's `Client` or on the mixin it comes from), installed by `launch.py` and by the worker's Garmin client. Standard library, `tool_errors`, `wire` and `garmin_transport` only |
+| `garmin_transport.py` | The part of that hook check that reads every function of garminconnect: one that sends a request outside `Client._run_request` stops the start and the image build. What a function's source does is read once per function in a process, so a second start check is fast; a changed function is read again. Standard library only |
 | `tool_answers.py` | The description notes (`TOOL_NOTES`) and the fields added to upstream answers (`ANSWER_ADDITIONS`, `add_to_answer`), applied after the answer cleanup. Standard library only |
 | `feature_startup.py` | Startup of the optional features for `launch.py`: the call guard, the history forget, the startup catch-up, the Garmin token publisher and cleanup threads, and the check-in tools and table (`CHECKIN=on`) |
 | `tool_policy.py` | The tool names (read-only, own writes, the ones each switch turns on, their upstream effect sets) and the read-only tool policy: `config/enabled-tools.txt`, `GARMIN_ENABLED_TOOLS` and the feature switches become the allowed set (`resolve_tools`, `allowed_tools`); moved out of `launch.py`, which re-exports every name |
@@ -321,7 +322,7 @@ the container test on your computer (it needs `python3.10` and `python3.14`). It
 venvs and tools in `CI_CACHE`, by default `${XDG_CACHE_HOME:-$HOME/.cache}/coach-mcp-ci`:
 
 ```sh
-scripts/ci-local.sh --setup     # once, and after a pin changes (about 1 minute)
+scripts/ci-local.sh --setup     # once, and after a pin changes: the other runs stop until then (about 1 minute)
 scripts/ci-local.sh             # every CI step except the container test
 CACHE="${CI_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/coach-mcp-ci}"
 python3.10 -B scripts/ci-unittest.py                                              # stdlib leg
