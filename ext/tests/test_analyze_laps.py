@@ -51,7 +51,7 @@ class Split(unittest.TestCase):
 
 
 class Steady(unittest.TestCase):
-    """Review 1.4.5 (A2): a steady run's auto-laps are one set of every lap, and the served texts say how to read it."""
+    """Review 1.4.5 (A2): a steady run's auto-laps are one set of nearly every lap, and the served texts say how to read it."""
 
     def test_a_steady_run_is_one_set_and_the_description_says_so(self):
         out, _ = analyze.run("run_steady")
@@ -64,7 +64,7 @@ class Steady(unittest.TestCase):
                 return lambda fn: tools.append(fn) or fn
 
         aa.register_tools(App(), lambda: None)
-        words = "a set of every lap is a steady session's laps, not intervals"
+        words = "call them laps, most likely a steady session, and not intervals unless the athlete says they were"
         self.assertIn(words, " ".join(tools[0].__doc__.split()))
 
 

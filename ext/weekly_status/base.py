@@ -114,9 +114,7 @@ GEAR_EN = {"shoes": "shoes", "bike": "bike"}
 
 NO_DATA = "no data"
 # The fixed sentence of "week_in_progress" (1.4.5): the report's last day is today or later.
-IN_PROGRESS_EN = (
-    "This week is not over: its totals, averages and changes are of the days so far, the changes against a full week."
-)
+IN_PROGRESS_EN = "This week is not over: its totals, averages and changes are of the days so far, so its changes do not compare like with like."
 
 
 # --- small helpers ------------------------------------------------------------

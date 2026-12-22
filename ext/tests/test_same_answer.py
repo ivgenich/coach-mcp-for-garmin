@@ -457,7 +457,7 @@ class Plan(PlanWorld):
 
 
 class Differences(PlanWorld):
-    """Where the tools differ: documented rules first (a change here is a change of the page too), then two known gaps."""
+    """Where the tools differ: documented rules first (a change here is a change of the page too), then a known gap."""
 
     def test_without_garmins_status_only_the_daily_report_reads_the_ratio(self):
         # docs/daily-status.md: "with no status, ACWR > 1.5"; docs/weekly-status.md: load_high is Garmin's own status.
@@ -481,17 +481,17 @@ class Differences(PlanWorld):
         self.assertEqual(self.weekly()["plan"]["moved"], 1)
         self.assertFalse(self.daily(WEEK[2])["today"][0]["completed"])
 
-    # Known gaps (1.4.5). Garmin has not been seen to send either; closing them moves a recommendation or a new plan,
-    # so each needs its own change with a rules version. When one is closed, move its case to the classes above.
+    # A closed gap, and a known one (1.4.5): Garmin has not been seen to send either; closing the second changes new
+    # plans, so it needs its own change.
 
-    def test_gap_one_activity_listed_twice_completes_two_workouts(self):
-        # The daily report shows it once, and still pairs both listings with a workout: done_today, one run left to do.
+    def test_one_activity_listed_twice_completes_one_workout(self):
+        # Until 1.4.5 the daily report paired both listings with a workout: done_today, with one run left to do.
         self.follow((("20261019-run", WEEK[0], "run", 8.0, 48),))
         self.world.entries.append(deep.entry(7900, WEEK[0], sport="running"))
         self.world.activities.append(copy.deepcopy(self.world.activities[0]))
         daily, weekly = self.daily(WEEK[0]), self.weekly()
         self.assertEqual(len(daily["today_done"]), 1)
-        self.assertEqual([w["completed"] for w in daily["today"]], [True, True])
+        self.assertEqual(sorted(w["completed"] for w in daily["today"]), [False, True])
         self.assertEqual((weekly["plan"]["due"], weekly["plan"]["completed"]), (2, 1))
 
     def test_gap_a_new_plan_misses_a_run_without_a_local_start_and_counts_a_double(self):

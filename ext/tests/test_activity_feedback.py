@@ -426,7 +426,7 @@ class SwitchOn(Base):
             "rpe (effort 1-10)",  # the scale
             "pain (0-10)",
             *ps.PAIN_LOCATIONS,
-            "sharp (true for sharp pain)",
+            "sharp (true for sharp or stabbing pain: ask)",
             "pain 4 or more, or sharp",  # the progression hold
             "progression",
             "workout_key",

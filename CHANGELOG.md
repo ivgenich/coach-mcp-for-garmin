@@ -64,10 +64,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
   changes.
 - `log_feedback`: `sharp` means sharp pain only, as in `log_checkin`; a dull pain at one spot rated under 4 no longer
   holds a plan's progression or brings the doctor sentence.
-- `get_daily_status` shows an activity that Garmin sent twice once, as the weekly status does. One synthetic data set now
+- `get_daily_status` shows an activity that Garmin sent twice once, and it completes one planned workout, as in the
+  weekly status. One synthetic data set now
   checks that the daily and weekly status, `compare_periods`, the history and the plan agree.
-- The `analyze_activity` description and the workout-review skill say that with no linked workout a set of every lap is
-  a steady session's laps, not intervals.
+- The `analyze_activity` description and the workout-review skill say that with no linked workout a set of nearly
+  every lap is most likely a steady session, not intervals, unless the athlete says so.
 - `analyze_activity` reads at most 1,000 laps and 5,000 pool lengths and says when it left some out.
 - `get_activity_fit_data` bounds every list of its answer, a multisport file's sessions included.
 - Maintainers: the build and the start fail when upstream's client wrappers or its FIT drift change shape; a scan

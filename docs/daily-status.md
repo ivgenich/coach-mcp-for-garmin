@@ -20,7 +20,7 @@ The tool returns JSON with:
   first: sport and Garmin's type, name, `start_local` (HH:MM), minutes, km, average and
   max heart rate, training `load`, aerobic and anaerobic training effect (`null` when
   Garmin has none). `null` when the activity search failed. No rule reads it; the report
-  text shows it as one "Done today" line. An activity Garmin lists twice is shown once (from 1.4.5), as in the
+  text shows it as one "Done today" line. An activity Garmin lists twice is shown once and completes one workout (from 1.4.5), as in the
   weekly status.
 - `flags` (which rules fired) and `missing` (which values Garmin had none for; a value of another type than
   expected, or an absurd number, counts as none). For the sessions of yesterday and today it names only a value that Garmin sent
@@ -245,6 +245,9 @@ tempo when Garmin lists it first. The advice then reads as if the hard session w
   estimate. Zero, negative and unreadable values count as no value.
 - **Two activities are never added up.** When two parts make up the whole workout, the bigger one is at least half
   and completes it. A workout split into three or more small parts can stay open.
+- **Only size counts, not effort.** With 60 min of intervals and a 45-minute easy run planned, intervals cut short to
+  45 min complete the easy run, and the intervals stay open. The advice can then name a session you did: go by what you
+  did, or link the workout in Garmin.
 
 The planned size is the calendar's estimate, else the `minutes` and `km` the answer shows.
 [`get_weekly_status`](weekly-status.md) uses the same 50% with its own days and pairing. The sessions of a

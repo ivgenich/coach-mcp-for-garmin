@@ -568,12 +568,12 @@ def completion_activities(
     The date comes from status_common.activity_times: startTimeLocal, else
     (day given, the local date the list was asked for) that day, else
     startTimeGMT read in zone. The activity ids only pair activities with
-    workouts; they never reach the status.
+    workouts; they never reach the status. An activity listed twice counts once.
     """
     if not isinstance(payload, list):
         return []
     tz: dt.tzinfo = zone if zone is not None else dt.timezone.utc
-    timed = [(sc.activity_times(a, tz, day), a) for a in payload if isinstance(a, dict)]
+    timed = [(sc.activity_times(a, tz, day), a) for a in _by_start(payload)]
     timed.sort(key=lambda t: (t[0][0] or dt.date.min, t[0][1] or dt.datetime.min))
     out = []
     for i, ((start_day, _), a) in enumerate(timed):

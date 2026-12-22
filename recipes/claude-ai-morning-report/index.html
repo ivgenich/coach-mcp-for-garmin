@@ -237,8 +237,8 @@ footer { font-size: 0.85rem; color: var(--muted); display: flex; flex-direction:
   }
   function noFlagsText(d) {
     var c = d.rules_checked || {};
-    return c.low === true && isNum(c.checked) && isNum(c.of)
-      ? "No flags, but only " + c.checked + " of " + c.of + " rules had their values."
+    return isNum(c.checked) && isNum(c.of) && c.checked < c.of
+      ? (c.low === true ? "No flags, but only " : "No flags: ") + c.checked + " of " + c.of + " rules had their values."
       : "No flags: every metric is in range.";
   }
   function arr(x) { return Array.isArray(x) ? x : []; }

@@ -102,8 +102,8 @@ Steps:
      advice beyond `recommendation_en`, and never the name of a workout,
      activity or piece of gear. With flags, name what they point at. A value
      whose rule is in `in_range` is within range: never call it low. With
-     level `incomplete`, say that the data is not complete yet (sleep, HRV or
-     readiness not synced) and the level is not set. Only with level `green`
+     level `incomplete`, say that the data is not complete yet (neither
+     sleep nor readiness has synced) and the level is not set. Only with level `green`
      and no flags, say that every rule that could run found nothing (a value
      in `missing` was not checked); when `rules_checked` has `low` true, say
      instead that only `checked` of `of` rules had their values. On a red flag (a `red_flag_note`, or an entry of `caps` whose `advice_en`

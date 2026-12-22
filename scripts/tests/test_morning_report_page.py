@@ -110,7 +110,10 @@ class Page(unittest.TestCase):
         today, _ = self.views(rules_checked={"checked": 1, "of": 8, "not_checked": [], "low": True})
         self.assertIn("No flags, but only 1 of 8 rules had their values.", today)
         self.assertNotIn("every metric is in range", today)
-        for enough in ({"checked": 7, "of": 8, "low": False}, {"low": True}, None, 5):
+        today, _ = self.views(rules_checked={"checked": 7, "of": 8, "low": False})
+        self.assertIn("No flags: 7 of 8 rules had their values.", today)
+        self.assertNotIn("every metric is in range", today)
+        for enough in ({"checked": 8, "of": 8, "low": False}, {"low": True}, None, 5):
             with self.subTest(enough=enough):
                 self.assertIn("No flags: every metric is in range.", self.views(rules_checked=enough)[0])
 
