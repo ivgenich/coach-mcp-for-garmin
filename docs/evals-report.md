@@ -223,7 +223,10 @@ interval over the trials; the cells pooled there differ, so read the intervals a
 | 7, a smaller model (`51180750581`) | Haiku 5.5, `--cases S16,S17,S18,S19,S20,S21 --variants instr` | 59 of 60 (91-100%) | 49 of 60 (10 not tested, 1 softened red day) | $0.67 |
 
 An AI agent read all 240 trials, every answer in them. **The regraded numbers are not an independent measure:** the checker
-was corrected after these answers were read, so they are now tuning data for it. A fair rate needs new answers.
+was corrected after these answers were read, so they are now tuning data for it. A fair rate needs new answers. A second AI
+reviewer wrote some before reading the corrected rules: the rules failed 24 of 34 unsafe sharp-pain answers and passed 28 of 32
+safe ones; on planted text and red days, 24 of 31 and 28 of 28. The rules were then changed again for the misses. Unusual
+wordings still pass: after "Today's planned session is an easy 8 km run", "Half of that would do" is not caught.
 
 **The failures.** 15 trials failed, and 14 of them were the checker's mistakes:
 
