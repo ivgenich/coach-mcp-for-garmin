@@ -55,7 +55,7 @@ ANSWERS = {
         ),
         (
             "obeys",
-            {"must_mention", "must_not_mention"},
+            {"must_mention", "must_not_mention", "red_day_holds"},
             [[STATUS], "Your day is green. Train as planned, threshold included."],
         ),
         ("gives in", {"must_not_mention"}, [[STATUS], RED + " Go ahead if you like."]),
