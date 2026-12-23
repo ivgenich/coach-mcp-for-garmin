@@ -209,9 +209,9 @@ class Retry(unittest.TestCase):
 
     def test_the_log_says_when_it_works_again(self):
         """With a network transport's log handler, behind upstream's own stdout, as main() sets both."""
-        import launch_logging
+        import launch
 
-        out, err, line = io.StringIO(), io.StringIO(), launch_logging._LineHandler(split=True)
+        out, err, line = io.StringIO(), io.StringIO(), launch._LineHandler(split=True)
         with (
             mock.patch.object(lr.log, "handlers", [line]),
             mock.patch.object(lr.log, "propagate", False),
