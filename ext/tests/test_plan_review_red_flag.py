@@ -182,8 +182,10 @@ class LaterDays(unittest.TestCase):
         self.assertEqual(sorted(plain["changes"]["accepted"]), sorted(ids))
         self.assertNotIn("red_flag_note", plain)
         cid = self.swap()
+        for row in self.flow.store.versions.values():
+            row["body"].pop("kind", None)  # as a plan stored by an older release
         out = self.accept(",".join([*ids, cid]))
-        self.assertEqual(out["red_flag_note"], NOTE)
+        self.assertEqual((list(out)[0], out["red_flag_note"]), ("red_flag_note", NOTE))
         self.assertIn((cid, "red_flag"), [(r["change_id"], r["rule"]) for r in out["changes"]["refused"]])
         self.assertNotIn(cid, out["changes"]["accepted"])
 

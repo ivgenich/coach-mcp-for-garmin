@@ -383,7 +383,7 @@ class PlanService:
             answer["note"] += " " + NOTE_CARRIED.format(ids=", ".join(carried))
         if flagged:
             answer["note"] = NOTE_RED_FLAG_TODAY + " " + answer["note"]
-        return sc.compact_json({"kind": answer["kind"], **flagged, **answer})
+        return sc.compact_json({**flagged, **answer})  # red_flag_note first; an older stored plan has no "kind"
 
     def _accept_rows(
         self, pid: str, ids: Sequence[str], today: dt.date
