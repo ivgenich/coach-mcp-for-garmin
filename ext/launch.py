@@ -352,7 +352,7 @@ def read_only_server_class(base, allowed):
                     name, tool_errors.BAD_INPUT, refused[1], f"argument {refused[0]} refused before Garmin"
                 )
                 _record_tool_call(name, "error", tool_errors.BAD_INPUT, 0.0, result, None)
-                return result
+                return await tool_answers.refused_log(name, arguments, refused[0], result)
             # The guard (set up by main()) for a Garmin tool; the history tools and plan_get never call Garmin.
             guard = _GUARD if (name in allowed and name not in NO_GARMIN_TOOLS) else None
             if guard is not None:

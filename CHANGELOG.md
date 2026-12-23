@@ -34,10 +34,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
   doctor sentence, and no milder cap or `plan_swap` stands beside it. The values and flags stay, and `red_flag_note` now
   comes on every such day. Other days do not change, so `rules_version` stays 5.
 - On such a day `plan_review_week` gives the `red_flag_note`, whatever session today has, with no swap for today and no
-  advice beside it; `log_checkin`'s `caps` are `["rest"]`, and `race_note` is left out.
-- Sharp pain told in a `log_feedback` or `log_checkin` call that is refused for a missing value (no effort, say) holds for
-  the day all the same. The refusal gives the doctor sentence, says what was not stored and how to keep the pain. A check-in
-  form that is declined or not answered gives the sentence too.
+  advice beside it. A swap of today's session proposed before the flag was logged is refused by `plan_apply_changes` and
+  `plan_preview` (`accept_changes`), with the note; later days' changes go through. `log_checkin`'s
+  `caps` are `["rest"]`, and `race_note` is left out.
+- Sharp pain told in a `log_feedback` or `log_checkin` call that is refused for a missing value (no effort, say) or for one
+  that cannot be stored (pain 11, an unlisted place) holds for the day all the same; a `clear` by date undoes it, and the
+  answer to a `clear` says whether a red flag still holds. The refusal gives the
+  doctor sentence, says what was not stored and how to keep the pain. A check-in form that is declined or not answered gives the sentence too.
 - `get_daily_status` says `unchecked_note` when Garmin names no account, where it read as "no red flag".
 - A sharp or worsening pain the athlete asks to log, or tells in answer to Claude's own question about pain, is stored in
   the same turn, as told, with no read-back or yes first, in every text Claude reads (tool descriptions, the coach Project,

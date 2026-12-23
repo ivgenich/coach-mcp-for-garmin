@@ -14,13 +14,14 @@ never the pain, its place or a word. A check-in has two sources, one per kind of
 a day can hold both and the answer names the right one. No migration: the table is there in every version with a store, and an older
 build never reads these keys.
 
-A call refused because a value is missing marks the day too (hold_refused, 1.4.6): the flag was told, only the
-record could not be made.
+A call refused because a value is missing or cannot be stored marks the day too (hold_refused, 1.4.6): the flag was
+told, only the record could not be made. Its marks have sources of their own (REFUSED), since no record holds them: the
+clear of the same tool for that date removes them, and never the mark of a stored plan session.
 
 red_flag_held(account, day) gives the kinds with a mark reported on `day`, whatever date it is for: sharp pain logged
 this morning for yesterday's session holds today, and the hold ends when the day ends (a session of tomorrow done
-today holds nothing tomorrow). Removing a record (clear, clear_all) removes its own marks and no
-other record's. A mark is deleted MARK_DAYS after its date and its report, on the next mark, and by both stores' retention().
+today holds nothing tomorrow). Removing a record (clear, clear_all) removes its own marks, with those of the same
+tool's refused calls, and no other record's. A mark is deleted MARK_DAYS after its date and its report, on the next mark, and by both stores' retention().
 Since 1.4.6 a hold decides get_daily_status' level, recommendation and caps of that day (daily_status' apply_red_flag);
 no flag and no other day's answer reads a mark.
 """
@@ -36,8 +37,13 @@ SOURCE_SESSION = "s"  # log_feedback for a plan session
 SOURCE_DATE = "d"  # log_feedback by date
 SOURCE_CHECKIN = "c"  # log_checkin's sharp pain
 SOURCE_SYMPTOMS = "y"  # log_checkin's chest_fever_aches
-SOURCES = (SOURCE_SESSION, SOURCE_DATE, SOURCE_CHECKIN, SOURCE_SYMPTOMS)
-CHECKIN_SOURCES = (SOURCE_CHECKIN, SOURCE_SYMPTOMS)  # both belong to one check-in: its clear removes both
+REFUSED_FEEDBACK = "r"  # a refused log_feedback call's sharp pain (1.4.6), of either form
+REFUSED_CHECKIN = "p"  # a refused log_checkin call's sharp pain
+REFUSED_SYMPTOMS = "t"  # and its chest_fever_aches
+# What a clear removes. log_feedback's (by date) never takes a stored plan session's mark: that record has no clear.
+FEEDBACK_SOURCES = (SOURCE_DATE, REFUSED_FEEDBACK)
+CHECKIN_SOURCES = (SOURCE_CHECKIN, SOURCE_SYMPTOMS, REFUSED_CHECKIN, REFUSED_SYMPTOMS)
+SOURCES = (SOURCE_SESSION, *FEEDBACK_SOURCES, *CHECKIN_SOURCES)
 KIND_PAIN = "pain"
 KIND_SYMPTOMS = "symptoms"
 Kinds = Tuple[str, ...]  # () or some of KINDS, in this order
@@ -80,7 +86,7 @@ def _in_order(kinds: Iterable[str]) -> Kinds:
 
 
 def _kind(source: str) -> str:
-    return KIND_SYMPTOMS if source == SOURCE_SYMPTOMS else KIND_PAIN
+    return KIND_SYMPTOMS if source in (SOURCE_SYMPTOMS, REFUSED_SYMPTOMS) else KIND_PAIN
 
 
 def held(marks: Dict[str, str], account_fp: Any, day: Any) -> Kinds:
@@ -253,12 +259,16 @@ def hold_refused(
     log: logging.Logger,
 ) -> bool:
     """Mark the red flags told in a call that is refused because its values make no whole record (sharp pain with no
-    effort, say), so the day is not green while the model asks for the rest (1.4.6). False when no mark was written:
-    none was told, "pain 0" stands beside it, or the store failed (one log line)."""
+    effort, say) or cannot be stored (pain 11), so the day is not green while the model asks for the rest (1.4.6).
+    `source` is REFUSED_FEEDBACK or REFUSED_CHECKIN. A `day` that no clear takes (a plan session of tomorrow, or of
+    longer ago than yesterday) is marked as today. False when no mark was written: none was told, "pain 0" stands
+    beside it, or the store failed (one log line)."""
+    if not today - dt.timedelta(days=1) <= day <= today:
+        day = today
     kinds = [k for k in KINDS if _says(given, k) and not (k == KIND_PAIN and given.get("pain") == 0)]
     try:
         for kind in kinds:
-            store.mark_red_flag(account_fp, SOURCE_SYMPTOMS if kind == KIND_SYMPTOMS else source, day, today)
+            store.mark_red_flag(account_fp, REFUSED_SYMPTOMS if kind == KIND_SYMPTOMS else source, day, today)
     except Exception as exc:  # noqa: BLE001 - the refusal is answered all the same, and says what is stored
         log.warning("red flag days: the mark could not be written (%s)", type(exc).__name__)
         return False

@@ -115,6 +115,7 @@ from plan_tools.texts import (
     NOTE_NO_OVERRIDE as NOTE_NO_OVERRIDE,
     NOTE_NOT_SAVED as NOTE_NOT_SAVED,
     NOTE_PROPOSED as NOTE_PROPOSED,
+    NOTE_RED_FLAG_TODAY as NOTE_RED_FLAG_TODAY,
     NOTE_RULES as NOTE_RULES,
     NOTE_STORED as NOTE_STORED,
     OWN_PREFIX as OWN_PREFIX,
@@ -471,6 +472,9 @@ def register(
     if writes:
         plan_writes.register(adder, get_client, svc._store, svc._today, apply=tracking, **(write_options or {}))
     if tracking:
+        import tool_answers  # here: the lab bundle has the plan files only
+
+        tool_answers.REFUSED_LOG["log_feedback"] = svc.refused_call
 
         @mcp2_compat.server_loop
         async def log_feedback(

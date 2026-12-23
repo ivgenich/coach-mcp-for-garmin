@@ -431,7 +431,7 @@ switched off, a database that does not answer) is left out; only for `red_flag_n
 `chest_fever_aches` was logged today, also when "pain 0" or milder or no symptoms were logged after it. It says which,
 then the referral sentence of row 0 above: "Sharp pain was logged today.", "Symptoms that mean rest were logged today."
 or, on a day with both, "Sharp pain and symptoms that mean rest were logged today." Symptoms or pain told today for
-yesterday count as logged today. `clear` of the check-in or of the date's feedback ends what that record logged (for an entry made by mistake; Claude is told that "it's gone" is a correction, never a `clear`). It holds until
+yesterday count as logged today. `clear` of the check-in or of the date's feedback ends what that record logged (for an entry made by mistake; Claude is told that "it's gone" is a correction, never a `clear`), and its answer says whether the flag still holds. It holds until
 that day ends; a session of tomorrow done today with sharp pain says nothing tomorrow. It stands before `level` in the answer, it is
 the first line of the report text, and Claude says it first; the text then has no "Recommendation:" line. From 1.4.6 it
 comes on every such day; 1.4.5 left it out when a `rest` cap gave the sentence.
@@ -451,9 +451,14 @@ later that day:
 - `pain_cap`, when there is one, keeps the logged pain, with the same sentence as its `advice_en`. There is no `plan_swap`.
 - Every value stays as it was: `flags`, `in_range`, `recovery`, `load`, `today`, `checkin`, `missing`.
 
-Values refused because one is missing (sharp pain in `log_feedback` with no `rpe`, say) store nothing, but the red flag told in
-them holds for that day all the same (1.4.6). `plan_review_week` then gives the `red_flag_note`, proposes no swap of today's
-session (rule A8) and shows no advice beside it, and
+Values refused because one is missing (sharp pain in `log_feedback` with no `rpe`, say) or cannot be stored (`pain` 11, a place
+that is not listed) store nothing, but the red flag told in them holds for that day all the same (1.4.6); with a date or a
+session that is refused too, it does not. A `clear` by date of the same tool undoes it, for a plan session as well: the
+session's date, or today's when the session is of tomorrow or of longer ago than yesterday. No `clear` removes the flag of a
+stored plan session, and none removes the other tool's.
+
+On such a day `plan_review_week` gives the `red_flag_note`, proposes no swap of today's session (rule A8) and shows no advice beside it; a swap proposed before the flag was logged is refused
+([A8 in detail](training-plan.md#plan-review-rules-v2)); and
 `log_checkin`'s `caps` for that date are `["rest"]`. The weekly status reads the stored check-ins and no daily level, so it
 does not change. `rules_version` stays 5 (6 with `RULES_V6=on`): a day without a red flag is decided as before, and
 `level_reason.code` marks the others. A report for an earlier date does not know of the red flag, as before.

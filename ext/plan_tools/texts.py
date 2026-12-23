@@ -213,6 +213,10 @@ NOTE_NO_CHANGE = (
     "None of the accepted changes changes a session (advice only, or the plan is already at or below "
     "them), so no new plan version was stored. Training guidance, not medical advice."
 )
+# 1.4.6: before the rest of the note, beside red_flag_note, when a change to today's session was refused for a red flag
+NOTE_RED_FLAG_TODAY = (
+    "Say red_flag_note first, word for word: a red flag was logged today, so the change to today's session was refused."
+)
 HOLD_PAIN = 4  # pain at or above this, or sharp pain: progression_hold
 NOTE_LINKS = (
     "tracking.links: each session's status (done, partial, a day _early or _late, replaced, missed) as of "

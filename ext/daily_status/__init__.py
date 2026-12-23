@@ -119,6 +119,7 @@ from daily_status.consts import (
     RECOMMENDATION_EN as RECOMMENDATION_EN,
     MISSING_MARKS as MISSING_MARKS,
     RED_FLAG_DAY_EN as RED_FLAG_DAY_EN,
+    RED_FLAG_GONE as RED_FLAG_GONE,
     UNCHECKED_NOTE_EN as UNCHECKED_NOTE_EN,
     RED_FLAG_HELD as RED_FLAG_HELD,
     RED_FLAG_LOG as RED_FLAG_LOG,
@@ -328,6 +329,7 @@ from daily_status.notes import (
     race_note as race_note,
     red_flag_kinds as red_flag_kinds,
     red_flag_told as red_flag_told,
+    cleared_note as cleared_note,
     symptom_note as symptom_note,
 )
 from daily_status.finish import (

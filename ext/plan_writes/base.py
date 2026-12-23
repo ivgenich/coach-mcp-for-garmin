@@ -93,6 +93,11 @@ REFUSED_REASONS = {
         "again and get a new approval."
     ),
     "busy": "Another write for this plan is running. Wait a minute and call again with the same token.",
+    "red_flag": (
+        "Say red_flag_note first, word for word. A red flag was logged today, so the change to today's session is not "
+        "made: nothing was written to Garmin by this call. For the changes of later days call plan_review_week again; "
+        "its new token leaves today's out."
+    ),
     "changes_mismatch": (
         "This apply token covers other changes than change_ids. Call plan_apply_changes with the "
         "apply.change_ids plan_review_week returned with the token, or for fewer changes call "

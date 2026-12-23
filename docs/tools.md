@@ -184,7 +184,8 @@ them: `config/enabled-tools.txt` and `GARMIN_ENABLED_TOOLS` cannot name them. No
   - From 1.4.6 the descriptions of both tools say that a sharp or worsening pain you ask to log, or tell Claude when it asks
     about pain, is stored in that same turn, as you told it, after the red-flag sentence and without a read-back or a yes first.
     Pain you only mention is not stored. "It's gone now" or "make it 0" is a correction, and the red flag holds for the day;
-    `clear` is for an entry made by mistake, and it lifts the red flag. A sharp pain with no effort number goes to
+    `clear` is for an entry made by mistake, and it lifts the red flag that entry, or a refused call for that date, left; the answer
+    says when one still holds. A sharp pain with no effort number goes to
     `log_checkin` at once when that tool is on, then Claude asks for the effort. A call
     of either tool that fails says "Nothing was stored.", with the sentence when it reported sharp pain or
     `chest_fever_aches`. An "Internal server error" does not say it, since that call may have stored the record.
@@ -247,7 +248,8 @@ With history search already on, the check-in uses its database and costs nothing
   - Corrections: `date` is empty for today or yesterday's date for a correction. A second call for the
     same day changes only the fields it gives: the answer lists `changed`, `kept` and `not_answered`.
   - Clearing: `clear` with a date removes that day's check-in, `clear_all` every check-in. It is for an entry made by
-    mistake: it also lifts that day's red flag. A pain that is gone is a correction (`pain` 0).
+    mistake: it also lifts the red flag this tool logged, and the answer says when one still holds. A pain that is gone is a
+    correction (`pain` 0).
 
   Its description tells Claude to read the fields back and store only after your yes; a sharp or worsening pain you ask to
   log, or tell Claude when it asks about pain, is stored at once instead (1.4.6), though an app with forms still shows the form. From 1.4.2, when the

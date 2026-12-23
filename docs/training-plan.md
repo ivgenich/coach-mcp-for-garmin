@@ -2187,7 +2187,8 @@ sharp pain, as `log_checkin` has it); `plan_id` is optional (empty: the active p
 only: a draft, named or as the default, answers the fixed `No data: this plan is a draft. Feedback, tracking, the status reports and the weekly review follow the active plan only. After the user agrees, start it with plan_activate (or, when plan_commit is in your tool list, write it to Garmin with plan_commit, which also starts it).`
 Pain 0 goes with location `none`; pain above 0 needs a location.
 The first call for a session needs `rpe` (`pain` defaults to 0). Sharp pain given without it is
-refused, but the day is a [red-flag day](daily-status.md#a-red-flag-day) all the same (1.4.6). Calling it again for the same session
+refused, and so is sharp pain with a value that cannot be stored, but the day is a
+[red-flag day](daily-status.md#a-red-flag-day) all the same (1.4.6). Calling it again for the same session
 changes only the values it gives and keeps the others (an argument left out is not given): "the effort was
 8" with `rpe` alone keeps a logged pain, so the weekly review's pain rule still sees it; `pain` 0 also clears
 the location and `sharp` unless they are given. A session after tomorrow is refused. The answer, with the
@@ -2221,7 +2222,8 @@ for a day needs `rpe`; a later call changes only the values it gives). It needs 
 tracking on and the Garmin account the history index recorded. One record per account and day
 (`day_feedback`, migration 005): two sessions on one day share it. `workout_key` and `date` together,
 `plan_id` with `date`, a date further back or ahead are refused with a fixed `Invalid input` text.
-`date` with `clear` true (and no values) removes that day's record, for a day logged by mistake (a pain that is gone is a correction, `pain` 0). A plan
+`date` with `clear` true (and no values) removes that day's record, for a day logged by mistake (a pain that is gone is a correction, `pain` 0),
+and the red flag that refused calls for that date left, a plan session's too (1.4.6). A plan
 session's record has no `clear`: `clear` without `date` is refused with a text that says to correct it by
 calling again with its `workout_key`.
 
@@ -2362,7 +2364,8 @@ Nothing in the plan changes until the user approves:
   confirm (form elicitation, as `plan_commit` below) where the client supports it, stores that version and writes the ops with the same
   helper and statuses as `plan_commit` (`done` replays, `partial`, `unknown`, `refused`, `declined`).
   `change_ids` must be exactly the token's (`changes_mismatch`); a version stored after the review, or a
-  change no longer stored as proposed or approved (a later review of the week), makes the token `superseded`.
+  change no longer stored as proposed or approved (a later review of the week), makes the token `superseded`. A change to
+  today's session is refused on a red-flag day (`red_flag`, 1.4.6).
   No token when no change patches a session, an invariant fails or nothing is on Garmin from today on.
 
 A change's status only moves forward: `proposed`, `approved` (accepted in `plan_preview` or at the start of
@@ -2405,7 +2408,11 @@ A8 in detail (v2):
 - On a day a red flag was logged ([daily status](daily-status.md#a-red-flag-day), 1.4.6) A8 proposes nothing: an easy
   session in place of a hard one is training advice too. On every review of such a day, whatever session today has, the
   answer starts with the `red_flag_note` to say first. The changes for later days stay, without their `advice`; a change that is
-  only advice (`pain_advice`, `threshold_retest`) waits for another day. When the server cannot check it, the answer has
+  only advice (`pain_advice`, `threshold_retest`) waits for another day. A swap of today's session proposed or approved
+  before the flag was logged is left out of the review and does not go through: `plan_preview(accept_changes)` lists it in
+  `changes.refused` (rule `red_flag`), and `plan_apply_changes` answers `refused`, reason `red_flag`, and writes nothing, both with
+  `red_flag_note`. Changes of later days go through; a token that holds both is refused whole, and a new review gives one for
+  the later days. When the server cannot check it, a swap of today is not made, and the review has
   `unchecked_note` instead.
 - A `shorten` cap never triggers A8: A8 keeps a quality session's distance, which is not shortening.
 - A red level alone eases a quality session only, as in v1. With a cap, the evidence is

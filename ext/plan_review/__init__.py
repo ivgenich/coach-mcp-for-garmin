@@ -189,6 +189,7 @@ from plan_review.apply import (
     all_patch_problems as all_patch_problems,
     applied_weeks as applied_weeks,
     apply_changes as apply_changes,
+    for_day as for_day,
     changed_weeks as changed_weeks,
     no_raise as no_raise,
     no_raise_all as no_raise_all,

@@ -427,6 +427,8 @@ class ReviewService:
         except (ps.StoreError, ValueError, ps.PlanNotFound) as exc:
             log.warning("plans: plan_review_week could not store the proposals (%s)", type(exc).__name__)
             return await asyncio.to_thread(self._store_error)
+        if red_flag:  # an A8 swap approved before the flag was logged: _save keeps it, the answer does not name it
+            stored = [r for r in stored if not pr.for_day(change_for_apply(r)["edits"], today)]
         answer: Dict[str, Any] = {
             "kind": "plan_review",
             **({"red_flag_note": red_flag} if red_flag else {"unchecked_note": unchecked} if unchecked else {}),

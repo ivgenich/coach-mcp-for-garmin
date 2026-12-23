@@ -80,7 +80,8 @@ class Contract:
         self.writer.mark_red_flag(self.other, rfd.SOURCE_CHECKIN, TODAY, TODAY)
         self.writer.clear_red_flag(self.fp, rfd.SOURCE_DATE, TODAY)
         self.writer.clear_red_flag(self.fp, rfd.SOURCE_SESSION, TODAY)
-        self.writer.clear_red_flag(self.fp, rfd.SOURCE_SYMPTOMS, TODAY)
+        for source in (rfd.SOURCE_SYMPTOMS, rfd.REFUSED_FEEDBACK, rfd.REFUSED_CHECKIN, rfd.REFUSED_SYMPTOMS):
+            self.writer.clear_red_flag(self.fp, source, TODAY)
         self.writer.clear_red_flag(self.fp, rfd.SOURCE_CHECKIN, YESTERDAY)
         self.assertFalse(self.reader.red_flag_held(self.fp, YESTERDAY))
         self.assertTrue(self.reader.red_flag_held(self.fp, TODAY))  # the check-in's of today
@@ -355,6 +356,103 @@ class Notes(Tools):
         self.svc.feedback(date=self.DAY, pain=6, pain_location="shin", sharp=True)
         self.feedback(date=self.DAY, clear=True)
         self.ends(self.checkin(feel=3))
+
+    def marks(self):
+        return [k for k in self.store.meta if k.startswith(rfd.PREFIX)]
+
+    def test_a_clear_by_date_undoes_a_refused_plan_session(self):
+        """1.4.6, third pass: no record exists, and such a mark held until midnight whatever was cleared."""
+        sharp = {"pain": 6, "pain_location": "shin", "sharp": True}
+        # the session is of 1 December; a clear takes the session's date, or today's for one of tomorrow or longer ago
+        for today, day in ((TODAY, TODAY), (days(1), TODAY), (YESTERDAY, YESTERDAY), (days(9), days(9))):
+            with self.subTest(today=today):
+                self.today, self.clock.now = today, dt.datetime.combine(today, dt.time(9), UTC)
+                self.refused(self.svc.feedback(workout_key="20261202-run", **sharp))
+                out = self.feedback(date=day.isoformat(), clear=True)
+                self.assertEqual(out["cleared"], False)
+                self.assertEqual(out["note"], "No feedback was stored for this date. " + ds.RED_FLAG_GONE)
+                self.assertEqual(self.marks(), [])
+
+    def test_a_clear_that_leaves_the_flag_says_so(self):
+        sharp = {"pain": 6, "pain_location": "shin", "sharp": True}
+        self.svc.feedback(date="2026-11-30", **sharp)  # refused, for yesterday
+        out = self.feedback(date=self.DAY, clear=True)
+        self.assertEqual(out["note"], "No feedback was stored for this date. " + ds.RED_FLAG_HELD["pain",])
+        self.sharp()
+        out = self.feedback(date=self.DAY, clear=True)
+        self.assertEqual((out["cleared"], out["note"]), (True, pt.NOTE_DAY_CLEARED + " " + ds.RED_FLAG_HELD["pain",]))
+        out = self.checkin(date=self.DAY, clear=True)
+        self.assertEqual(out["note"], "No check-in was stored for this date. " + ds.RED_FLAG_HELD["pain",])
+        self.assertIn(ds.RED_FLAG_HELD["pain",], self.checkin(clear_all=True)["note"])
+        out = self.feedback(date="2026-11-30", clear=True)
+        self.assertEqual(out["note"], "No feedback was stored for this date. " + ds.RED_FLAG_GONE)
+        self.assertEqual(self.feedback(date="2026-11-30", clear=True)["note"], pt.NOTE_DAY_NOTHING)
+
+    def test_a_clear_when_the_marks_cannot_be_read_claims_nothing(self):
+        self.sharp()
+        self.store.red_flag_held = lambda *a: (_ for _ in ()).throw(ps.StoreError("down"))
+        out = self.feedback(date=self.DAY, clear=True)
+        self.assertEqual(out["note"], pt.NOTE_DAY_CLEARED + " " + ds.UNCHECKED_NOTE_EN)
+
+    def test_a_clear_keeps_the_flag_of_another_record(self):
+        """A stored plan session, a stored date and a stored check-in: each only by its own tool, the session never."""
+        sharp = {"pain": 6, "pain_location": "shin", "sharp": True}
+        self.svc.feedback(workout_key="20261202-run", **sharp)  # refused, then stored with its effort
+        self.holds(self.feedback(workout_key="20261202-run", rpe=5, **sharp))
+        self.assertIn(ds.RED_FLAG_HELD["pain",], self.feedback(date=self.DAY, clear=True)["note"])
+        self.assertIn(ds.RED_FLAG_HELD["pain",], self.checkin(clear_all=True)["note"])
+        self.assertEqual(len(self.marks()), 1)
+        self.store.clear_red_flag(self.fp, rfd.SOURCE_SESSION)
+        self.refused(self.check.log(sharp=True))
+        self.assertIn(ds.RED_FLAG_HELD["pain",], self.feedback(date=self.DAY, clear=True)["note"])
+        self.assertIn(ds.RED_FLAG_GONE, self.checkin(date=self.DAY, clear=True)["note"])
+
+    def test_a_refused_check_in_is_undone_by_its_clears(self):
+        for clear in ({"date": self.DAY, "clear": True}, {"clear_all": True}):
+            self.refused(self.check.log(symptoms="chest_fever_aches", sharp=True), held=("pain", "symptoms"))
+            self.assertIn(ds.RED_FLAG_GONE, self.checkin(**clear)["note"])
+            self.assertEqual(self.marks(), [])
+
+    def test_no_pain_never_lifts_the_mark_of_a_refused_call(self):
+        self.refused(self.svc.feedback(workout_key="20261202-run", sharp=True))
+        self.refused(self.check.log(symptoms="chest_fever_aches", pain=5), held=("pain", "symptoms"))
+        self.holds(self.feedback(workout_key="20261202-run", rpe=4, pain=0))
+        self.holds(self.feedback(date=self.DAY, rpe=4, pain=0))
+        self.holds(self.checkin(symptoms="none", pain=0))
+        self.assertEqual(self.check.red_flag_held(PROFILE, TODAY), ("pain", "symptoms"))
+
+    def test_sharp_pain_with_a_value_that_cannot_be_stored_holds_the_day(self):
+        bad = (
+            {"pain": 11, "pain_location": "shin"},
+            {"pain": "5", "pain_location": "shin"},
+            {"pain": 5, "pain_location": "thigh"},
+        )
+        for values in bad:
+            for form in ({"date": self.DAY}, {"date": "2026-11-30"}, {"workout_key": "20261202-run"}, None):
+                with self.subTest(form=form, values=values):
+                    for mark in self.marks():
+                        del self.store.meta[mark]
+                    call = {"sharp": True, **values}
+                    text = self.check.log(**call) if form is None else self.svc.feedback(rpe=5, **form, **call)
+                    self.refused(text)
+                    self.assertIn("pain_location must be" if values["pain"] == 5 else "pain must be", text)
+        self.assertEqual(self.store.day_feedback(self.fp, YESTERDAY, TODAY), [])
+        self.refused(self.svc.feedback(date=self.DAY, rpe=11, pain=5, pain_location="shin", sharp=True))
+        self.refused(self.check.log(symptoms="chest_fever_aches", feel=9), held=("pain", "symptoms"))
+
+    def test_a_bad_value_with_a_bad_date_or_session_leaves_no_mark(self):
+        bad = {"pain": 11, "pain_location": "shin", "sharp": True}
+        for form in ({"date": "2026-11-01"}, {"date": "x"}, {"workout_key": "20270101-run"}, {"workout_key": "x"}):
+            self.assertIn("Invalid input", self.svc.feedback(rpe=5, **form, **bad))
+        for form in ({"date": "2026-11-01"}, {"date": self.DAY, "clear": True}, {"clear_all": True}):
+            self.assertIn("Invalid input", self.check.log(**form, **bad))
+        self.assertNotIn(ds.RED_FLAG_REFERRAL_EN, self.svc.feedback(date=self.DAY, pain=11, sharp=False))
+        self.assertEqual(self.marks(), [])
+
+    def test_a_bad_value_with_a_store_that_fails_answers(self):
+        self.check._store = lambda: (_ for _ in ()).throw(ps.StoreError("SECRET-ROW"))
+        with self.assertLogs("garmin_ext.checkin", "WARNING"):
+            self.assertNotIn("SECRET", self.check.log(pain=11, sharp=True))
 
     def test_a_form_that_stored_nothing_gives_the_sentence(self):
         sharp = {"pain": 6, "pain_location": "shin", "sharp": True}
