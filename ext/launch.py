@@ -150,6 +150,7 @@ import daily_status  # noqa: E402
 import key_mode  # noqa: E402
 import launch_logging  # noqa: E402
 import log_privacy  # noqa: E402
+import login_retry  # noqa: E402
 import server_instructions  # noqa: E402
 import status_common  # noqa: E402
 import tool_answers  # noqa: E402
@@ -1349,15 +1350,9 @@ def _install_key_mode(environ):
     return from_env
 
 
-def _garmin_login_state():
-    """Upstream's /readyz state ("pending", "ready" or "failed"), read in this process for the setup page's
-    dashboard; "unknown" when upstream's pending client is not there (selfcheck: _check_login_state_hook)."""
-    try:
-        from garmin_mcp import courses
-
-        return str(courses.garmin_client._client.login_state())
-    except Exception:  # noqa: BLE001 - a status line, never a failure
-        return "unknown"
+# Upstream's login state and the hook check: login_retry.py.
+_garmin_login_state = login_retry.login_state
+_check_login_state_hook = login_retry.check
 
 
 def _garmin_outcomes():
@@ -1402,18 +1397,6 @@ def _garmin_status_cli(environ):
     if note:
         print(note)
     return 1 if outcomes.failing_now(now) else 0
-
-
-def _check_login_state_hook():
-    """Raise RuntimeError unless upstream still has the pending client whose login_state() the setup page reads
-    (the Dockerfile's patch() fails the build when an upstream bump moves it)."""
-    import garmin_mcp
-
-    if not callable(getattr(getattr(garmin_mcp, "_PendingGarminClient", None), "login_state", None)):
-        raise RuntimeError(
-            "launch: upstream's _PendingGarminClient.login_state() is gone; the setup page's "
-            "Garmin status needs a new source"
-        )
 
 
 _OFF_LOOP_ERROR = (
