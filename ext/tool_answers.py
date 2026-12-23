@@ -59,7 +59,8 @@ TOOL_NOTES = {
 
 # --- Answer additions for upstream tools ----------------------------------------------------------------------
 # Upstream's answers are not this repo's public API (docs/updates.md), so fields are added where an answer is
-# easy to misread: never removed or renamed, and only when absent (an upstream fix is not doubled). One function
+# easy to misread: never removed or renamed, and only when absent (an upstream fix is not doubled). Only
+# get_personal_record's wrong names and values are replaced (_name_records). One function
 # per tool: it gets the parsed answer and returns the object to dump, or None for "unchanged". It runs after
 # text_hygiene's clean, on successful answers only; an unexpected shape, or any exception, keeps the answer.
 
@@ -77,6 +78,10 @@ _PROGRESS_STATS = ("sum", "avg", "min", "max")
 
 def _number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _whole(value):
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _with_after(mapping, after, extra):
@@ -157,7 +162,51 @@ def _running_threshold_power(obj):
     return _with_after(obj, "functional_threshold_power_watts", {"running_threshold_power_watts": power})
 
 
+# get_personal_record: upstream's names by Garmin's typeId are its own estimate, and some are wrong. Checked against the
+# activities the records came from: 10 is the ride's best 20-minute power to the watt; 20, 23 and 25 are the best 400, 1,000
+# and 1,500 m of their swims, rests included, to the tenth of a second; 22 is close to the best 750 m (within 1%), so it
+# is said as likely. 19 and 21 have no checked record, and 20 shows that their names cannot be right as they stand.
+# typeId: (upstream's wrong name, the name served, the unit of raw_value, a note or None)
+RECORD_NAMES = {
+    10: ("Fastest 100K Cycling", "Best 20-Minute Power Cycling", "W", None),
+    19: ("Fastest 400m Pool Swim", "Pool Swim Record (typeId=19)", "s", "The distance is not known: do not name one."),
+    20: ("Fastest 500m Pool Swim", "Fastest 400m Pool Swim", "s", None),
+    21: ("Fastest 800m Pool Swim", "Pool Swim Record (typeId=21)", "s", "The distance is not known: do not name one."),
+    22: ("Fastest 1500m Pool Swim", "Fastest 750m Pool Swim", "s", "The distance is likely, not certain."),
+    23: ("Fastest 1 Mile Pool Swim", "Fastest 1000m Pool Swim", "s", None),
+    25: ("Unknown Record (typeId=25)", "Fastest 1500m Pool Swim", "s", None),
+}
+
+
+def _record_value(raw, unit):
+    """raw_value as text: whole watts, or m:ss / h:mm:ss with the seconds cut as upstream cuts them."""
+    if unit == "W":
+        return f"{round(raw)} W"
+    minutes, seconds = divmod(int(raw), 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}:{minutes:02d}:{seconds:02d}" if hours else f"{minutes}:{seconds:02d}"
+
+
+def _name_records(records):
+    """Each record of RECORD_NAMES under its right name, with its value and, when needed, a note. A record that upstream
+    names in another way than the wrong name (its own fix) stays as it is; None when nothing changes."""
+    if not isinstance(records, list):
+        return None
+    named = []
+    for record in records:
+        row = (
+            RECORD_NAMES.get(record["type_id"]) if isinstance(record, dict) and _whole(record.get("type_id")) else None
+        )
+        if row and record.get("record_type") == row[0] and _number(record.get("raw_value")):
+            _, name, unit, note = row
+            record = {**record, "record_type": name, "value": _record_value(record["raw_value"], unit)}
+            record = _with_after(record, "record_type", {"note": note} if note else {}) or record
+        named.append(record)
+    return None if named == records else named
+
+
 ANSWER_ADDITIONS = {
+    "get_personal_record": _name_records,
     "get_progress_summary_between_dates": _add_progress_units,
     "get_training_status": _acute_band,
     "get_training_load_trend": _add_acute_band_trend,
@@ -168,9 +217,9 @@ ANSWER_ADDITIONS = {
 def add_to_answer(name, text):
     """`text` (a cleaned upstream answer of tool `name`) with ANSWER_ADDITIONS' fields, dumped as
     text_hygiene.clean_tool_answer dumps (ensure_ascii; indent=2 when the text has a newline, else compact).
-    Unchanged for a tool without a row, a text that is not a JSON object, an unexpected shape, or any failure."""
+    Unchanged for a tool without a row, a text that is not a JSON object or list, an unexpected shape, or any failure."""
     add = ANSWER_ADDITIONS.get(name)
-    if add is None or not isinstance(text, str) or not text.lstrip(" \t\n\r").startswith("{"):
+    if add is None or not isinstance(text, str) or not text.lstrip(" \t\n\r").startswith(("{", "[")):
         return text
     try:
         new = add(json.loads(text))

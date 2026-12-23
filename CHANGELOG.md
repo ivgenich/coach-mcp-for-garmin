@@ -7,6 +7,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
 [docs/updates.md](docs/updates.md#the-public-api).
 
 ## [Unreleased]
+
+### Fixed
+
+- `get_personal_record` gave wrong names to some records: a best 20-minute power read as a 100 km ride time, and 400,
+  750, 1,000 and 1,500 m pool swims read as 500 m, 1,500 m, one mile and an unknown type. Two types whose distance is not
+  known now say so.
+
 ## [1.4.6] - 2026-12-23
 
 ### Added

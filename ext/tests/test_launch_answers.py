@@ -252,10 +252,14 @@ class DescriptionNoteAtRegistration(unittest.TestCase):
 
 
 def upstream_training_answer(tool, client, **arguments):
-    """The text upstream's training tool `tool` answers with `client` as its Garmin client: the exact shape
-    the additions see (the function is called directly, no server)."""
     from garmin_mcp import training
 
+    return upstream_answer(training, tool, client, **arguments)
+
+
+def upstream_answer(module, tool, client, **arguments):
+    """The text the tool `tool` of upstream's `module` answers with `client` as its Garmin client: the exact shape
+    the additions see (the function is called directly, no server)."""
     tools = {}
 
     class App:
@@ -266,13 +270,9 @@ def upstream_training_answer(tool, client, **arguments):
 
             return register
 
-    saved = training.garmin_client
-    training.garmin_client = client
-    try:
-        training.register_tools(App())
+    with mock.patch.object(module, "garmin_client", client):
+        module.register_tools(App())
         return asyncio.run(tools[tool](**arguments))
-    finally:
-        training.garmin_client = saved
 
 
 # Made-up fitnessstats rows in the units Garmin answers them (centimeters, milliseconds, calories x 4.19).
@@ -452,6 +452,52 @@ class AnswerAdditions(unittest.TestCase):
             with self.subTest(raw=raw[:40]):
                 self.assertIs(add("get_lactate_threshold", raw), raw)
         self.assertIn("running_threshold_power_watts", self.launch.TOOL_NOTES["get_lactate_threshold"])
+
+    def test_personal_records_get_their_right_names(self):
+        from garmin_mcp import challenges
+
+        def record(type_id, value):
+            return {"typeId": type_id, "value": value, "prStartTimeLocalFormatted": "2026-05-02T07:00:00.0"}
+
+        rows = {
+            5: (6000.0, "Fastest Half Marathon", "1:40:00"),
+            10: (210.6, "Best 20-Minute Power Cycling", "211 W"),
+            17: (2000.0, "Longest Pool Swim", "2.00 km"),
+            18: (100.9, "Fastest 100m Pool Swim", "1:40"),
+            19: (95.0, "Pool Swim Record (typeId=19)", "1:35"),
+            20: (480.9, "Fastest 400m Pool Swim", "8:00"),
+            21: (610.0, "Pool Swim Record (typeId=21)", "10:10"),
+            22: (930.0, "Fastest 750m Pool Swim", "15:30"),
+            23: (1260.5, "Fastest 1000m Pool Swim", "21:00"),
+            25: (3605.2, "Fastest 1500m Pool Swim", "1:00:05"),
+        }
+        client = mock.Mock()
+        client.get_personal_record.return_value = [record(n, row[0]) for n, row in rows.items()]
+        raw = upstream_answer(challenges, "get_personal_record", client)
+        text = self.launch.add_to_answer("get_personal_record", raw)
+        before, after = json.loads(raw), json.loads(text)
+        self.assertEqual({r["type_id"]: (r["raw_value"], r["record_type"], r["value"]) for r in after}, rows)
+        self.assertEqual({r["type_id"] for r in after if "note" in r}, {19, 21, 22})
+        self.assertEqual([r["date"] for r in after], [r["date"] for r in before])
+        self.assertEqual(text, json.dumps(after, indent=2))
+        # Every wrong name is still the one upstream gives: if this fails, upstream changed its list, so check the table.
+        names = {r["type_id"]: r["record_type"] for r in before}
+        for type_id, (wrong, *_) in tool_answers.RECORD_NAMES.items():
+            self.assertEqual(names[type_id], wrong)
+
+    def test_a_record_upstream_names_right_or_oddly_stays_as_it_is(self):
+        for records in (
+            [{"record_type": "Fastest 400m Pool Swim", "type_id": 20, "value": "8:00", "raw_value": 480.9}],
+            [{"record_type": "Fastest 500m Pool Swim", "type_id": 20, "value": None, "raw_value": None}],
+            [{"record_type": "Fastest 500m Pool Swim", "type_id": "20", "raw_value": 480.9}],
+            [{"record_type": "Fastest 500m Pool Swim", "type_id": [20], "raw_value": 480.9}],
+            [{"record_type": "Fastest 5K", "type_id": 3, "value": "22:00", "raw_value": 1320.0}, 7, None],
+            [],
+            {"records": []},
+        ):
+            with self.subTest(records=records):
+                text = json.dumps(records)
+                self.assertIs(self.launch.add_to_answer("get_personal_record", text), text)
 
     def test_present_fields_are_never_doubled_or_overwritten(self):
         add = self.launch.add_to_answer
