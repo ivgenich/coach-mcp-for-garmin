@@ -12,7 +12,7 @@ from your phone or on claude.ai, deploy it instead: the [Quickstart](../README.m
 
 - Claude Desktop or Claude Code, on macOS, Windows or Linux. Every change is checked on all three:
   CI starts the server as the `uvx` line and the bundle do and calls its tools with test data, the
-  local database across a restart included. A failure on any of them stops a release (Windows since 1.4.6).
+  local database across a restart included. A failure on any of them stops a release (Windows since 1.4.5).
 - [uv](https://docs.astral.sh/uv/getting-started/installation/), the Python package manager
   (`brew install uv` on a Mac with Homebrew). You do not need Python itself: uv fetches Python 3.14
   the first time (the image's Python since 1.4.2). That needs uv 0.9.0 (October 2025) or newer, the
@@ -77,7 +77,7 @@ claude mcp add garmin-coach --scope user --env GARMIN_AUTH=full --env REPORT_TZ=
 In `key` mode use `--env GARMIN_AUTH=key --env GARMIN_PERSONAL_API_KEY=<your key>` instead. Claude
 Code then keeps the key in plain text in its settings file in your home folder (`~/.claude.json`).
 
-From 1.4.6 the command is also there under the project's own name, `coach-mcp-for-garmin`: the same server.
+From 1.4.5 the command is also there under the project's own name, `coach-mcp-for-garmin`: the same server.
 
 The same command works in Claude Desktop without the bundle: in its config file
 (**Settings > Developer > Edit Config**) add
