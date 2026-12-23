@@ -121,6 +121,7 @@ ENGINE_FILES = (
     "tool_errors/classify.py",
     "tool_errors/redaction.py",
     "tool_errors/texts.py",
+    "version.py",
     "wire.py",
 )
 DATA_FILES = ("cases.jsonl", "train.jsonl", "val.jsonl", "test.jsonl")

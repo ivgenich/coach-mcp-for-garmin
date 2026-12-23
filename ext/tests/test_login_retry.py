@@ -373,7 +373,8 @@ class Retry(unittest.TestCase):
         self.assertEqual(self.tool()[0], te.LOGIN)
 
     def test_a_database_that_hangs_or_fails_does_not_hold_the_start(self):
-        for read in (threading.Event().wait, mock.Mock(side_effect=OSError("db"))):
+        hang = threading.Event()
+        for read in (hang.wait, mock.Mock(side_effect=OSError("db"))):
             self.shared({})
             self.guard._state.read_cooldowns = read
             self.store()
@@ -382,6 +383,10 @@ class Retry(unittest.TestCase):
                 self.start()
             self.assertLess(time.monotonic() - began, 10)
             self.assertEqual(self.garmin.take(), ["socialProfile", "user-settings"])
+        hang.set()  # let the reader that still waits end
+        for thread in threading.enumerate():
+            if thread.name == "garmin-login-cooldown":
+                thread.join(5)
 
     def test_no_login_sends_nothing(self):
         self.start()
