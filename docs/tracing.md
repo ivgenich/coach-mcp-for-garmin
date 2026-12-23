@@ -145,6 +145,11 @@ The login alert looks first at the cooldown a refused login starts (from 1.4.5; 
 minute too, so the alert can come before you ask anything). The counters after it stay for a server without that
 series, but miss the first failure after a start: a counter that begins at 1 has not increased.
 
+History lag fires when the daily sweep runs and finds old days. It does not notice a sweep that does not run: the
+worker sends the number only from its sweep, so with a stopped scheduler the last number stays as it was, and with a
+stopped worker the number ends. For a stopped worker, set the rule's **Alert state if no data** to **Alerting**. For
+the scheduler, look now and then at its last run ([History worker](history-worker.md)).
+
 The tool error rate leaves out refused inputs (`bad_input`, the client's mistakes, not the server's): they
 made the alert fire during testing.
 

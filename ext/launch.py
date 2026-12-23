@@ -1046,8 +1046,7 @@ def patch(garmin_auth="full"):
     # Dockerfile's patch() fails the build when a garminconnect bump moves it.
     _check_path_guard_hook()
     garmin_guard.check_retry_hooks()  # ... and the places it retries a request, which install_no_retries() bounds
-    # ... and upstream's login state, which the setup page's dashboard reads.
-    _check_login_state_hook()
+    _check_login_state_hook()  # ... and the login at the start: its state and the hooks of its retry
     feature_startup.check_client_walks()  # ... and the way through upstream's wrappers to garminconnect's client
     # ... and the one place upstream moves a tool body to a worker thread, which _keep_tools_on_the_loop() undoes.
     _check_off_event_loop_hook()
@@ -1107,13 +1106,14 @@ def patch(garmin_auth="full"):
     _merge_checkin_effects(tool_annotations, checkin_tool_names(_FEATURES))
     courses.register_tools = register_tools
     _keep_tools_on_the_loop()
-    garmin_notices.install_readyz(_garmin_outcomes)  # /readyz names a login that expired since the start
+    garmin_notices.install_readyz(_garmin_outcomes, retrying=login_retry.retrying)  # expired, or tried again
     upstream_fit.install()  # get_activity_fit_data: 8 MB, 300,000 messages, 120,000 rows, 20 s (both modes)
     if not keyed:
         # Full mode: no Garmin request leaves with a path a caller bent (key mode's client refuses its own),
         # and garminconnect sends each call once (its own retries off: the call guard decides about another).
         _install_path_guard()
         garmin_guard.install_no_retries()
+        login_retry.install(lambda: _GUARD)  # a login that got no answer at the start is tried again
 
 
 # --- The optional features' startup (feature_startup.py) -----------------------------------------------------

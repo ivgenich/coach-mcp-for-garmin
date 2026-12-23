@@ -8,6 +8,7 @@ import re
 import secrets
 
 import text_hygiene
+import version
 
 
 LOGIN, RATE_LIMITED, BAD_INPUT, NO_DATA, UNAVAILABLE, INTERNAL = (
@@ -126,9 +127,9 @@ _KEY_MODE_TEXTS = {
 # other texts do not change, and a plain stdio launch of launch.py keeps the hosted texts.
 _LOCAL_LOGIN_TEXTS = {
     False: (
-        "Error: Garmin login missing or expired. This server cannot read Garmin data until the user logs in to "
-        "Garmin again: run coach-garmin-login in a terminal (docs/local-install.md, step 1), then restart Claude. "
-        "Retrying will not help until then."
+        "Error: Garmin login missing or expired. Retrying will not help until the user logs in to Garmin again: "
+        "run this in a terminal, then restart Claude: uvx --python 3.14 --from "
+        f"git+https://github.com/ivgenich/coach-mcp-for-garmin@v{version.VERSION} coach-garmin-login"
     ),
     True: (
         "Error: Garmin login missing or expired. This server cannot read Garmin data until the user makes a new "
@@ -142,6 +143,21 @@ _LOCAL = {"on": False}
 def use_local_texts(on: bool) -> None:
     """Give the local install's login text from now on (launch.main(local_install=True) over stdio)."""
     _LOCAL["on"] = bool(on)
+
+
+# While the login at the start got no answer and is tried again (login_retry.py), every Garmin tool fails the same way:
+# the text says so, and that the login is not the problem. Same first words as UNAVAILABLE's own text.
+_START_TEXT = (
+    "Error: Garmin Connect did not answer when this server started, so it has no Garmin data yet. The server keeps "
+    "trying by itself; nobody has to sign in again. Stop calling Garmin tools for now, and tell the user to ask again "
+    "in 15 minutes."
+)
+_START = {"on": False}
+
+
+def use_start_text(on: bool) -> None:
+    """Give UNAVAILABLE's text for a server whose login at the start is being tried again (login_retry.py)."""
+    _START["on"] = bool(on)
 
 
 # The plan write tools (plan_commit, plan_cancel; PLAN_WRITES=on): a failure that reaches launch's _failure() may
@@ -301,10 +317,13 @@ def client_text(group, *, ref=None, detail=None, today=None, key_mode=False) -> 
     `today` a "YYYY-MM-DD" str, the detail gains ", for example <today> (today)". INTERNAL needs `ref`, 8
     lowercase hex characters from new_ref(). With `key_mode` true (GARMIN_AUTH=key), LOGIN and NO_DATA give
     their key-mode texts (_KEY_MODE_TEXTS, same first words); the other groups do not change. After
-    use_local_texts(True), LOGIN gives the local install's text of the mode. Raises ValueError for an unknown
+    use_local_texts(True), LOGIN gives the local install's text of the mode; while use_start_text(True) holds,
+    UNAVAILABLE gives _START_TEXT. Raises ValueError for an unknown
     group or INTERNAL without a valid ref: both are programming errors."""
     if group == LOGIN and _LOCAL["on"]:
         return _LOCAL_LOGIN_TEXTS[bool(key_mode)]
+    if group == UNAVAILABLE and _START["on"]:
+        return _START_TEXT
     if key_mode and isinstance(group, str) and group in _KEY_MODE_TEXTS:
         return _KEY_MODE_TEXTS[group]
     if not isinstance(group, str) or group not in _CLIENT_TEXTS:

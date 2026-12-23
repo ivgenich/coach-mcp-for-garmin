@@ -8,6 +8,17 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Changed
+
+- When Garmin does not answer while the server starts (`full` mode), the login is tried again by itself: after 30 s, then
+  after growing pauses of at most 15 minutes (15 minutes to an hour after a rate limit). Before, every Garmin tool failed
+  until a restart, with a text that asked for a new login. Tools now say that Garmin did not answer at the start and that
+  the server keeps trying; `/readyz` stays 503 and adds `"garmin_login":"retrying"`; the setup page says it too. A login
+  that Garmin refuses is not tried again. `/healthz` does not change.
+- `scripts/backup.py` asks the service your clone is linked to, not one named `coach-mcp-for-garmin`; `--service` and
+  `DEPLOY_SERVICE` still name another.
+- The local install's "Garmin login missing or expired" error gives the whole `uvx` command to run.
+
 ## [1.4.5] - 2026-12-23
 
 ### Added

@@ -78,6 +78,7 @@ _SYSTEMIC_MARKERS = (
     "connection aborted",
     "remote end closed",
     "network is unreachable",
+    "did not answer when this server started",  # login_retry.NotReached: no call can work yet
 )
 _UPSTREAM_HINTS = ("garmin connect may be unreachable; check your network connection or try again later",)
 # The source phrases (tool_errors.source_phrase) of the groups that end a report.

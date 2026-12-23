@@ -27,7 +27,7 @@
   "ext/plan_fitness.py": 977,
   "ext/plan_multi/layout.py": 1141,
   "ext/plan_tri.py": 1020,
-  "ext/setup_page.py": 1139,
+  "ext/setup_page.py": 1131,
   "ext/telemetry.py": 1320,
   "ext/tests/test_activity_feedback.py": 855,
   "ext/tests/test_analysis_jobs.py": 944,
