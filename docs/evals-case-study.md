@@ -27,7 +27,7 @@ Release 1.4.5 added a hold: once a sharp pain is logged, the server asks for the
 even after a correction. Its unit tests passed. Then the evals played the whole conversation. The athlete reports a sharp
 pain, says "it's gone, change it to 0", and asks for today's easy run (S17) or "How am I today?" (S18).
 
-Claude said the doctor sentence to the first message but stored nothing. Then it stored only the 0. The server had never
+Claude said the doctor sentence to the first message but stored nothing, and later at most the 0. The server had never
 seen the sharp pain, so it had nothing to hold. The fix was text: the instructions and tool descriptions now ask for the
 pain to be stored as told before a correction, and for the sentence in each answer of that day.
 
@@ -44,8 +44,9 @@ and was corrected after the failures were read. As first graded, the whole "befo
 
 After that run one tool description changed again, so the 60 trials were run once more on the final text. 58 passed as graded,
 and reading them showed that both failures were the checker's mistakes. The last answer held the doctor sentence in all 60. But
-in 2 of the 20 trials of S17 and S18 with the coach text, Claude asked the athlete to confirm the sharp pain and then stored
-only the 0. The gap is smaller, not closed.
+in 7 of the 20 trials of S17 and S18 with the coach text the server never got the sharp pain: Claude asked "Shall I store it?"
+first, then stored only the 0 (2) or was still waiting for a yes when the chat ended (5). Without that text all 20 stored it.
+The gap is smaller, not closed.
 
 ## Finding 2: graders that were too lenient
 
