@@ -17,7 +17,8 @@ After the update, paste the coach Project's text again and refresh the tools lis
   if you gave a sharp pain.
 - **A red-flag day is red, with rest:** on a day you logged sharp pain, or a chest symptom, fever or body aches in a check-in,
   the daily status is `red` and recommends `rest` with the doctor sentence, also when you correct the entry later. Nothing
-  milder stands beside it, in `plan_review_week` too ([A red-flag day](daily-status.md#a-red-flag-day)).
+  milder stands beside it, in `plan_review_week` too ([A red-flag day](daily-status.md#a-red-flag-day)). With Garmin plan
+  writes on, today's session is not written to your calendar that day; later days are.
 - **For three days after sharp pain** the daily status names it and asks for today's check-in, until a later one says how the
   pain is. This changes no level and caps nothing.
 - **Garmin down while the server starts** (`full` mode): the server tries its login again by itself, where every Garmin tool

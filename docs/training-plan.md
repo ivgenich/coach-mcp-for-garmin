@@ -2668,6 +2668,24 @@ feed, no `operationName`, and no `data` or `files` body beside the checked `json
 workout-service write paths above. `plan_apply_changes` (the weekly review's write, [Weekly review](#weekly-review))
 uses the same paths, helper and statuses. The history worker never writes.
 
+### Plan writes on a red-flag day
+
+New in 1.4.6. On a day a red flag was logged ([daily status](daily-status.md#a-red-flag-day)) no tool writes or changes
+today's session on Garmin. Later days stay possible, and so does every delete:
+
+- `plan_commit` with a token that would still write today's session, also one from before the flag, answers `refused`,
+  reason `red_flag`, with `red_flag_note` first, and writes nothing, the later days neither. It checks before it asks you
+  and again after your yes. When today's session is already on the calendar as the token has it, or the token is of an
+  earlier day (which never writes today), the rest goes through.
+- `plan_preview` on such a day gives a `commit` token for the later days only, with `red_flag_note` and a `note`; today's
+  workout on Garmin, if there is one, stays as it is. With only today left there is no token, and `why` says so.
+- `plan_apply_changes` refuses changes of today's session ([A8](#plan-review-rules-v2)).
+- `plan_cancel` and `--plan-cleanup` only delete, so they work as on any day.
+- `plan_activate` changes only the server's database: it works, and its answer starts with `red_flag_note`.
+
+When the server cannot read whether a red flag was logged, `plan_commit` writes nothing if today's session is in the token,
+`plan_preview` gives no token for it, and `plan_activate` starts its answer with `unchecked_note`.
+
 ## Rules history
 
 What each plan rules version changed, newest first, with the golden plans it changed (G1-G19,

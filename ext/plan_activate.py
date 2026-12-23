@@ -24,10 +24,12 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, Optional, Tuple, Union
 
+import daily_status as ds
 import plan_store as ps
 import plan_tools as pt
+import red_flag_days as rfd
 import status_common as sc
 import tool_errors
 
@@ -122,6 +124,7 @@ class ActivateService:
         except pt.BadInput as exc:
             return tool_errors.bad_input_text(str(exc))
         store = None
+        text: Union[str, Dict[str, Any]]
         try:
             store = self._store()
             fp = store.history_account()
@@ -135,6 +138,8 @@ class ActivateService:
                 text = self._start(store, row, ver)
             else:
                 text = self._stop(store, row)
+            if isinstance(text, dict):
+                text = sc.compact_json({**self._red_flag(store, fp), **text})
         except ps.PlanNotFound:  # also a version that was never stored
             return pt.TEXT_NOT_FOUND
         except ps.PlanConflict:
@@ -142,20 +147,26 @@ class ActivateService:
         except (ps.StoreError, ValueError) as exc:
             log.warning("plans: plan_activate failed (%s)", type(exc).__name__)
             return pt._store_error_text(store) if store is not None else pt.TEXT_DB
-        return text
+        return str(text)
 
-    def _answer(self, row: Dict[str, Any], status: str, changed: bool, note: str) -> str:
-        return sc.compact_json(
-            {
-                "plan_id": row["plan_id"],
-                "version": row["current_version"],
-                "status": status,
-                "changed": changed,
-                "note": note,
-            }
-        )
+    def _answer(self, row: Dict[str, Any], status: str, changed: bool, note: str) -> Dict[str, Any]:
+        return {
+            "plan_id": row["plan_id"],
+            "version": row["current_version"],
+            "status": status,
+            "changed": changed,
+            "note": note,
+        }
 
-    def _start(self, store: ps.PlanStore, row: Dict[str, Any], version: int) -> str:
+    def _red_flag(self, store: ps.PlanStore, fp: str) -> Dict[str, str]:
+        """What the answer starts with on a day a red flag was logged (1.4.6): red_flag_note, or unchecked_note when the
+        marks could not be read. The plan is started or stopped all the same: only this server's database changes."""
+        kinds = rfd.holds_for(store, fp, self._today(), log)
+        if kinds is None:
+            return {"unchecked_note": ds.UNCHECKED_NOTE_EN}
+        return {"red_flag_note": ds.RED_FLAG_DAY_EN[kinds]} if kinds else {}
+
+    def _start(self, store: ps.PlanStore, row: Dict[str, Any], version: int) -> Union[str, Dict[str, Any]]:
         status = row.get("status")
         if status == "active":
             if version > int(row["current_version"]):  # a proposed version the user agreed to
@@ -176,7 +187,7 @@ class ActivateService:
         store.move_plan(row["plan_id"], "active", today=today)  # a past-race active plan is finished first
         return self._answer(row, "active", True, NOTE_STARTED)
 
-    def _stop(self, store: ps.PlanStore, row: Dict[str, Any]) -> str:
+    def _stop(self, store: ps.PlanStore, row: Dict[str, Any]) -> Union[str, Dict[str, Any]]:
         status = row.get("status")
         if status == "draft":
             return self._answer(row, "draft", False, NOTE_UNCHANGED)

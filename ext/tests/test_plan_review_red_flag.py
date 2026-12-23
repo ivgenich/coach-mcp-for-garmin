@@ -15,10 +15,12 @@ import unittest
 from unittest import mock
 
 import daily_status as ds
+import plan_activate
 import plan_review as pr
 import plan_review_tools as prt
 import plan_store as ps
 import plan_tools as pt
+import plan_writes as pw
 import red_flag_days as rfd
 import test_plan_review as runs
 import test_plan_review_sports as sports
@@ -141,6 +143,158 @@ class LoggedAfterTheReview(unittest.TestCase):
         out = self.review(("green", ("no_hard",)))
         self.assertEqual((out["red_flag_note"], out["changes"]), (NOTE, []))
         self.assertEqual([r["rule"] for r in self.accept(ids)["changes"]["refused"]], ["red_flag"])
+
+
+class Commit(unittest.TestCase):
+    """1.4.6, last pass: plan_commit writes no session of today on a red-flag day; the later days stay possible."""
+
+    TODAY = dt.date(2027, 12, 14)
+    mark = LoggedAfterTheReview.mark
+    writes = LoggedAfterTheReview.writes
+
+    def setUp(self):
+        self.flow = flow = cases.RedDay("test_apply_eases_only_todays_workout")
+        flow.COMMIT_DAYS = 3  # nothing of this week is on Garmin yet
+        flow.setUp()
+        self.addCleanup(flow.doCleanups)
+        flow.today = self.TODAY
+        flow.clock.advance(days=8)
+
+    def preview(self, days=4):
+        args = {**cases.tpt.ARGS, "plan_id": self.flow.pid}
+        return json.loads(cases.run(self.flow.plans.preview(**args, commit_days=days)))["commit"]
+
+    def commit(self, token):
+        return json.loads(cases.run(self.flow.writes.commit(self.flow.pid, token)))
+
+    def written(self, out):
+        return [w["date"] for w in out["written"]]
+
+    def test_a_token_from_before_the_flag(self):
+        got = self.preview()
+        self.assertEqual(got["dates"][0], "2027-12-14")
+        self.assertNotIn("red_flag_note", got)
+        self.mark()
+        before, asked = self.writes(), len(self.flow.confirm_calls)
+        out = self.commit(got["token"])
+        self.assertEqual((out["status"], out["reason"], out["red_flag_note"]), ("refused", "red_flag", NOTE))
+        self.assertLess(list(out).index("red_flag_note"), list(out).index("note"))
+        self.assertEqual((self.writes(), len(self.flow.confirm_calls)), (before, asked))
+        # the way on: a new preview's token holds the later days only
+        again = self.preview()
+        self.assertEqual((list(again)[0], again["red_flag_note"]), ("red_flag_note", NOTE))
+        self.assertEqual(again["dates"], got["dates"][1:])
+        done = self.commit(again["token"])
+        self.assertEqual((done["status"], self.written(done)), ("done", got["dates"][1:]), done)
+
+    def test_a_flag_logged_while_the_form_was_open(self):
+        token, before = self.preview()["token"], self.writes()
+
+        async def confirm(ctx, **summary):
+            self.mark()
+            return "accepted"
+
+        self.flow.writes._confirm = confirm
+        self.assertEqual(self.commit(token)["red_flag_note"], NOTE)
+        self.assertEqual(self.writes(), before)
+
+    def test_a_token_that_is_only_today(self):
+        token = self.preview(days=1)["token"]
+        self.mark()
+        self.assertEqual(self.commit(token)["reason"], "red_flag")
+        got = self.preview(days=1)
+        self.assertEqual((got["token"], got["why"], got["ops"]), (None, pw.WHY_ONLY_TODAY, []))
+
+    def test_an_accepted_swap_from_before_the_flag(self):
+        """The reviewed third pass's open way: accepted in plan_preview, written by plan_commit after the flag."""
+        self.flow._quiet_feedback()
+        self.flow.level = ("green", ("no_hard",))
+        ids = self.flow.review(week_start="2027-11-29")["changes"][0]["change_id"]
+        token = LoggedAfterTheReview.accept(self, ids)["commit"]["token"]
+        self.mark()
+        before = self.writes()
+        self.assertEqual(self.commit(token)["reason"], "red_flag")
+        self.assertEqual(self.writes(), before)
+
+    def test_what_is_already_there_or_later_goes_through(self):
+        got = self.preview(days=9)
+        first = self.commit(got["token"])  # the write budget ends this call: today's session is written
+        self.assertEqual((first["status"], self.written(first)[0]), ("partial", "2027-12-14"))
+        self.mark()
+        done = self.commit(got["token"])
+        self.assertNotEqual(done["status"], "refused", done)
+        self.assertNotIn("2027-12-14", self.written(done))
+
+    def test_a_token_of_the_day_before_leaves_today_alone_as_before(self):
+        self.flow.today = self.TODAY - dt.timedelta(days=1)
+        token = self.preview()["token"]
+        self.flow.today = self.TODAY
+        self.mark()
+        out = self.commit(token)
+        self.assertEqual([k["date"] for k in out["kept"] if k["reason"] == "today"], ["2027-12-14"])
+        self.assertNotIn("2027-12-14", self.written(out))
+
+    def test_marks_that_cannot_be_read(self):
+        token, before = self.preview()["token"], self.writes()
+        down = mock.patch.object(self.flow.store, "red_flag_held", side_effect=ps.StoreError("down SECRET"))
+        with down, self.assertLogs("garmin_ext.plans", "WARNING") as logs:
+            self.assertIn("nothing was written", cases.run(self.flow.writes.commit(self.flow.pid, token)))
+            self.assertIsNone(self.preview()["token"])
+        self.assertEqual(self.writes(), before)
+        self.assertNotIn("SECRET", "".join(logs.output))
+        self.assertEqual(self.written(self.commit(token))[0], "2027-12-14")  # no flag: as before
+
+    def test_deletes_stay_possible(self):
+        self.commit(self.preview()["token"])
+        self.mark()
+        got = json.loads(cases.run(self.flow.writes.cancel(self.flow.pid)))
+        self.assertEqual([k["date"] for k in got["kept"] if k["reason"] == "today"], ["2027-12-14"])
+        out = json.loads(cases.run(self.flow.writes.cancel(self.flow.pid, got["cancel"]["token"])))
+        self.assertIn(out["status"], ("done", "partial"))
+        self.assertTrue(out["deleted"])
+
+    def test_a_replaced_workout_of_today_left_on_garmin_is_still_deleted(self):
+        old = {"op": "delete", "key": "20271214-run~abcd1234", "date": "2027-12-14"}
+        new = {"op": "create", "key": "20271214-run", "date": "2027-12-14", "dto_hash": "b" * 64}
+        rows = [{"workout_key": "20271214-run", "date_local": self.TODAY, "state": "scheduled", "dto_hash": "a" * 64}]
+        self.assertEqual(pw.without_today([new, old], rows, self.TODAY), [])  # the workout to be replaced stays
+        rows.append({**rows[0], "workout_key": old["key"]})
+        self.assertEqual(pw.without_today([new, old], rows, self.TODAY), [old])
+        self.assertFalse(pw.writes_today(new, {**rows[0], "linked_activity_id": 5}, self.TODAY))
+
+
+class Activate(unittest.TestCase):
+    """plan_activate changes only this server's database: it works on a red-flag day and says the note first."""
+
+    def setUp(self):
+        self.flow = flow = cases.Flow("test_review_proposes_and_nothing_changes_until_approved")
+        flow.setUp()
+        self.addCleanup(flow.doCleanups)
+        self.svc = plan_activate.ActivateService(lambda: flow.store, lambda: flow.today)
+
+    mark = LoggedAfterTheReview.mark
+
+    def start(self):
+        return json.loads(self.svc.activate(self.flow.pid, 1))
+
+    def test_the_note_comes_first(self):
+        plain = self.start()
+        self.assertEqual(list(plain), ["plan_id", "version", "status", "changed", "note"])
+        self.mark()
+        self.assertEqual(self.start(), {"red_flag_note": NOTE, **plain})
+        self.assertEqual(list(self.start())[0], "red_flag_note")
+        with (
+            mock.patch.object(self.flow.store, "red_flag_held", side_effect=ps.StoreError("down")),
+            self.assertLogs("garmin_ext.plans", "WARNING"),
+        ):
+            self.assertEqual(self.start(), {"unchecked_note": ds.UNCHECKED_NOTE_EN, **plain})
+
+    def test_a_new_version_is_followed(self):
+        ids = ",".join(c["change_id"] for c in self.flow.review()["changes"])
+        version = LoggedAfterTheReview.accept(self, ids)["stored"]["version"]
+        self.mark()
+        out = json.loads(self.svc.activate(self.flow.pid, version))
+        self.assertEqual((out["red_flag_note"], out["changed"], out["version"]), (NOTE, True, version))
 
 
 class LaterDays(unittest.TestCase):

@@ -148,7 +148,8 @@ change Garmin data, annotated as writes (`readOnlyHint` false), so a client can 
 - `plan_commit` (additive): puts the approved days of a `plan_preview` on your Garmin calendar, through the
   preview's commit token. The answer says `done`, `partial` (stopped early: call again after `retry_after_s`
   seconds), `unknown` (some changes may have landed: check `plan_get` first), `refused` or `declined` (you said
-  no in the confirmation), with the days written, replaced and skipped as conflicts.
+  no in the confirmation), with the days written, replaced and skipped as conflicts. On a red-flag day it does not
+  write today's session (1.4.6, [Plan writes on a red-flag day](training-plan.md#plan-writes-on-a-red-flag-day)).
 - `plan_cancel` (destructive): without a token, shows which future workouts of the plan it would delete and
   gives a cancel token; with the token, deletes them. Today's and past workouts, workouts linked to an activity
   and any workout the server did not write (a coach's, another app's) are kept.

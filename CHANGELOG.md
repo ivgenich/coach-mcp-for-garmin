@@ -37,8 +37,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   advice beside it. A swap of today's session proposed before the flag was logged is refused by `plan_apply_changes` and
   `plan_preview` (`accept_changes`), with the note; later days' changes go through. `log_checkin`'s
   `caps` are `["rest"]`, and `race_note` is left out.
+- On such a day `plan_commit` does not write today's session, also with a token from before the flag: it answers `refused`
+  (`red_flag`) with the note, and a new `plan_preview` gives a token for the later days. `plan_activate` says the note first.
 - Sharp pain told in a `log_feedback` or `log_checkin` call that is refused for a missing value (no effort, say) or for one
-  that cannot be stored (pain 11, an unlisted place) holds for the day all the same; a `clear` by date undoes it, and the
+  that cannot be stored (pain 11 or 5.5, an unlisted place, `sharp` as the text "true") holds for the day all the same; a `clear` by date undoes it, and the
   answer to a `clear` says whether a red flag still holds. The refusal gives the
   doctor sentence, says what was not stored and how to keep the pain. A check-in form that is declined or not answered gives the sentence too.
 - `get_daily_status` says `unchecked_note` when Garmin names no account, where it read as "no red flag".

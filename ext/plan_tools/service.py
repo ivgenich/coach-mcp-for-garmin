@@ -695,16 +695,16 @@ class PlanService:
         }
         return sc.compact_json(answer)
 
-    def refused_call(self, arguments: Dict[str, Any]) -> str:
-        """log_feedback's answer to a call with sharp pain whose rpe, pain or place launch.py refused before the tool ran
-        (tool_answers.REFUSED_LOG): the tool's own refusal, which marks the day. It never stores: one value is bad."""
-        names = ("workout_key", "rpe", "pain", "pain_location", "sharp", "plan_id", "date", "clear")
+    def refused_call(self, arguments: Dict[str, Any], detail: str) -> str:
+        """log_feedback's answer to a call with sharp pain whose value launch.py refused (`detail`) before the tool ran
+        (tool_answers.REFUSED_LOG): the tool's own refusal, which marks the day. It never stores (feedback_values)."""
+        names = ("workout_key", "pain", "plan_id", "date", "clear")
         args = {name: arguments[name] for name in names if name in arguments}
-        if args.get("pain_location") and args["pain_location"] not in ps.PAIN_LOCATIONS:
-            args["pain_location"] = "?"  # refused as given, so " Calf " is not read as calf here
         if arguments.get("activity_id") is not None:
             return tool_errors.bad_input_text(ACTIVITY_PAIN_DETAIL)
-        return self.feedback(**args)
+        if arguments.get("sharp") is not True and arguments.get("sharp") != "true":  # false or unclear: no mark
+            return tool_errors.bad_input_text(detail)
+        return self.feedback(rpe=BadInput(detail), sharp=True, **args)
 
     def feedback_by_date(
         self,

@@ -73,6 +73,18 @@ NOTE_SCOPE = (
     "Nothing was written: this connection may not change Garmin. The owner must reconnect the connector "
     "and approve Garmin writes on the consent page; the static bearer token never may."
 )
+# 1.4.6: plan_commit on a day a red flag was logged, and a plan_preview's commit object on that day.
+NOTE_RED_FLAG_COMMIT = (
+    "Say red_flag_note first, word for word. A red flag was logged today, so today's session is not written: nothing was "
+    "written to Garmin by this call. For the later days call plan_preview with this plan_id again; its new commit token "
+    "leaves today out. Or preview and commit tomorrow."
+)
+NOTE_TODAY_LEFT_OUT = (
+    "Say red_flag_note first, word for word. A red flag was logged today, so this commit leaves today's session out."
+)
+WHY_ONLY_TODAY = (
+    "today's session is the only one left to write, and a red flag was logged today: preview again tomorrow"
+)
 REFUSED_REASONS = {
     "no_write_permission": NOTE_SCOPE,
     "unknown_token": "This token is not valid for this plan and action. Call plan_preview (or plan_cancel) again.",

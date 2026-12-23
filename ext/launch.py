@@ -374,7 +374,7 @@ def read_only_server_class(base, allowed):
             try:
                 with _tool_span(name) as span:
                     answer = self._coach_call_tool(name, arguments, context)
-                    result = tool_answers.not_stored(name, arguments, await answer)
+                    result = await tool_answers.log_answer(name, arguments, await answer)
                     _finish_span(span, _CALL_GROUP.get(), result)
                 return result
             finally:

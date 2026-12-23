@@ -65,6 +65,8 @@ def feedback_values(rpe: Any, pain: Any, pain_location: Any, sharp: Any) -> Valu
     """(rpe, pain, pain_location, sharp) from log_feedback's arguments, each None when not given (an empty
     pain_location too), or BadInput. Whether they make a whole record with the stored ones is
     ps.merge_feedback's check."""
+    if isinstance(rpe, BadInput):  # PlanService.refused_call: a value was refused already
+        raise rpe
     if rpe is not None and (isinstance(rpe, bool) or not isinstance(rpe, int) or not 1 <= rpe <= 10):
         raise BadInput("rpe must be a whole number from 1 to 10")
     if pain is not None and (isinstance(pain, bool) or not isinstance(pain, int) or not 0 <= pain <= 10):

@@ -12,6 +12,7 @@ import asyncio
 import json
 import os
 import re
+import sys
 import unittest
 from unittest import mock
 
@@ -108,23 +109,33 @@ class RefusedBeforeTheTool(unittest.TestCase):
         case.setUp()
         self.addCleanup(case.doCleanups)
         self.addCleanup(tool_answers.REFUSED_LOG.clear)
+        import checkin
+        import checkin_tools
+
+        self.addCleanup(checkin.configure, None)
         launch = load_launch(self, Stubs().modules)
-        self.server = launch.read_only_server_class(FastMCP, {"log_feedback"})("test")
+        real = mock.patch.dict(sys.modules, {"daily_status": daily_status})  # checkin_tools imports it when called
+        real.start()
+        self.addCleanup(real.stop)
+        self.server = launch.read_only_server_class(FastMCP, {"log_feedback", "log_checkin"})("test")
 
         def adder(fn, name, description):
-            if name == "log_feedback":
+            if name in ("log_feedback", "log_checkin"):
                 self.server.add_tool(fn, name=name, description=description)
 
         cfg = SimpleNamespace(plan_tracking=True, plan_writes=False, activity_feedback=False)
         plan_tools.register(adder, cfg, lambda: None, store=case.store, today=lambda: case.today)
+        client = case.check._get_client
+        checkin_tools.register(adder, cfg, client, store=case.checkins, today=lambda: case.today)
 
-    def call(self, **arguments):
+    def call(self, tool="log_feedback", **arguments):
         case = self.case
         for mark in case.marks():
             del case.store.meta[mark]
         quiet(self)
-        (result,) = call_tools(self.server, "legacy", [("log_feedback", arguments)])
+        (result,) = call_tools(self.server, "legacy", [(tool, arguments)])
         self.assertTrue(result.is_error)
+        self.assertEqual(case.checkins.checkins(case.fp, case.today, case.today), [])
         self.assertEqual(case.store.day_feedback(case.fp, case.today, case.today), [])
         return result.content[0].text
 
@@ -141,6 +152,32 @@ class RefusedBeforeTheTool(unittest.TestCase):
                 with self.subTest(bad=bad, form=form):
                     self.case.refused(self.call(**form, **{**self.SHARP, **bad}))
         self.case.refused(self.call(date=self.DAY, **{**self.SHARP, "pain_location": " Shin "}))  # never stored
+        for values in (self.SHARP, {"pain": 11, "sharp": "true"}, {**self.SHARP, "pain": 11}):  # sharp as a text
+            self.case.refused(self.call(date=self.DAY, **{**values, "sharp": "true"}))
+
+    def test_a_check_in_value_of_the_wrong_type_is_marked(self):
+        sharp = {"pain_location": "shin", "sharp": True}
+        for values in ({**sharp, "pain": 5.5}, {**sharp, "pain": True}, {"pain": 5.5, "sharp": "true"}):
+            with self.subTest(values=values):
+                self.case.refused(self.call("log_checkin", **values))
+        rest = {"symptoms": "chest_fever_aches"}
+        self.case.refused(self.call("log_checkin", feel=2.5, **rest), held=("symptoms",))
+        self.case.refused(self.call("log_checkin", pain=True, **sharp, **rest), held=("pain", "symptoms"))
+
+    def test_an_unclear_value_makes_no_mark(self):
+        for sharp in (False, "false", "maybe", "yes!", "", None, 1, 1.0, 7, []):
+            for tool in ("log_feedback", "log_checkin"):
+                with self.subTest(sharp=sharp, tool=tool):
+                    text = self.call(tool, date=self.DAY, **{**self.SHARP, "pain": 5.5, "sharp": sharp})
+                    if sharp != 1:  # the sentence may come once too often, a mark may not
+                        self.assertNotIn(daily_status.RED_FLAG_REFERRAL_EN, text)
+                    self.assertEqual(self.case.marks(), [])
+        # symptoms are no argument of log_feedback: they do not make its sharp true
+        self.call(date=self.DAY, **{**self.SHARP, "pain": 11, "sharp": False}, symptoms="chest_fever_aches")
+        self.assertEqual(self.case.marks(), [])
+        for odd in ({"date": "2026-11-01"}, {"date": self.DAY, "clear": True}, {"pain": 0.0}):
+            self.call("log_checkin", **{"pain": 5.5, "pain_location": "shin", "sharp": True, "feel": 2.5, **odd})
+            self.assertEqual(self.case.marks(), [])
 
     def test_no_mark_with_a_bad_date_or_session_or_without_sharp(self):
         for form in ({"date": "2026-11-01"}, {"date": "x"}, {"workout_key": "20270101-run"}, {"workout_key": "x"}):
@@ -154,7 +191,7 @@ class RefusedBeforeTheTool(unittest.TestCase):
         self.assertEqual(self.case.marks(), [])
 
     def test_a_tool_that_fails_leaves_the_refusal(self):
-        def broken(arguments):
+        def broken(arguments, detail):
             raise RuntimeError("SECRET")
 
         tool_answers.REFUSED_LOG["log_feedback"] = broken
