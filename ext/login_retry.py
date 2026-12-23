@@ -6,12 +6,15 @@ is good. install() makes that failure temporary:
 
 - A login that Garmin did not answer (a network failure, a timeout, a 5xx) is tried again in the same process after
   30 s, then 60 s, 120 s and so on, at most every 15 minutes. One that Garmin rate-limited (429, 427) waits 15
-  minutes, then 30, then 60, and starts the call guard's cooldown as a tool call's 429 does. Each pause is up to a
-  fifth longer by chance, so that two servers with one login do not call together.
-- A try sends at most one token refresh and the login's own two reads, and none while the call guard holds a rate
-  limit. A tool call never starts one: until a try works, tools fail at once and send nothing.
-- A login that Garmin refuses (401, 403), that is missing or that cannot be read is never tried again: only the owner
-  can fix it. A later try never logs in with a password, also where upstream was given one.
+  minutes, then 30, then 60, and starts the call guard's cooldown as a tool call's 429 does. So does a 403 or 404,
+  without the cooldown: a network in front of Garmin that blocks this server's address answers so, and it says nothing
+  about the login. Each pause is up to a fifth longer by chance, so that two servers with one login do not call together.
+- A try sends at most one token refresh and the login's own two reads, and none while a rate limit runs, also one that
+  another process met: the stored cooldown is read right before each try. A start inside a stored rate limit sends
+  nothing either and goes straight to the wait. A tool call never starts a try: until one works, tools fail at once and
+  send nothing.
+- A login that Garmin refuses (401, or a refused token refresh), that is missing or that cannot be read is never tried
+  again: only the owner can fix it. A later try never logs in with a password, also where upstream was given one.
 - Every try reads the token file again, so it takes over a token that another process renewed. Once the setup page
   has written a new login the retry ends: that process is about to restart, and must not load or refresh the login.
 
@@ -39,10 +42,16 @@ import tool_errors
 
 log = logging.getLogger("garmin_ext.login")
 
-UNREACHABLE, RATE_LIMITED, REFUSED = "unreachable", "rate_limited", "refused"
+UNREACHABLE, RATE_LIMITED, BLOCKED, REFUSED = "unreachable", "rate_limited", "blocked", "refused"
 # (the first pause, the longest one) in seconds; each further failure of the same kind doubles it.
-PAUSES = {UNREACHABLE: (30.0, 900.0), RATE_LIMITED: (900.0, 3600.0)}
+PAUSES = {UNREACHABLE: (30.0, 900.0), RATE_LIMITED: (900.0, 3600.0), BLOCKED: (900.0, 3600.0)}
 JITTER = 0.2
+READ_S = 3.0  # how long a try waits for the stored cooldown; after that this process's copy decides
+WHY = {
+    UNREACHABLE: "Garmin did not answer",
+    RATE_LIMITED: "Garmin limits its requests",
+    BLOCKED: "Garmin answered 403 or 404, which can be a block of this server's address",
+}
 RETRYING = "retrying"  # login_state() while the retry runs
 
 _TRY = threading.local()  # .refresh: this thread's login try in hand, and how its token refresh failed
@@ -51,8 +60,8 @@ _STATE: Dict[str, Any] = {"thread": None}
 
 
 class NotReached(tool_errors.KnownFailure):
-    """The login at the start got no answer from Garmin (`kind`: UNREACHABLE or RATE_LIMITED). Its text groups as
-    "unavailable", also inside upstream's "Error ...: <text>" answers."""
+    """The login at the start got no answer from Garmin (`kind`: a key of PAUSES). Its text groups as "unavailable",
+    also inside upstream's "Error ...: <text>" answers."""
 
     def __init__(self, kind: str = UNREACHABLE) -> None:
         super().__init__("Garmin Connect did not answer when this server started")
@@ -72,11 +81,13 @@ class Refused(tool_errors.KnownFailure):
 def _status_kind(status: int) -> str:
     if status in (427, 429):
         return RATE_LIMITED
+    if status in (403, 404):
+        return BLOCKED
     return REFUSED if 400 <= status < 500 and status != 408 else UNREACHABLE
 
 
 def kind_of(error: BaseException, refresh: Optional[str] = None) -> str:
-    """UNREACHABLE, RATE_LIMITED or REFUSED for a failed login. `refresh` is how the try's token refresh failed, if it
+    """UNREACHABLE, RATE_LIMITED, BLOCKED or REFUSED for a failed login. `refresh` is how the try's token refresh failed, if it
     did: garminconnect swallows that and goes on with the old token, so its 401 says nothing about the login unless
     the refresh was refused too. Reads the HTTP status of the answer the failure carries, else the exception types,
     never the words: a network error's text can hold "401" by chance."""
@@ -95,6 +106,14 @@ def kind_of(error: BaseException, refresh: Optional[str] = None) -> str:
     if tool_errors._named(error, "GarminConnectConnectionError"):
         return UNREACHABLE
     return REFUSED
+
+
+def _has_token(answer: Any) -> bool:
+    """A maintenance page can come with status 200: only an answer with a token renewed the login."""
+    try:
+        return bool(answer.json()["access_token"])
+    except Exception:  # noqa: BLE001 - no JSON, or JSON of another shape
+        return False
 
 
 def _install_refresh_watch() -> None:
@@ -125,6 +144,8 @@ def _install_refresh_watch() -> None:
             raise
         if not answer.ok:
             found.update(kind=_status_kind(answer.status_code), again=lambda: answer)
+        elif not _has_token(answer):
+            found.update(kind=UNREACHABLE, again=lambda: answer)
         return answer
 
     _di_token_post._coach_login_try = True  # type: ignore[attr-defined]
@@ -161,6 +182,10 @@ def install(guard: Callable[[], Optional[garmin_guard.GarminGuard]]) -> None:
             finally:
                 _TRY.refresh = None
 
+        held = _held_for(guard()) if garmin_guard.token_file(token_utils.get_token_path()).exists() else 0.0
+        if held:
+            _start(once, RATE_LIMITED, guard(), held)
+            raise NotReached(RATE_LIMITED)
         try:
             return once(email, password)
         except NotReached as exc:
@@ -226,20 +251,39 @@ def _failed(guard: Optional[garmin_guard.GarminGuard], kind: str, pause: float) 
     _note(guard, tool_errors.RATE_LIMITED if kind == RATE_LIMITED else tool_errors.UNAVAILABLE)
     log.warning(
         "garmin login: %s; the stored login is kept and tried again in %d s",
-        "Garmin limits its requests" if kind == RATE_LIMITED else "Garmin did not answer",
+        WHY[kind],
         pause,
     )
+
+
+def _stored_cooldowns(guard: garmin_guard.GarminGuard) -> Dict[str, float]:
+    """The shared state's cooldowns as stored now ({} without a database, or when it does not answer in READ_S): the
+    live path's own copy can be older than another process's 429."""
+    read = getattr(guard._state, "read_cooldowns", None)
+    if read is None:
+        return {}
+    found: Dict[str, float] = {}
+
+    def fetch() -> None:
+        try:
+            found.update(read())
+        except Exception:  # noqa: BLE001 - the copy decides; the guard logs a database that is down
+            pass
+
+    thread = threading.Thread(target=fetch, name="garmin-login-cooldown", daemon=True)
+    thread.start()
+    thread.join(READ_S)
+    return dict(found)
 
 
 def _held_for(guard: Optional[garmin_guard.GarminGuard]) -> float:
     """Seconds the call guard still refuses calls (a rate limit), else 0."""
     if guard is None:
         return 0.0
-    try:
-        guard.before_call(garmin_guard.TOOL)
-    except garmin_guard.GuardBlocked as blocked:
-        return max(1.0, blocked.until - time.time())
-    return 0.0
+    now = time.time()
+    cooldowns = garmin_guard._merge(guard._cooldowns_for_live(now), _stored_cooldowns(guard))
+    blocked = garmin_guard._live_block(cooldowns, now)
+    return max(1.0, blocked[0] - now) if blocked else 0.0
 
 
 def _superseded(guard: Optional[garmin_guard.GarminGuard]) -> bool:
@@ -250,10 +294,15 @@ def _superseded(guard: Optional[garmin_guard.GarminGuard]) -> bool:
         return garmin_guard._DUMP_OWNER["client"] is not None
 
 
-def _start(once: Callable[[], Any], kind: str, guard: Optional[garmin_guard.GarminGuard]) -> None:
+def _start(once: Callable[[], Any], kind: str, guard: Optional[garmin_guard.GarminGuard], held: float = 0.0) -> None:
+    """Start the retry thread. `held`: nothing was sent yet, a stored rate limit has that many seconds to go."""
     pauses = _pauses(kind)
     pause = next(pauses)
-    _failed(guard, kind, pause)
+    if held:
+        pause = held
+        log.warning("garmin login: a stored rate limit still runs; the stored login is first tried in %d s", held)
+    else:
+        _failed(guard, kind, pause)
     thread = threading.Thread(target=_run, args=(once, pauses, pause, guard), name="garmin-login-retry", daemon=True)
     with _LOCK:
         _STATE["thread"] = thread
@@ -303,7 +352,9 @@ def _finish(client: Any, guard: Optional[garmin_guard.GarminGuard]) -> None:
         pending._client = client  # before the error goes: a tool reads the error first
         pending._login_error = None
         _note(guard, None)
-        log.info("garmin login: Garmin answered; the tools work now")
+        # A warning as the lines before it: upstream drops what another thread than the main one writes to stdout,
+        # where the INFO lines go (garmin_mcp._ThreadFilteredStream).
+        log.warning("garmin login: Garmin answered; the tools work now")
     with _LOCK:
         _STATE["thread"] = None
     tool_errors.use_start_text(False)

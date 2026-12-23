@@ -11,8 +11,8 @@ way is refused, never kept (ext/export_file.py). A backup is checked as the impo
 
 The file is what deploy.sh saves before a deploy: one JSON line, mode 600, plans-<UTC time>.json in
 ~/.local/state/coach-mcp/exports (DEPLOY_EXPORT_DIR or --dir changes the folder; never one inside this clone). It holds
-health numbers: it is never printed, only counted. It asks the service this clone is linked to
-(`railway status` names it); --service or DEPLOY_SERVICE names another one.
+health numbers: it is never printed, only counted. It asks the service this clone is linked to; --service or
+DEPLOY_SERVICE names another one. The first line it prints names the project and the service it asks.
 For the restore drill, BACKUP_DATABASE_URL points both commands at another database than the
 server's own (docs/maintenance.md#restore-drill-about-45-minutes); its address goes to the server on stdin, never on a
 command line.
@@ -55,6 +55,73 @@ class Unclear(Stop):
     """The server's answer is missing: a restore may have been done all the same."""
 
 
+def _name(value):
+    return "".join(ch for ch in value if ch.isprintable()) if isinstance(value, str) else ""
+
+
+class Target:
+    """The service it asks: `service` named by `how` (--service, DEPLOY_SERVICE), or, when that is empty, the one the
+    Railway CLI takes from its folder links. The names are for the owner to check; a failure to read them stops
+    nothing."""
+
+    def __init__(self, service, how):
+        self.service, self.how = service, how
+        self.folder, link = self._link()
+        try:
+            done = subprocess.run(["railway", "status", "--json"], capture_output=True, timeout=60)
+            project = json.loads(done.stdout)
+            nodes = [edge["node"] for edge in project["services"]["edges"]]
+            self.project = _name(project["name"])
+            names = {node["id"]: _name(node["name"]) for node in nodes}
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+            self.project, names = "", {}
+        self.names = sorted(names.values())
+        self.linked = bool(link.get("service"))
+        self.name = _name(service) or names.get(link.get("service"), "")
+
+    @staticmethod
+    def _link():
+        """(folder, link) the CLI uses here: the closest folder with a link, as deploy.sh reads it (read_link)."""
+        env = {"staging": "-staging", "dev": "-dev", "develop": "-dev"}.get(
+            os.environ.get("RAILWAY_ENV", "").lower(), ""
+        )
+        try:
+            with open(os.path.expanduser(f"~/.railway/config{env}.json"), encoding="utf-8") as f:
+                links = json.load(f).get("projects") or {}
+            folder = os.path.realpath(ROOT)
+            while not links.get(folder) and os.path.dirname(folder) != folder:
+                folder = os.path.dirname(folder)
+            link = links.get(folder)
+        except (OSError, ValueError, AttributeError):
+            link = None
+        return (folder, link) if isinstance(link, dict) else ("", {})
+
+    def show(self):
+        how = "this clone's link"
+        if self.service:
+            how = f"named by {self.how}"
+        elif not self.folder:
+            how = "this clone has no link"
+        elif self.folder != os.path.realpath(ROOT):
+            how = f"the link of {self.folder}: this clone has none"
+        project, name = (f'"{n}"' if n else "not read" for n in (self.project, self.name))
+        print(f"Railway project {project}, service {name} ({how})", flush=True)
+
+    def no_answer(self):
+        if not self.folder:
+            why = "this clone is linked to no Railway project: run `railway link` in it and pick the app's service"
+        elif self.service and self.names and self.name not in self.names:
+            why = f'the project has no service "{self.name}", named by {self.how}: it has {", ".join(self.names)}'
+        elif self.service:
+            why = f'is "{self.name}", named by {self.how}, the app\'s service? `railway status` shows the project'
+        elif not self.linked:
+            why = "this clone is linked to a project, but to no service: add --service <the app's service>"
+        else:
+            name = f' "{self.name}"' if self.name else ""
+            why = f"it asked the service{name} this clone is linked to: when that is not the app, add --service <name>"
+        return f"railway ssh gave no answer of the server ({why})"
+
+
 def server(service, *args, text=None):
     """launch.py ARGS on the running server over `railway ssh`, `text` on its stdin: (stdout, its messages)."""
     remote, text = ["python", LAUNCH, *args], text or ""
@@ -85,25 +152,19 @@ def said(messages, otherwise):
     return messages[-1] if messages else otherwise
 
 
-NO_ANSWER = (
-    "railway ssh gave no answer of the server (`railway status` names the linked service; when that is not the app, "
-    "add --service <name>)"
-)
-
-
-def fetch(service):
+def fetch(target):
     """The server's export, whole, as its document."""
-    out, messages = server(service, "--export-plans", "-", "--packed")
+    out, messages = server(target.service, "--export-plans", "-", "--packed")
     text = export_file.unpack(out)
     if text is not None:
         return json.loads(text)
     if not any(m.startswith("usage: launch.py") for m in messages):
-        raise Stop(said(messages, NO_ANSWER))
+        raise Stop(said(messages, target.no_answer()))
     print("The server is older than 1.4.5: this backup has no check-ins.")
-    out, messages = server(service, "--export-plans", "-")
+    out, messages = server(target.service, "--export-plans", "-")
     found = [doc for doc in map(export_file._json_line, out.split("\n")) if doc is not None]
     if len(found) != 1:
-        raise Stop(said(messages, NO_ANSWER))
+        raise Stop(said(messages, target.no_answer()))
     return found[0]
 
 
@@ -119,9 +180,11 @@ def private_folder(path):
     return path
 
 
-def save(service, folder):
+def save(service, how, folder):
     folder = private_folder(folder)
-    doc = fetch(service)
+    target = Target(service, how)
+    target.show()
+    doc = fetch(target)
     try:
         plan_export.check_document(doc)
     except plan_export.ImportRefused as exc:
@@ -145,9 +208,11 @@ def save(service, folder):
         raise Stop(f"cannot write the backup ({type(exc).__name__})") from None
     counts = ", ".join(f"{t} {len(doc[t])}" for t in plan_export.COLUMNS if t in doc)
     print(f"Saved: {counts}\n  to {path}")
+    if not any(doc.get(table) for table in plan_export.COLUMNS):
+        print("This backup holds no plans, no feedback and no check-ins. Is that the right project and service?")
 
 
-def restore(service, path, rebind):
+def restore(service, how, path, rebind):
     try:
         doc = export_file._read(os.path.expanduser(path), None)
     except export_file._FileProblem as exc:
@@ -155,9 +220,11 @@ def restore(service, path, rebind):
     plan_export.check_document(doc)
     text = export_file.pack(json.dumps(doc, sort_keys=True, separators=(",", ":")) + "\n")
     flags = ["--rebind-account"] if rebind else []
+    target = Target(service, how)
+    target.show()
     _out, messages = server(service, "--import-plans", "-", *flags, text=text)
     if not messages:
-        raise Unclear(NO_ANSWER)
+        raise Unclear(target.no_answer())
     last = messages[-1]
     if last.startswith("plans import: failed"):  # the connection can break after the database took the rows
         raise Unclear(last)
@@ -173,8 +240,7 @@ def main(argv=None):
     state = os.environ.get("XDG_STATE_HOME") or "~/.local/state"
     folder = os.environ.get("DEPLOY_EXPORT_DIR") or f"{state}/coach-mcp/exports"
     parser.add_argument("--dir", default=folder, help="the folder to keep a backup in")
-    service = os.environ.get("DEPLOY_SERVICE") or ""  # empty: the service this clone is linked to
-    parser.add_argument("--service", default=service, help="the app's service (default: the linked one)")
+    parser.add_argument("--service", help="the app's service (default: the linked one)")
     sub = parser.add_subparsers(dest="command")
     one = sub.add_parser("save", help="save a backup (the default)")
     one.add_argument("--dir", default=argparse.SUPPRESS, help="the folder to keep it in")
@@ -182,17 +248,19 @@ def main(argv=None):
     two.add_argument("file")
     two.add_argument("--rebind-account", action="store_true", help="docs/maintenance.md says when")
     args = parser.parse_args(argv)
+    how = "--service" if args.service else "DEPLOY_SERVICE"
+    service = args.service or os.environ.get("DEPLOY_SERVICE") or ""  # empty: the service this clone is linked to
     try:
-        if args.service.startswith("-"):
+        if service.startswith("-"):
             raise Stop("that is not a service name")
         for name in _LINK_VARS:
             if os.environ.get(name):
                 raise Stop(f"{name} is set, so the Railway CLI ignores this folder's link: unset it")
         os.chdir(ROOT)  # the link of this clone, wherever the command was started (a schedule starts it in /)
         if args.command == "restore":
-            restore(args.service, os.path.join(CALLED_FROM, os.path.expanduser(args.file)), args.rebind_account)
+            restore(service, how, os.path.join(CALLED_FROM, os.path.expanduser(args.file)), args.rebind_account)
         else:
-            save(args.service, os.path.join(CALLED_FROM, os.path.expanduser(args.dir)))
+            save(service, how, os.path.join(CALLED_FROM, os.path.expanduser(args.dir)))
         return 0
     except (Stop, plan_export.ImportRefused, KeyboardInterrupt) as exc:
         exc = Unclear("interrupted") if isinstance(exc, KeyboardInterrupt) else exc

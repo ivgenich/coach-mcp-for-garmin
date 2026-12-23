@@ -21,9 +21,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
   after growing pauses of at most 15 minutes (15 minutes to an hour after a rate limit). Before, every Garmin tool failed
   until a restart, with a text that asked for a new login. Tools now say that Garmin did not answer at the start and that
   the server keeps trying; `/readyz` stays 503 and adds `"garmin_login":"retrying"`; the setup page says it too. A login
-  that Garmin refuses is not tried again. `/healthz` does not change.
+  that Garmin refuses (401) is not tried again; a 403 or 404 waits as long as a rate limit. While a rate limit stored in the
+  database runs, also one the worker met, neither a start nor a try sends a login. `/healthz` does not change.
 - `scripts/backup.py` asks the service your clone is linked to, not one named `coach-mcp-for-garmin`; `--service` and
-  `DEPLOY_SERVICE` still name another.
+  `DEPLOY_SERVICE` still name another. It first names the project and service it asks, and says when a backup holds
+  nothing. `scripts/setup.sh` asks for no login while the server retries Garmin.
 - The local install's "Garmin login missing or expired" error gives the whole `uvx` command to run.
 - On a day sharp pain or a check-in's `chest_fever_aches` was logged, no field of `get_daily_status` reads as a go-ahead,
   also after a correction: `level` is `red` (`level_reason.code` `red_flag_logged`), `recommendation` is `rest` with the

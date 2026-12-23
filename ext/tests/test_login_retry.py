@@ -3,9 +3,11 @@ and pending client and the real garminconnect, over a stand-in for Garmin that c
 
 import base64
 import contextlib
+import datetime
 import importlib.util
 import io
 import json
+import logging
 import os
 import queue
 import re
@@ -17,6 +19,7 @@ import unittest
 from unittest import mock
 
 import garmin_guard as gg
+import garmin_guard_pg
 import garmin_notices
 import login_retry as lr
 import setup_garmin
@@ -27,7 +30,7 @@ from test_launch_support import HAVE_UPSTREAM, keep_own_attr, quiet, without_wra
 
 HAVE_GARMINCONNECT = importlib.util.find_spec("garminconnect") is not None
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DOWN, BUSY, REFUSED, OK = "down", 429, 401, "ok"
+DOWN, BUSY, REFUSED, PAGE, OK = "down", 429, 401, "page", "ok"
 
 
 def token(seconds):
@@ -36,8 +39,18 @@ def token(seconds):
     return ".".join(base64.urlsafe_b64encode(json.dumps(p).encode()).decode().rstrip("=") for p in parts) + ".x"
 
 
+class Page(Response):
+    """A maintenance page: status 200, and no JSON."""
+
+    text = "<html>Garmin Connect is down for maintenance</html>"
+
+    def json(self):
+        return json.loads(self.text)
+
+
 class FakeGarmin:
-    """What Garmin answers now: `api` and `auth` are DOWN, an HTTP status or OK. `sent` names each request."""
+    """What Garmin answers now: `api` and `auth` are DOWN, an HTTP status, PAGE (a 200 that is a web page) or OK.
+    `sent` names each request."""
 
     def __init__(self):
         self.api = self.auth = OK
@@ -51,6 +64,8 @@ class FakeGarmin:
             import requests
 
             raise requests.ConnectionError("no route (object at 0x401429)")  # digits that mean nothing
+        if state == PAGE:
+            return Page(200, None)
         if state != OK:
             return Response(state, {"message": "no"})
         return Response(
@@ -192,6 +207,30 @@ class Retry(unittest.TestCase):
         self.assertFalse(self.guard.outcomes().failing)
         self.assertNotIn("garmin-mcp-auth", self.err.getvalue(), "nobody is sent to log in again")
 
+    def test_the_log_says_when_it_works_again(self):
+        """With a network transport's log handler, behind upstream's own stdout, as main() sets both."""
+        import launch
+
+        out, err, line = io.StringIO(), io.StringIO(), launch._LineHandler(split=True)
+        with (
+            mock.patch.object(lr.log, "handlers", [line]),
+            mock.patch.object(lr.log, "propagate", False),
+            mock.patch.object(lr.log, "disabled", False),
+            mock.patch.object(lr.log, "level", logging.INFO),
+            mock.patch("sys.stdout", self.upstream._ThreadFilteredStream(out, threading.main_thread())),
+        ):
+            lr.log._cache.clear()
+            self.store()
+            self.garmin.api = DOWN
+            self.start()
+            self.pause()
+            self.garmin.api = OK
+            with contextlib.redirect_stderr(err):
+                self.wake()
+                self.ended()
+        lr.log._cache.clear()
+        self.assertIn("garmin login: Garmin answered; the tools work now", out.getvalue() + err.getvalue())
+
     def test_a_rate_limit_waits_long_and_no_try_goes_out_while_the_guard_blocks(self):
         self.store()
         self.garmin.api = BUSY
@@ -218,16 +257,106 @@ class Retry(unittest.TestCase):
         self.assertEqual(lr.login_state(), "ready")
 
     def test_a_refused_login_is_never_tried_again(self):
-        for status in (401, 403):
+        self.store()
+        self.garmin.api = self.garmin.auth = REFUSED
+        self.start()
+        self.assertFalse(lr.retrying())
+        self.assertEqual(self.garmin.take(), ["socialProfile", "refresh"])
+        self.assertEqual(self.tool()[0], te.LOGIN)
+        self.assertEqual(self.readyz(), (503, {"status": "failed"}))
+        self.assertIn("garmin-mcp-auth", self.err.getvalue())
+
+    def test_a_403_or_404_can_be_a_block_so_it_waits_as_long_as_a_rate_limit(self):
+        for status in (403, 404):
             with self.subTest(status):
                 self.store()
-                self.garmin.api = self.garmin.auth = status
+                self.garmin.api = status
                 self.start()
-                self.assertFalse(lr.retrying())
-                self.assertEqual(self.garmin.take(), ["socialProfile", "refresh"][: 2 if status == 401 else 1])
-                self.assertEqual(self.tool()[0], te.LOGIN)
-                self.assertEqual(self.readyz(), (503, {"status": "failed"}))
-                self.assertIn("garmin-mcp-auth", self.err.getvalue())
+                for want in (900, 1800, 3600, 3600):
+                    self.assertEqual(self.pause(), want)
+                    self.assertEqual(self.garmin.take(), ["socialProfile"], "one request a try")
+                    self.wake()
+                self.pause()
+                self.assertEqual(self.guard._memory.get_cooldowns(), {}, "no rate limit is noted: Garmin named none")
+                self.assertNotIn("garmin-mcp-auth", self.err.getvalue())
+                self.garmin.api = OK
+                self.wake()
+                self.ended()
+                self.garmin.take()
+                self.assertEqual(lr.login_state(), "ready")
+
+    def test_a_web_page_in_answer_to_the_refresh_is_no_refused_login(self):
+        self.store(seconds=-60)
+        self.garmin.auth, self.garmin.api = PAGE, REFUSED
+        self.start()
+        self.assertEqual(self.pause(), 30)
+        self.assertEqual(self.garmin.take(), ["refresh", "socialProfile"], "one refresh a try, not three")
+        self.garmin.auth = self.garmin.api = OK
+        self.wake()
+        self.ended()
+        self.assertEqual(lr.login_state(), "ready")
+
+    def shared(self, row):
+        """The guard on a shared state whose copy in memory is old: only read_cooldowns() sees `row`."""
+        state = garmin_guard_pg.LocalSharedState(datetime.timezone.utc)
+        state.read_cooldowns = lambda: dict(row)
+        self.guard = gg.GarminGuard(state)
+        return row
+
+    def test_a_rate_limit_another_process_met_holds_the_next_try(self):
+        row = self.shared({})
+        self.store()
+        self.garmin.api = DOWN
+        self.start()
+        self.pause()
+        self.garmin.take()
+        self.garmin.api = OK
+        row["rate_limited"] = time.time() + gg.WORKER_PAUSE[te.RATE_LIMITED]  # the worker's 429, just now
+        self.wake()
+        self.assertTrue(890 < self.pause() <= 900)
+        self.assertEqual(self.garmin.take(), [], "nothing goes out")
+        row.clear()
+        self.wake()
+        self.ended()
+        self.assertEqual(self.garmin.take(), ["socialProfile", "user-settings"])
+
+    def test_a_start_inside_a_stored_rate_limit_sends_nothing_and_waits(self):
+        row = self.shared({"rate_limited": time.time() + gg.WORKER_PAUSE[te.RATE_LIMITED] - 600})
+        before = dict(row)
+        self.store()
+        self.start()
+        self.assertTrue(290 < self.pause() <= 300, "what is left of the 15 minutes")
+        self.assertEqual((self.garmin.take(), lr.login_state()), ([], "retrying"))
+        self.assertEqual(self.guard._memory.get_cooldowns(), {}, "waiting does not make the limit longer")
+        self.assertEqual(row, before)
+        row.clear()
+        self.garmin.api = BUSY
+        self.wake()
+        self.assertEqual(self.pause(), 1800, "the stored limit was the first")
+        self.garmin.take()
+        self.guard._memory._cooldowns.clear()
+        self.guard._state.state.cooldowns.clear()
+        self.garmin.api = OK
+        self.wake()
+        self.ended()
+        self.assertEqual(lr.login_state(), "ready")
+
+    def test_a_start_without_a_login_is_not_held(self):
+        self.shared({"rate_limited": time.time() + gg.WORKER_PAUSE[te.RATE_LIMITED]})
+        self.start()
+        self.assertFalse(lr.retrying())
+        self.assertEqual(self.tool()[0], te.LOGIN)
+
+    def test_a_database_that_hangs_or_fails_does_not_hold_the_start(self):
+        for read in (threading.Event().wait, mock.Mock(side_effect=OSError("db"))):
+            self.shared({})
+            self.guard._state.read_cooldowns = read
+            self.store()
+            began = time.monotonic()
+            with mock.patch.object(lr, "READ_S", 0.05):
+                self.start()
+            self.assertLess(time.monotonic() - began, 10)
+            self.assertEqual(self.garmin.take(), ["socialProfile", "user-settings"])
 
     def test_no_login_sends_nothing(self):
         self.start()
@@ -323,7 +452,10 @@ class Pure(unittest.TestCase):
             (failed(auth, 401), lr.REFUSED, lr.REFUSED),
             (failed(auth, 401), lr.UNREACHABLE, lr.UNREACHABLE),
             (failed(auth, 401), lr.RATE_LIMITED, lr.RATE_LIMITED),
-            (failed(auth, 403), lr.UNREACHABLE, lr.REFUSED),
+            (failed(auth, 401), lr.BLOCKED, lr.BLOCKED),
+            (failed(auth, 403), lr.UNREACHABLE, lr.BLOCKED),
+            (failed(conn, 404), None, lr.BLOCKED),
+            (failed(conn, 400), None, lr.REFUSED),
             (failed(auth, cause=ConnectionError("x")), None, lr.UNREACHABLE),  # the library read "401" in an address
             (failed(many, cause=ConnectionError("x")), None, lr.UNREACHABLE),
             (failed(many), None, lr.RATE_LIMITED),

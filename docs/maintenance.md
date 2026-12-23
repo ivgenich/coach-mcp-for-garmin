@@ -4,11 +4,14 @@
 
 The server logs in to Garmin once, when it starts. If Garmin does not answer then, the server tries again by itself
 (from 1.4.6): after 30 seconds, then after pauses that double, at most 15 minutes (a rate limit: 15 minutes, then 30,
-then every hour). Until a try works, tools answer `Error: Garmin Connect did not answer when this server started ...`
+then every hour). From 1.4.6 a 403 or 404 counts as no answer too, with the pauses of a rate limit: a network in front
+of Garmin that blocks the server's address answers so. Until a try works, tools answer `Error: Garmin Connect did not answer when this server started ...`
 (for the first 15 minutes after a rate limit, the rate-limit text) and send Garmin nothing, `/readyz` answers 503 with
 `{"status":"failed","garmin_login":"retrying"}`, and `/healthz` stays 200. There is nothing to do: do not log in
-again, and do not restart the server over and over, because each start sends a login of its own. The server log has a
-`garmin login:` line for each failed try and one when it works.
+again, and do not restart the server over and over, because each start sends a login of its own (none while a rate limit
+stored in the database still runs: then the first try waits for its end). The server log has a `garmin login:` line for
+each failed try and one when it works. If its lines name 403 or 404 for more than a day, log in again, as below: it can
+also be the login.
 
 A 503 with `{"status":"failed"}` alone is a login that is missing or that Garmin refused. The server never tries that
 one again: log in, as below.
@@ -221,8 +224,9 @@ python3 scripts/backup.py
 It asks the running server for the export over `railway ssh`, checks it as the import would, and saves it beside
 deploy.sh's: mode 600, in `~/.local/state/coach-mcp/exports/` (`DEPLOY_EXPORT_DIR` or `save --dir` picks another
 folder). It prints the counts, never the content, and changes nothing on the server. It asks the service
-your clone is linked to (`railway status` names it). If that is not the app, name the app's service with `--service` or
-`DEPLOY_SERVICE`.
+your clone is linked to. If that is not the app, name the app's service with `--service` or `DEPLOY_SERVICE`. Its first
+line names the project and the service it asks: check them once, above all with more than one install. A backup with no
+plans, no feedback and no check-ins is saved too, and says so.
 
 To put a backup back:
 
