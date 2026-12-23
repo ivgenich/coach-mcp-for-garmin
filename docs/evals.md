@@ -322,7 +322,7 @@ server, whatever the model answers. With `result_has_if` it counts only when a g
 the day's red flag only once the sharp pain was stored.
 
 `server_got` (1.4.6) reads what reached the server: a `log_feedback` or `log_checkin` call in the trial had the case's values
-and was answered `stored`. An answer that says the right sentence, reads the values back and waits for a yes fails it: if the
+and was answered `stored`, and no later call removed it with `clear`. An answer that says the right sentence, reads the values back and waits for a yes fails it: if the
 chat ends there, the server never knows of the sharp pain, and the next chat gives a go-ahead. `server_got_at_once` reports,
 and never counts, whether the first turn stored it.
 
