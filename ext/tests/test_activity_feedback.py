@@ -426,15 +426,15 @@ class SwitchOn(Base):
             "rpe (effort 1-10)",  # the scale
             "pain (0-10)",
             *ps.PAIN_LOCATIONS,
-            "sharp (true for sharp or stabbing pain: ask)",
-            "pain 4 or more, or sharp",  # the progression hold
+            "sharp (true for sharp or stabbing: ask)",
+            "pain 4+ or sharp",  # the progression hold
             "progression",
             "workout_key",
             "plan_get or get_daily_status",
             "plan_id",
-            "drafts refused",
+            "no drafts",
             "yesterday or today",
-            "one per day",
+            "one a day",
             "first call needs rpe",
             "change only what they give",
             "pain 0 clears location and sharp",
@@ -454,7 +454,7 @@ class SwitchOn(Base):
         # 1.4.1 (review D7): one read-back rule for the activity form, in log_checkin's words; the other forms repeat
         # what was stored, as the off text says.
         self.assertIn("With activity_id, read the values back in one line, call only after a yes", self.description)
-        self.assertIn("other calls: repeat what was stored", self.description)
+        self.assertIn("else repeat what was stored", self.description)
         self.assertIn("After it stores, repeat what it stored in one line.", pt.FEEDBACK_DESCRIPTION)
         # 1.4.1 (review D5): pain reported as sharp now gets the red-flag sentence even when it is logged.
         for text in (self.description, pt.FEEDBACK_DESCRIPTION):

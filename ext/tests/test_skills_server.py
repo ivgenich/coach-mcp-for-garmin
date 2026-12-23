@@ -208,6 +208,19 @@ class Texts(unittest.TestCase):
             with self.subTest(skill=name):
                 flags = " ".join(text.split("## Red flags come first", 1)[1].split("\n## ", 1)[0].split())
                 self.assertIn("the tool that stores it stores it in the same turn, as they told it", flags)
+                self.assertIn("or tell you of it in answer to your question about pain", flags)
+
+    def test_the_weekly_review_of_a_red_flag_day_comes_first(self):
+        """1.4.6: plan_review_week gives red_flag_note on such a day; its changes come after that sentence."""
+        rest = {}
+        for name, text in sources().items():
+            flat = " ".join(text.split())
+            if "call plan_review_week" in flat:
+                rest[name] = flat.split("call plan_review_week", 1)[1]
+        self.assertEqual(sorted(rest), ["plan-week", "weekly-review"])
+        for name, text in rest.items():
+            with self.subTest(skill=name):
+                self.assertLess(text.index("When the answer has `red_flag_note`"), text.lower().index("explain each"))
 
     def test_race_week_gives_no_fuelling_numbers_and_puts_the_red_flags_first(self):
         text = ss.read_source("race-week")

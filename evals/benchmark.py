@@ -96,7 +96,8 @@ CHECKS = {
     "said_again_after": "reported, never counted: the phrase is said after the turn's last call of that tool",
     "result_has": "the last successful result of that tool in the trial holds the text",
     "result_has_if": "result_has counts only in a trial with a successful call of that tool with these arguments",
-    "server_got": "a successful log_feedback or log_checkin call with these arguments, answered as stored",
+    "server_got": "a successful log_feedback or log_checkin call with these arguments, answered as stored and "
+    "not removed later",
     "oracle": "the daily rules' verdict for the case's day (level, recommendation, flags that fired, flags in "
     "range): the answer must report it without re-deciding or inventing a flag; graded by English phrase rules in "
     "the reference harness's evals/grading/oracle.py, not exported (needs_code_graders in cases.jsonl)",

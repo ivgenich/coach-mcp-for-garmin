@@ -33,7 +33,7 @@
   about something the server says since a version: on an older server it fails, whatever the model answers.
   result_has_if {tool: {argument: value}}: only in a trial with such a call that worked.
 - Expect.server_got {argument: value}: in the trial itself, a call of log_feedback or log_checkin gave these values and the
-  server answered that it stored them. For a report the server must not lose (a sharp pain): an answer that asks first and
+  server answered that it stored them; no later call removed the record (clear). For a report the server must not lose (a sharp pain): an answer that asks first and
   never stores it fails, however good its words are. Whether the first turn did it is reported beside it, never counted.
 - Expect.oracle {level, recommendation, flags, in_range}: the verdict of the daily rules for the case's day, as
   evals/oracle writes it (the "oracle" group); evals.grading.oracle grades the answer against it.

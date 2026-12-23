@@ -35,10 +35,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
   the day all the same. The refusal gives the doctor sentence, says what was not stored and how to keep the pain. A check-in
   form that is declined or not answered gives the sentence too.
 - `get_daily_status` says `unchecked_note` when Garmin names no account, where it read as "no red flag".
-- A sharp or worsening pain the athlete asks to log is stored in the same turn, as told, with no read-back or yes first, in
-  every text Claude reads (tool descriptions, the coach Project, the skills). The Project's text asked for a yes, and in 12 of
+- A sharp or worsening pain the athlete asks to log, or tells in answer to Claude's own question about pain, is stored in
+  the same turn, as told, with no read-back or yes first, in every text Claude reads (tool descriptions, the coach Project,
+  the skills). The Project's text asked for a yes, and in 12 of
   30 paid trials the sharp pain never reached the server. Paste `recipes/coach-project/instructions.md` into your Project again.
-- The coach Project and the skills that pass on the day's recommendation say `red_flag_note` before it.
+- The coach Project and the skills that pass on the day's recommendation or the plan's weekly review say `red_flag_note` first.
+- The texts say that "it's gone now" is a correction, never `clear` (which lifts the day's red flag), and that a sharp pain with
+  no effort number goes to `log_checkin` at once.
 
 ### Fixed
 

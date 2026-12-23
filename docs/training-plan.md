@@ -2221,7 +2221,7 @@ for a day needs `rpe`; a later call changes only the values it gives). It needs 
 tracking on and the Garmin account the history index recorded. One record per account and day
 (`day_feedback`, migration 005): two sessions on one day share it. `workout_key` and `date` together,
 `plan_id` with `date`, a date further back or ahead are refused with a fixed `Invalid input` text.
-`date` with `clear` true (and no values) removes that day's record, for a day logged by mistake. A plan
+`date` with `clear` true (and no values) removes that day's record, for a day logged by mistake (a pain that is gone is a correction, `pain` 0). A plan
 session's record has no `clear`: `clear` without `date` is refused with a text that says to correct it by
 calling again with its `workout_key`.
 
@@ -2291,7 +2291,8 @@ in one line before the call, and calls only after
 their yes; the answer gives `read_back_en`, the same line as stored, to say back. After a call by date or
 `workout_key` Claude repeats what was stored in one line, as the description without the switch says too
 (1.4.1). Both descriptions start with the red-flag rule and say that sharp or worsening pain the athlete reports
-now is a red flag even when they ask to log it: Claude says the referral sentence first.
+now is a red flag even when they ask to log it: Claude says the referral sentence first, then stores the pain in the
+same turn (1.4.6), also when it was told in answer to Claude's own question about pain.
 
 The answer gives `stored`, `updated`, `activity_id`, `date`, `sport`, `intensity_band`, `rpe`, `equipment`,
 `lengths_override`, `moving_min`, `srpe`, `missing`, `read_back_en` and a note. `srpe` is Foster's session

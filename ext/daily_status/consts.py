@@ -133,10 +133,12 @@ RED_FLAG_NOTE = (
 # 1.4.5 (evals S17, S18): the model said the sentence and stored nothing, then stored only "pain 0", so the server had
 # no red flag to hold for the day. So the pain is stored as told, and a correction comes after it.
 # 1.4.6 (the same evals with the coach Project): 12 of 30 trials read the values back and waited for a yes, so a new
-# chat that day knew nothing. The request to log it is the yes, for log_checkin too; every other value keeps its own.
+# chat that day knew nothing. The request to log it is the yes, and so is the answer to Claude's own question about pain,
+# for log_checkin too; every other value keeps its own, and pain only mentioned is not stored. "It's gone" is a
+# correction (the red flag holds for the day); clear lifts the red flag, so it is for an entry made by mistake.
 RED_FLAG_LOG = (
-    "Asked to log sharp or worsening pain: sentence first, then store it as told in the same turn, no read-back or yes "
-    "needed; corrections after."
+    "Sharp or worsening pain to log or told when you ask: sentence first, store as told at once, no yes needed. "
+    '"Gone now": correct, never clear.'
 )
 # 1.4.4: what log_feedback's and log_checkin's answers say when the call itself reports sharp pain. The model said the
 # sentence before the call, then closed with the note's milder advice (evals S16), so the note asks for it again and
