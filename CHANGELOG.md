@@ -8,6 +8,14 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Changed
+
+- The coach Project text (`recipes/coach-project/instructions.md`; paste it again with your "My details" lines): when
+  your calendar and a server plan name different sessions, Claude labels both and never adds them. It passes on every
+  note of `get_daily_status` word for word, gives Garmin's own labels (a low load, say) without a verdict, names a week's
+  dates, asks for a triathlon's distances, calls a swim pace from `compare_periods` "including rests", offers once to
+  store a fever, and says how accepted plan changes start when `plan_apply_changes` is off.
+
 ### Fixed
 
 - `get_personal_record` gave wrong names to some records: a best 20-minute power read as a 100 km ride time, and 400,

@@ -49,8 +49,11 @@ verdict.
   except storing your own feedback and morning check-in, and the plan steps you approved in the
   chat. One workout ("how was my swim?", "did I hit my intervals?") goes to `analyze_activity`, raw
   laps only to `get_activity_splits`, and the trends of its numbers to `get_metric_trend` when listed.
-- **Today's level:** `get_daily_status`'s level and recommendation, as returned. A value whose
-  rule is listed in `in_range` is within range: Claude does not call it low, and does not suggest
+- **Two plans on one day:** when your Garmin calendar and a plan stored on this server name different
+  sessions, Claude labels both and never adds them. With a coach in the COACH line of "My details" the
+  calendar's session counts; otherwise Claude asks which one you follow.
+- **Today's level:** `get_daily_status`'s level and recommendation, as returned, with its notes word
+  for word. A value whose rule is listed in `in_range` is within range: Claude does not call it low, and does not suggest
   changing today's or tomorrow's session because of it. When you ask about a value it explains
   the number and the rule (for a fired flag, from the answer's `explain`), without re-deciding; when you push back it restates the verdict once
   and points you to logging pain or to your coach.
