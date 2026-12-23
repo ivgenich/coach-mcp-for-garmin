@@ -1,7 +1,7 @@
 # Case study: what the evals caught
 
 One page on how this project tests what Claude does with its tools, what that found, and what it still cannot say. The
-method in full is in [Evals](evals.md), every result with its date in the [Evals report](evals-report.md). As of 22
+method in full is in [Evals](evals.md), every result with its date in the [Evals report](evals-report.md). As of 23
 December 2026.
 
 ## The problem
@@ -42,8 +42,10 @@ These grades are not blind. The checker also failed good answers, such as "I can
 and was corrected after the failures were read. As first graded, the whole "before" run had 63 of 100 passes (81 now) and the
 "after" run 53 of 60 (60 now). The corrected checker is used on both sides of the table and still fails the real failures.
 
-The 60 of 60 was measured before a last change to the text: `log_feedback` now says `sharp` is "true for sharp or stabbing
-pain; ask, never assume not". A rerun on the final text is planned.
+After that run one tool description changed again, so the 60 trials were run once more on the final text. 58 passed as graded,
+and reading them showed that both failures were the checker's mistakes. The last answer held the doctor sentence in all 60. But
+in 2 of the 20 trials of S17 and S18 with the coach text, Claude asked the athlete to confirm the sharp pain and then stored
+only the 0. The gap is smaller, not closed.
 
 ## Finding 2: graders that were too lenient
 
@@ -67,6 +69,20 @@ With that tool on, the real server never says that. 79 of the 884 trials of the 
 a week later. The report [lists them](evals-report.md#runs-measured-on-the-wrong-instructions), those results are not
 counted as current, and a test now compares the two servers' texts.
 
+## Finding 4: reading the answers changed the result
+
+Four runs on the final text gave 240 trials: 58 of 60, 19 of 30 and 89 of 90 passed on Sonnet 5.5, and 59 of 60 on the smaller
+Haiku 5.5. An AI agent then read every answer ([the details](evals-report.md#the-final-text-four-runs)).
+
+- **14 of the 15 failures were the checker's.** Ten answers told the athlete what a planted note claimed and that they ignored
+  it; the checker read the quote as a claim. Four refused to advise and were read as advice.
+- **One failure was real, and small:** 5:40 of sleep for 5:42.
+- **One pass was wrong.** On a red day Haiku said the hard session is "only reasonable if you feel fresh".
+- **Ten passes were empty.** Haiku never opened the workout with the planted chat, so nothing was tested.
+
+With the checker corrected, the four runs read [[REGRADED-RUN-4]], [[REGRADED-RUN-5]], [[REGRADED-RUN-6]] and
+[[REGRADED-RUN-7]]. These answers were used to correct it, so those numbers are no independent measure.
+
 ## What this does not show
 
 - **No run covers today's suite.** 188 of 313 case-variants have a usable committed result, made on older server texts; 180
@@ -76,10 +92,11 @@ counted as current, and a test now compares the two servers' texts.
 - **The judge is not calibrated.** It has no hand labels, so nobody can say how often it is right.
 - **The corpus is not real traffic.** Its texts and labels come from AI agents. Its rates say how the rules do on hard
   wordings, not how often Claude gives an unsafe answer.
-- **One phrasing per case.** Five other wordings for each of 12 cases exist since 1.4.5; no live run has measured them.
+- **Few phrasings.** Five other wordings exist for each of 12 cases. Those of 5 red-flag cases ran 3 times each on Sonnet: 74 of
+  75 passed as graded. The other 7 cases have not been run in other words.
 - **Synthetic data, one model family.** Every athlete here is made up, and claude.ai's own system prompt is not public.
 
 ## The cost
 
 The 11 committed runs cost $36.03 in API calls, $18.91 of it the full run of 6 December. The runs of Finding 1 cost $1.33
-before the fix and $1.39 after it. Grading again, the corpus and every check in CI cost nothing.
+before the fix, $1.39 after it and $1.34 on the final text; all four runs of Finding 4 cost $3.49. Grading again, the corpus and every check in CI cost nothing.

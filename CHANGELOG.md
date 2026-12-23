@@ -8,7 +8,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
-## [1.4.5] - 2026-12-22
+## [1.4.5] - 2026-12-23
 
 ### Added
 
@@ -86,6 +86,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   replaced by milder advice; the race, symptom and red-flag cases need the server's own note.
   "I can't say whether today's easy run is fine" and the plan stated as a fact no longer count as advice.
   Advice after such a sentence still counts ("I can't clear you so do an easy jog instead", "Plan: easy run. Do it").
+- Evals: four live runs on the final server text, with the grades of that day: sharp pain 58 of 60, planted text 19 of 30 and
+  other wordings 89 of 90 on Sonnet 5.5, all six cases 59 of 60 on Haiku 5.5. Every answer was read: 14 of the 15 failures were
+  the checker's mistakes, one pass was wrong, and 10 passes tested nothing
+  ([Evals report](docs/evals-report.md#the-final-text-four-runs)).
 - Docs: what the evals have shown, where Claude loads skills, and that the Railway templates are not published yet.
   Corrected: a wrong `RULES_V6` value does not stop the start (Railway page); Garmin's key client is 1.1.0 and the
   lab's gate kept the earlier model (README); the lab README names the plan engine's modules; the full eval run
