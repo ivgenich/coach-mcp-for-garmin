@@ -1746,7 +1746,7 @@ do_check() {
 		fi
 	else
 		local unready=()
-		[[ ${auth:-} == full && ${code:-} == 503 ]] && unready=(--expect-unready)
+		[[ ${auth:-} == full && ${code:-} == 503* ]] && unready=(--expect-unready)
 		if ./scripts/test-connector.sh ${unready[@]+"${unready[@]}"} "https://$host"; then
 			info "test-connector.sh: PASS"
 		elif [[ $HTTPS == domain ]]; then

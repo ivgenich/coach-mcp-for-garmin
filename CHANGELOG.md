@@ -22,7 +22,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   until a restart, with a text that asked for a new login. Tools now say that Garmin did not answer at the start and that
   the server keeps trying; `/readyz` stays 503 and adds `"garmin_login":"retrying"`; the setup page says it too. A login
   that Garmin refuses (401) is not tried again; a 403 or 404 waits as long as a rate limit. While a rate limit stored in the
-  database runs, also one the worker met, neither a start nor a try sends a login. `/healthz` does not change.
+  database runs, also one the worker met, neither a start nor a try sends a login. After a 403 or 404 the tools and the setup page add that the owner must sign in
+  again if it lasts longer than a day. `scripts/test-connector.sh`, and so `scripts/deploy-all.py`, says to wait, not to log
+  in. `/healthz` does not change.
 - `scripts/backup.py` asks the service your clone is linked to, not one named `coach-mcp-for-garmin`; `--service` and
   `DEPLOY_SERVICE` still name another. It first names the project and service it asks, and says when a backup holds
   nothing. `scripts/setup.sh` asks for no login while the server retries Garmin.
@@ -47,6 +49,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Fixed
 
+- A stored rate limit that no server can have set (over 20 minutes for live calls, from a broken row or clock) no longer
+  keeps the tools and the login out.
 - `log_feedback` and `log_checkin` say "Nothing was stored." when a call fails, with the doctor sentence when it reported
   sharp pain or `chest_fever_aches`.
 

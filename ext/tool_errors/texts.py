@@ -152,12 +152,19 @@ _START_TEXT = (
     "trying by itself; nobody has to sign in again. Stop calling Garmin tools for now, and tell the user to ask again "
     "in 15 minutes."
 )
-_START = {"on": False}
+# After a 403 or 404: a block of the server's address, which passes, or the login itself, which only a new one fixes.
+_START_BLOCKED_TEXT = (
+    "Error: Garmin Connect did not answer when this server started (it sent a refusal). The server keeps trying "
+    "by itself. If this lasts longer than a day, the owner must sign in to Garmin again. Stop calling Garmin tools "
+    "for now, and tell the user to ask again in an hour."
+)
+_START: dict[str, str | None] = {"text": None}
 
 
-def use_start_text(on: bool) -> None:
-    """Give UNAVAILABLE's text for a server whose login at the start is being tried again (login_retry.py)."""
-    _START["on"] = bool(on)
+def use_start_text(on: bool, blocked: bool = False) -> None:
+    """Give UNAVAILABLE's text for a server whose login at the start is being tried again (login_retry.py);
+    `blocked`: Garmin answered it with a 403 or 404."""
+    _START["text"] = (_START_BLOCKED_TEXT if blocked else _START_TEXT) if on else None
 
 
 # The plan write tools (plan_commit, plan_cancel; PLAN_WRITES=on): a failure that reaches launch's _failure() may
@@ -318,12 +325,13 @@ def client_text(group, *, ref=None, detail=None, today=None, key_mode=False) -> 
     lowercase hex characters from new_ref(). With `key_mode` true (GARMIN_AUTH=key), LOGIN and NO_DATA give
     their key-mode texts (_KEY_MODE_TEXTS, same first words); the other groups do not change. After
     use_local_texts(True), LOGIN gives the local install's text of the mode; while use_start_text(True) holds,
-    UNAVAILABLE gives _START_TEXT. Raises ValueError for an unknown
+    UNAVAILABLE gives _START_TEXT or _START_BLOCKED_TEXT. Raises ValueError for an unknown
     group or INTERNAL without a valid ref: both are programming errors."""
     if group == LOGIN and _LOCAL["on"]:
         return _LOCAL_LOGIN_TEXTS[bool(key_mode)]
-    if group == UNAVAILABLE and _START["on"]:
-        return _START_TEXT
+    start = _START["text"]
+    if group == UNAVAILABLE and start is not None:
+        return start
     if key_mode and isinstance(group, str) and group in _KEY_MODE_TEXTS:
         return _KEY_MODE_TEXTS[group]
     if not isinstance(group, str) or group not in _CLIENT_TEXTS:

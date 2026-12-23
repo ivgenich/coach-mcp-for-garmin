@@ -10,8 +10,11 @@ of Garmin that blocks the server's address answers so. Until a try works, tools 
 `{"status":"failed","garmin_login":"retrying"}`, and `/healthz` stays 200. There is nothing to do: do not log in
 again, and do not restart the server over and over, because each start sends a login of its own (none while a rate limit
 stored in the database still runs: then the first try waits for its end). The server log has a `garmin login:` line for
-each failed try and one when it works. If its lines name 403 or 404 for more than a day, log in again, as below: it can
-also be the login.
+each failed try and one when it works. After a 403 or 404 it can also be the login: the tools and the setup page then say
+to sign in again, as below, if it lasts longer than a day.
+
+A deploy in that time works, but `scripts/test-connector.sh` and `scripts/deploy-all.py` end with a failure that says so:
+wait 15 minutes and run the same command again. `deploy-all.py` deploys nothing twice.
 
 A 503 with `{"status":"failed"}` alone is a login that is missing or that Garmin refused. The server never tries that
 one again: log in, as below.

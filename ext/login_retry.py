@@ -52,11 +52,11 @@ WHY = {
     RATE_LIMITED: "Garmin limits its requests",
     BLOCKED: "Garmin answered 403 or 404, which can be a block of this server's address",
 }
-RETRYING = "retrying"  # login_state() while the retry runs
+RETRYING = "retrying"  # login_state() while the retry runs; BLOCKED when the last try got a 403 or 404
 
 _TRY = threading.local()  # .refresh: this thread's login try in hand, and how its token refresh failed
 _LOCK = threading.Lock()
-_STATE: Dict[str, Any] = {"thread": None}
+_STATE: Dict[str, Any] = {"thread": None, "kind": None}
 
 
 class NotReached(tool_errors.KnownFailure):
@@ -247,7 +247,15 @@ def _note(guard: Optional[garmin_guard.GarminGuard], group: Optional[str]) -> No
         guard.after_outcome(garmin_guard.TOOL, group)
 
 
+def _say(kind: str) -> None:
+    """What the tools and the setup page say from now on."""
+    with _LOCK:
+        _STATE["kind"] = kind
+    tool_errors.use_start_text(True, blocked=kind == BLOCKED)
+
+
 def _failed(guard: Optional[garmin_guard.GarminGuard], kind: str, pause: float) -> None:
+    _say(kind)
     _note(guard, tool_errors.RATE_LIMITED if kind == RATE_LIMITED else tool_errors.UNAVAILABLE)
     log.warning(
         "garmin login: %s; the stored login is kept and tried again in %d s",
@@ -300,13 +308,13 @@ def _start(once: Callable[[], Any], kind: str, guard: Optional[garmin_guard.Garm
     pause = next(pauses)
     if held:
         pause = held
+        _say(kind)
         log.warning("garmin login: a stored rate limit still runs; the stored login is first tried in %d s", held)
     else:
         _failed(guard, kind, pause)
     thread = threading.Thread(target=_run, args=(once, pauses, pause, guard), name="garmin-login-retry", daemon=True)
     with _LOCK:
         _STATE["thread"] = thread
-    tool_errors.use_start_text(True)
     thread.start()
 
 
@@ -367,7 +375,7 @@ def retrying() -> bool:
 
 
 def login_state() -> str:
-    """Upstream's /readyz state ("pending", "ready" or "failed"), or RETRYING, read in this process for the setup
+    """Upstream's /readyz state ("pending", "ready" or "failed"), or RETRYING or BLOCKED, read in this process for the setup
     page's dashboard; "unknown" when upstream's pending client is not there (checked at build time: check())."""
     try:
         from garmin_mcp import courses
@@ -375,4 +383,6 @@ def login_state() -> str:
         state = str(courses.garmin_client._client.login_state())
     except Exception:  # noqa: BLE001 - a status line, never a failure
         return "unknown"
-    return RETRYING if state == "failed" and retrying() else state
+    if state != "failed" or not retrying():
+        return state
+    return BLOCKED if _STATE["kind"] == BLOCKED else RETRYING
