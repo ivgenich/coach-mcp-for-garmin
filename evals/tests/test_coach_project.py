@@ -155,7 +155,7 @@ class AfterASession(unittest.TestCase):
         for words in (
             "Store only numbers I gave in this chat.",
             "never pick one for me",
-            "read the fields back and store after I confirm; not for a sharp or worsening pain I ask you to log",
+            "read the fields back and store after I confirm; not for a sharp or worsening pain I ask you to log, or tell you in answer to your question",
             "repeat what it stored in one line",
             "no log_feedback with numbers I did not give",
         ):
@@ -206,13 +206,15 @@ class SharpPainIsStoredAtOnce(unittest.TestCase):
         self.text = " ".join(read(PROJECT).split())
 
     def test_the_rule_and_its_order(self) -> None:
-        self.assertIn("in the same turn, no read-back or yes needed", module_constant(DAILY_STATUS, "RED_FLAG_LOG"))
+        self.assertIn("store as told at once, no yes needed", module_constant(DAILY_STATUS, "RED_FLAG_LOG"))
         health = " ".join(section(read(PROJECT), "## Health").split())
         steps = (
             "say the sentence first, then store the pain in the same turn, exactly as I told it",
-            "My asking is the yes",
+            "My asking, or my answer to your question about pain, is the yes",
+            "Pain I only mention, with no question from you and no request, is not stored",
             "ask only for that one",
-            "store what I first told you if it is not stored yet, then the change",
+            "first store the pain with log_checkin (if it is in your tool list), then ask for the effort",
+            "store what I first told you if it is not stored yet, then the change; never `clear` it",
         )
         places = [health.index(step) for step in steps]
         self.assertEqual(places, sorted(places))
@@ -222,7 +224,25 @@ class SharpPainIsStoredAtOnce(unittest.TestCase):
         lines = [x for x in read(PROJECT).splitlines() if waits.search(x) and re.search("log_|read the fields", x)]
         self.assertEqual(len(lines), 3)
         for line in lines:
-            self.assertRegex(line, r"sharp or worsening pain I ask you to log|Only for a call with activity_id")
+            self.assertRegex(
+                line,
+                r"sharp or worsening pain I ask you to log, or tell you in answer|Only for a call with activity_id",
+            )
+
+    def test_the_questions_say_that_a_sharp_pain_is_stored(self) -> None:
+        """The answer is a consent only when the question said so (SECURITY.md)."""
+        for title in ("## Morning check-in", "## After a session"):
+            with self.subTest(section=title):
+                self.assertIn(
+                    "say in it that a sharp pain is stored as soon as I tell you", section(read(PROJECT), title)
+                )
+
+    def test_every_line_on_clear_says_that_gone_is_a_correction(self) -> None:
+        """`clear` lifts the day's red flag, by design, for an entry made by mistake only."""
+        lines = [x for x in read(PROJECT).splitlines() if "`clear`" in x]
+        self.assertEqual(len(lines), 3)
+        for line in lines:
+            self.assertRegex(line, "is a correction, never a `clear`|never `clear` it")
 
     def test_a_red_flag_of_another_chat_comes_before_the_level(self) -> None:
         level = section(read(PROJECT), "## Today's level")

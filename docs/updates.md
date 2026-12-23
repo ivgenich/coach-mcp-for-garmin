@@ -7,9 +7,10 @@ numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
 ### 1.4.6: a sharp pain is stored when you say it
 
-- **Sharp or worsening pain:** when you ask Claude to log it, it says the doctor sentence and stores the pain in that same turn,
-  as you told it. Before, the coach Project's text asked for your yes first, and when the chat ended there the server never
-  knew. Every other value is still read back first. A pain you mention without asking to log it is not stored.
+- **Sharp or worsening pain:** when you ask Claude to log it, or tell it when Claude asks about pain, it says the doctor sentence and
+  stores the pain in that same turn, as you told it. Before, the coach Project's text asked for your yes first, and when the chat ended there the server never
+  knew. Every other value is still read back first. A pain you only mention is not stored. When it is gone, say so:
+  that is a correction, and the red flag still holds for the day. Ask to remove an entry only when it was a mistake.
 - **When logging fails** (no Garmin sign-in, no database), the answer says that nothing was stored, with the doctor sentence
   if you gave a sharp pain.
 - **Coach Project:** paste [the new instructions](../recipes/coach-project/instructions.md) into your Project; it keeps the old

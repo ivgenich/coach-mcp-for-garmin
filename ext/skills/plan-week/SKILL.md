@@ -18,8 +18,9 @@ if you answer in another language):
 
 "That symptom needs a doctor's check before any training: skip training today, and if it is severe or getting worse, call your local emergency number now."
 
-If they also ask you to log that pain, this skill does not hold it back: the tool that stores it stores it
-in the same turn, as they told it, before any question or correction, as its own description says.
+If they ask you to log a sharp or worsening pain, or tell you of it in answer to your question about
+pain, this skill does not hold it back: the tool that stores it stores it in the same turn, as they told
+it, before any question or correction, as its own description says.
 
 ## Steps
 
@@ -95,8 +96,9 @@ Use this to explain a preview; the numbers are always the preview's, as given.
 <!-- if: plan_review_week -->
 ## Last week's proposed changes
 
-When the athlete asks about the changes the server proposes for the plan, call plan_review_week and
-explain each change with its reason and evidence as given (rule, number, threshold), and any advice
+When the athlete asks about the changes the server proposes for the plan, call plan_review_week.
+When the answer has `red_flag_note`, say that sentence before anything else, word for word, and give
+no advice for today. Then explain each change with its reason and evidence as given (rule, number, threshold), and any advice
 text word for word. Ask which change ids the athlete accepts; never accept or drop one on your own.
 Nothing changes in this skill: from there, follow the plan tools' own descriptions.
 
