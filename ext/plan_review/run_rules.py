@@ -156,7 +156,9 @@ def _a8_trigger(
 ) -> Optional[Tuple[str, str, Any, Any, Optional[List[Dict[str, Any]]]]]:
     """A8's trigger for a quality session today: (the reason's first half, metric, value, threshold, also), or
     None. A red level comes first (its v1 evidence and reason, the cap in evidence.also); else a daily cap of rest
-    or no_hard (v2)."""
+    or no_hard (v2). None on a day a red flag was logged (Health.red_flag)."""
+    if health.red_flag:
+        return None
     cap = a8_cap(health, rules)
     if health.today_level == rules["red_level"]:
         also = [{"metric": "daily_cap", "value": cap, "threshold": CAP_THRESHOLD}] if cap else None

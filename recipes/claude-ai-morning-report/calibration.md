@@ -60,7 +60,7 @@ and Read for the local work folder. Every `ArtifactData` call uses exactly
 4. With the Write tool save `W/calib.py` with exactly the code below (copy it
    unchanged; it does all the counting and writes the English analysis).
    Check the copy: `python3 -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1]).read().rstrip().encode()).hexdigest()[:12])" W/calib.py`
-   must print `1cdbc80d2f81`; if not, save it again once, and if it still
+   must print `85c6d4a746ee`; if not, save it again once, and if it still
    differs end with "calibration failed: script copy" and stop. Then run
    `python3 W/calib.py W <today>`. It prints one line and writes
    `W/out.json`. If it fails, end with "calibration failed" and the error's
@@ -139,7 +139,9 @@ if len(picked) < 14:
 else:
     agree = {l: {f: 0 for f in FEEL} for l in LV}
     for k in picked:
-        if days[k].get("level") in agree:
+        # a red flag the athlete logged sets the level red whatever the values say: no evidence for a threshold
+        logged = (days[k].get("level_reason") or {}).get("code") == "red_flag_logged"
+        if days[k].get("level") in agree and not logged:
             agree[days[k]["level"]][feel[k]] += 1
     rows = ["| Level / feeling | Good | OK | Tired |", "|---|---|---|---|"]
     rows += [f"| {LV[l]} | {agree[l]['good']} | {agree[l]['ok']} | {agree[l]['tired']} |" for l in LV]

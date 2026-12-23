@@ -16,18 +16,20 @@ from daily_status.consts import (
     MISSING_MARKS,
     PLAN_TIMEOUT_S,
     RECOMMENDATION_EN,
+    RED_FLAG_DAY_EN,
     UNCHECKED_NOTE_EN,
     log,
 )
 from daily_status.notes import (
     put_notes,
     race_note,
-    red_flag_note,
+    red_flag_kinds,
     referral_said,
     symptom_note,
 )
 from daily_status.rules import (
     apply_caps,
+    apply_red_flag,
     checkin_out,
 )
 from daily_status.plan import (
@@ -266,8 +268,8 @@ async def finish_status(
     key_mode: bool,
 ) -> None:
     """The last steps of a full status (rules v5): the plan section (full mode only, add_plan) and the check-in
-    (both modes, checkin_lookup) side by side, then the one cap stage (apply_caps) and the notes beside
-    the rules (put_notes)."""
+    (both modes, checkin_lookup) side by side, then the one cap stage (apply_caps), a red flag logged today over
+    all of it (apply_red_flag, 1.4.6), and the notes beside the rules (put_notes)."""
     is_today = day == sc.local_now(zone, now).date()
     plan = _no_plan() if key_mode else add_plan(status, day, zone, payloads, entries, today_entries, now)
     mode = v6_mode()
@@ -289,14 +291,15 @@ async def finish_status(
         _rules_v6(status, day, record, records, facts)
     notes: Dict[str, Any] = {"race_note": race_note(facts.races)}
     if is_today:  # these two speak of today
-        held = tuple(kind for found in flags_read for kind in found or ())
-        notes["red_flag_note"] = red_flag_note(status, record, held)
+        held = red_flag_kinds(record, tuple(kind for found in flags_read for kind in found or ()))
+        if held:
+            apply_red_flag(status)
+            notes["red_flag_note"] = RED_FLAG_DAY_EN[held]
         unread = bool(flags_read) and all(found is None for found in flags_read)  # one table: one answer is enough
-        if unread and notes["red_flag_note"] is None and not referral_said(status):
+        if unread and not held and not referral_said(status):
             notes["unchecked_note"] = UNCHECKED_NOTE_EN
             status["missing"] = list(status.get("missing") or []) + [MISSING_MARKS]
-        if mode != "on":  # rules v6 carries the cap itself, with its own advice
-            notes["symptom_note"] = symptom_note(day, record, records, held)
+        notes["symptom_note"] = symptom_note(day, record, records, held, facts.sharp_days, carried=mode == "on")
     put_notes(status, notes)
     if records is not None and mode == "shadow":  # rules v6 in shadow: one log line, never the answer
         try:

@@ -408,6 +408,27 @@ def recent_day_pain(
         return None
 
 
+def sharp_pain_days(
+    store: Optional[ps.PlanStore], account_fp: Optional[str], first: dt.date, last: dt.date, *, state: Any = _READ
+) -> List[dt.date]:
+    """The dates from `first` to `last` log_feedback's sharp pain is for, oldest first (1.4.6, for get_daily_status'
+    symptom_note): of a session of the active plan the day it was done, and the records by date, which need no plan.
+    [] without one, without a store or an account, or on a failure. state: as for today_plan (None: no plan)."""
+    if store is None or not account_fp:
+        return []
+    try:
+        days = {r["day"] for r in store.day_feedback(account_fp, first, last) if r.get("sharp")}
+        got = _state(store, account_fp, state)
+        if got is not None:
+            by_key = {s["key"]: s for s in got.sessions}
+            keys = [r.get("workout_key") for r in _feedback_rows(store, got) if r.get("sharp")]
+            days |= {_done_on(by_key[k], got.rows) for k in keys if k in by_key}
+        return sorted(d for d in days if first <= d <= last)
+    except Exception as exc:  # noqa: BLE001 - never fails the report; a bug is logged as an error
+        _soft("plans: the days with sharp pain could not be read", exc)
+        return []
+
+
 def feedback_by_date_summary(rows: Iterable[Mapping[str, Any]]) -> Optional[Dict[str, Any]]:
     """The week's feedback by date as numbers: days (records), rpe_max, pain_days (pain above 0), pain_max,
     pain_4_or_sharp_days (pain PAIN_CAP or more, or sharp) and by_day ({date, rpe, pain, pain_location, sharp}

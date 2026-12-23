@@ -235,7 +235,8 @@ With history search already on, the check-in uses its database and costs nothing
     aches or unusual tiredness), `pain` (0-10) with `pain_location` (the list `log_feedback` uses) and `sharp`. A pain above 0
     needs its location and sharp (given now or stored before); the server never guesses them. The answer
     has the `caps` the record sets for that day's `get_daily_status` (`rest`, `no_hard`, `shorten`, the
-    names its `caps` uses) and `read_back_en`, one line to read back.
+    names its `caps` uses; only `rest` once a [red flag](daily-status.md#a-red-flag-day) was logged for that date) and
+    `read_back_en`, one line to read back.
   - Corrections: `date` is empty for today or yesterday's date for a correction. A second call for the
     same day changes only the fields it gives: the answer lists `changed`, `kept` and `not_answered`.
   - Clearing: `clear` with a date removes that day's check-in, `clear_all` every check-in.

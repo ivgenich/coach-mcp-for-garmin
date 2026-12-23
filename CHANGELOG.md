@@ -8,6 +8,20 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- For three days after sharp pain, logged with `log_checkin` or `log_feedback`, `get_daily_status` says so and asks for
+  today's check-in (in `symptom_note`). The note changes no level and no cap.
+
+### Changed
+
+- On a day sharp pain or a check-in's `chest_fever_aches` was logged, no field of `get_daily_status` reads as a go-ahead,
+  also after a correction: `level` is `red` (`level_reason.code` `red_flag_logged`), `recommendation` is `rest` with the
+  doctor sentence, and no milder cap or `plan_swap` stands beside it. The values and flags stay, and `red_flag_note` now
+  comes on every such day. Other days do not change, so `rules_version` stays 5.
+- On such a day `plan_review_week` gives the `red_flag_note` in place of an easier session for today, and `log_checkin`'s
+  `caps` are `["rest"]`.
+
 ## [1.4.5] - 2026-12-23
 
 ### Added

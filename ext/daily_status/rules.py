@@ -30,8 +30,11 @@ from daily_status.consts import (
     PAIN_CAP_THRESHOLD,
     PAIN_FROM_CHECKIN,
     PAIN_FROM_PLAN,
+    LEVEL_EN,
     PLAN_SWAP_CAPS,
     RECOMMENDATION_EN,
+    RED_FLAG_LOGGED,
+    RED_FLAG_RECOMMENDATION_EN,
     SHORTEN_CAP_FROM,
     SYMPTOMS_ABOVE,
     SYMPTOMS_BELOW,
@@ -479,6 +482,35 @@ def apply_caps(
         }
     if swap_key and any(i["cap"] in PLAN_SWAP_CAPS for i in items):
         status["plan_swap"] = {"rule": "A8", "workout_key": swap_key, "next": "plan_review_week"}
+
+
+def apply_red_flag(status: Dict[str, Any]) -> None:
+    """1.4.6: a day on which a red flag was logged (notes.red_flag_kinds), in place, after every other rule (v5's caps,
+    v6): no field reads as a go-ahead.
+
+    level red, level_reason {code: red_flag_logged, flags: []}, recommendation rest with the referral sentence, and one
+    cap, rest: the check-in's own when its symptoms set it, else one with source red_flag_logged. The code before the
+    caps is null, there too where pain_cap repeats it, and there is no plan_swap. The values, flags, in_range,
+    explain, checkin and pain_cap's pain stay."""
+    before = status.get("recommendation")
+    own = [c for c in status.get("caps") or [] if c.get("cap") == CAP_REST and c.get("source") == CAP_SOURCE_SYMPTOMS]
+    made = {"cap": CAP_REST, "source": RED_FLAG_LOGGED, "changed": before != "rest", "advice_en": CAP_ADVICE_REST_EN}
+    status.update(
+        level="red",
+        level_en=LEVEL_EN["red"],
+        level_reason={"code": RED_FLAG_LOGGED, "flags": []},
+        recommendation="rest",
+        recommendation_en=RED_FLAG_RECOMMENDATION_EN,
+    )
+    status.pop("plan_swap", None)
+    _put_after(status, "recommendation_en", {"recommendation_uncapped": None, "caps": own or [made]})
+    if "pain_cap" in status:
+        status["pain_cap"] = {
+            **status["pain_cap"],
+            "capped": True,
+            "recommendation_uncapped": None,
+            "advice_en": CAP_ADVICE_REST_EN,
+        }
 
 
 def apply_pain_cap(

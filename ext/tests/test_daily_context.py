@@ -299,6 +299,27 @@ class PlanContext(Quiet):
         # Feedback of a later day is not "last" for an earlier report day.
         self.assertEqual(tr.plan_context(self.store, self.fp, day(1))["last_pain"]["date"], "2026-11-30")
 
+    def test_the_days_sharp_pain_was_logged_for(self):
+        """sharp_pain_days (1.4.6): the active plan's sessions on the day they were done, and the records by date."""
+        self.store.save_feedback(self.pid, "20261130-run", 6, 2, "calf", True)
+        self.store.save_feedback(self.pid, "20261201-run", 7, 8, "calf", False)
+        self.store.save_day_feedback(self.fp, day(2), 5, 3, "knee", True)
+        self.assertEqual(tr.sharp_pain_days(self.store, self.fp, day(0), day(3)), [day(0), day(2)])
+        self.assertEqual(tr.sharp_pain_days(self.store, self.fp, day(1), day(3)), [day(2)])
+        self.assertEqual(tr.sharp_pain_days(self.store, self.fp, day(0), day(3), state=None), [day(2)])  # no plan
+        self.store.save_day_feedback(self.fp, day(2), 5, 0, "none", False)  # corrected
+        self.assertEqual(tr.sharp_pain_days(self.store, self.fp, day(1), day(3)), [])
+        for store, fp in ((None, self.fp), (self.store, None), (self.store, "f" * 64)):
+            self.assertEqual(tr.sharp_pain_days(store, fp, day(0), day(3)), [])
+
+        class Broken:
+            def day_feedback(self, fp, first, last):
+                raise ps.StoreError("plans: database error SECRET-ROW")
+
+        with self.assertLogs("garmin_ext.plans", "WARNING") as logs:
+            self.assertEqual(tr.sharp_pain_days(Broken(), self.fp, day(0), day(3)), [])
+        self.assertNotIn("SECRET", "".join(logs.output))
+
     def test_in_the_daily_answer_with_the_pain_cap(self):
         hard = [entry(7002, day(2), "Threshold intervals")]
         out = self.daily(day(2), hard)

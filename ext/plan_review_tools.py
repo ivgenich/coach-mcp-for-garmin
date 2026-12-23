@@ -26,7 +26,7 @@ import asyncio
 import dataclasses
 import datetime as dt
 import logging
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, Union
 
 import daily_status as ds
 import plan_engine as pe
@@ -304,6 +304,9 @@ def patched(
 
 
 DailyToday = Tuple[Optional[str], Tuple[str, ...]]
+# 1.4.6: on a day a red flag was logged the daily reader adds its red_flag_note as a third item.
+DailyRead = Union[DailyToday, Tuple[Optional[str], Tuple[str, ...], str]]
+NOTE_RED_FLAG = " Say red_flag_note first, word for word, and give no advice for today's session."
 
 
 def caps_of(status: Mapping[str, Any]) -> Tuple[str, ...]:
@@ -314,25 +317,32 @@ def caps_of(status: Mapping[str, Any]) -> Tuple[str, ...]:
 
 
 def daily_today_of(value: Any) -> DailyToday:
-    """A daily reader's answer as (level, cap kinds): a (level, caps) pair, or a level alone (a reader written
-    before review rules v2), or None."""
-    if isinstance(value, tuple) and len(value) == 2:
-        level, caps = value
+    """A daily reader's answer as (level, cap kinds): a (level, caps) pair, with or without a red_flag_note after it, or
+    a level alone (a reader written before review rules v2), or None."""
+    if isinstance(value, tuple) and len(value) in (2, 3):
+        level, caps = value[:2]
         kinds = tuple(str(c) for c in caps if isinstance(c, str)) if isinstance(caps, (tuple, list)) else ()
         return (str(level) if isinstance(level, str) else None), kinds
     return (str(value) if isinstance(value, str) else None), ()
 
 
-async def default_daily_level(client: Any, day: dt.date) -> DailyToday:
-    """Today's daily_status level and the kinds of its caps (review rules v2), from one build_daily_status call;
-    (None, ()) when it could not be built."""
+def red_flag_note_of(value: Any) -> Optional[str]:
+    """The red_flag_note a daily reader's answer carries, or None."""
+    return value[2] if isinstance(value, tuple) and len(value) == 3 and isinstance(value[2], str) else None
+
+
+async def default_daily_level(client: Any, day: dt.date) -> DailyRead:
+    """Today's daily_status level and the kinds of its caps (review rules v2), then its red_flag_note when it has one
+    (1.4.6), from one build_daily_status call; (None, ()) when it could not be built."""
     try:
         status = await ds.build_daily_status(client, day.isoformat())
     except Exception as exc:  # noqa: BLE001 - A8 then has no level ("today_level": null) and no cap
         log.info("plans: the review could not read today's daily status (%s)", type(exc).__name__)
         return None, ()
     level = status.get("level")
-    return (str(level) if isinstance(level, str) else None), caps_of(status)
+    known = str(level) if isinstance(level, str) else None
+    note = status.get("red_flag_note")
+    return (known, caps_of(status), note) if isinstance(note, str) else (known, caps_of(status))
 
 
 class ReviewService:
@@ -396,9 +406,12 @@ class ReviewService:
         body = plan["version_row"]["body"]
         runs = runs_of(data.get("activities"))
         health = health_of(data, week, today)
+        red_flag = None
         if pr.a8_today(body, today):
-            level, caps = daily_today_of(await self._daily_level(client, today))
-            health = dataclasses.replace(health, today_level=level, today_caps=caps)
+            read = await self._daily_level(client, today)
+            level, caps = daily_today_of(read)
+            red_flag = red_flag_note_of(read)
+            health = dataclasses.replace(health, today_level=level, today_caps=caps, red_flag=red_flag is not None)
         # v4 step E: every sport the plan schedules (a run-only plan: review_week's answer as before)
         review = pr.review_plan(plan["plan_id"], body, week, today, links, linked, runs, feedback, health)
         try:
@@ -409,6 +422,7 @@ class ReviewService:
         answer: Dict[str, Any] = {
             "kind": "plan_review",
             "rules_version": pr.REVIEW_RULES_VERSION,
+            **({"red_flag_note": red_flag} if red_flag else {}),
             "plan_id": plan["plan_id"],
             "version": plan["current_version"],
             "week_start": week.isoformat(),
@@ -417,7 +431,7 @@ class ReviewService:
             "rules": pr.REVIEW_RULES,
             "sources_failed": failed,
         }
-        note = NOTE
+        note = NOTE + (NOTE_RED_FLAG if red_flag else "")
         if review.get("sports"):
             answer["sports"] = review["sports"]
             note += NOTE_SPORTS

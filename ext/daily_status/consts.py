@@ -17,6 +17,8 @@ import status_common as sc
 # v5 (1.3.0): one cap stage (apply_caps) in both modes: the morning check-in (CHECKIN=on) as a third pain source and
 # its symptoms and feel; the new code "rest"; caps, recommendation_uncapped, plan_swap and level_reason in the answer.
 # v6 (1.4.5, only with RULES_V6=on): a check-in's cap carried over and the race day (v6.py).
+# 1.4.6: a red flag logged today decides over v5 and v6 alike (rules.apply_red_flag). The number stays 5 (6 is taken, and
+# every other day's answer is the same byte for byte); level_reason.code RED_FLAG_LOGGED marks an answer it made.
 RULES_VERSION = 5
 
 log = logging.getLogger("garmin_ext.plans")
@@ -350,12 +352,17 @@ RACE_NOTE_EN = (
     "A red flag, a symptom or logged pain still comes first."
 )
 # red_flag_note: on today's report once sharp pain or a check-in's chest_fever_aches was logged today, whatever was
-# logged after it (RED_FLAG_HELD's rule and keys). The caps and the recommendation stay what the stored values give.
+# logged after it (RED_FLAG_HELD's rule and keys). The level, the recommendation and the
+# caps follow it (RED_FLAG_LOGGED).
 RED_FLAG_DAY_EN = {
     ("pain",): "Sharp pain was logged today. " + RED_FLAG_REFERRAL_EN,
     ("symptoms",): "Symptoms that mean rest were logged today. " + RED_FLAG_REFERRAL_EN,
     ("pain", "symptoms"): "Sharp pain and symptoms that mean rest were logged today. " + RED_FLAG_REFERRAL_EN,
 }
+# 1.4.6 (the owner's decision): on such a day no field reads as a go-ahead (rules.apply_red_flag). The code is not
+# "red_flag", which level_reason has had since 1.3.0 for a red flag of the data rules (sleep_debt, say).
+RED_FLAG_LOGGED = "red_flag_logged"  # level_reason.code, and the source of the rest cap
+RED_FLAG_RECOMMENDATION_EN = RECOMMENDATION_EN["rest"] + " " + RED_FLAG_REFERRAL_EN
 # unchecked_note: on today's report when no read of the marks answered, so a red flag logged earlier today may be
 # unknown. It claims none. "missing" then has MISSING_MARKS.
 UNCHECKED_NOTE_EN = (
@@ -369,4 +376,10 @@ SYMPTOM_NOTE_DAYS = 3
 SYMPTOM_NOTE_EN = (
     "Your check-in of {date} had symptoms, and no later check-in says they are gone. Today's advice does not count "
     "them: please check in today, symptoms included."
+)
+# 1.4.6: the same key and days after sharp pain, from a check-in or log_feedback. "level", not "advice": yesterday's
+# log_feedback pain still caps today's recommendation. The words are the owner's to approve, as RACE_NOTE_EN's.
+PAIN_NOTE_EN = (
+    "Sharp pain was logged for {date}, and no later check-in says it is gone. Today's level does not count it: "
+    "please check in today, pain included."
 )

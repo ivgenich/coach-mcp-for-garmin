@@ -464,8 +464,8 @@ class DailyPlan(Quiet):
         spy = Spy(self.store)
         self.use(spy)
         build_daily(daily_data(day(1), acts_today=[run(1, day(1))], entries=[entry(7001, day(1))]))
-        calls = "account_fp tracked_plan links save_links feedback day_feedback red_flag_held"
-        self.assertEqual(" ".join(spy.calls), calls)  # rules v4: the feedback by date; 1.4.5: today's red-flag marks
+        calls = "account_fp tracked_plan links save_links feedback day_feedback red_flag_held day_feedback"
+        self.assertEqual(" ".join(spy.calls), calls)  # by date (v4), today's marks (1.4.5), sharp pain days (1.4.6)
 
     def test_profile_id_from_sleep_or_hrv(self):
         for source in ("sleep", "hrv"):
@@ -790,10 +790,10 @@ class DailyPainByDate(Quiet):
         self.assertNotIn("planned for", out["text"])
         self.assertLessEqual(sc.word_count(out["text"]), ds.MAX_WORDS)
 
-    def test_sharp_pain_today_caps(self):
+    def test_sharp_pain_today_is_a_red_flag(self):
         self.by_date(day(2), pain=2, where="achilles", sharp=True)
         out = build_daily(self.hard_day(day(2)), when=day(2))
-        self.assertEqual(out["recommendation"], "zone2_or_shorten")
+        self.assertEqual((out["level"], out["recommendation"]), ("red", "rest"))
         self.assertEqual(
             {k: out["pain_cap"][k] for k in ("source", "date", "pain", "pain_location", "sharp", "capped")},
             {
