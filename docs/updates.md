@@ -5,6 +5,20 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.4.7: the right hard part, the right swim distance, and moved workouts
+
+Nothing to set. The rules of the daily and weekly status stay the same.
+
+- **Why a workout is hard:** the daily status names the part of the workout with the most hard work, no longer the first
+  hard step, which could be a one-minute build in the warm-up.
+- **Swims from TrainingPeaks:** when a planned swim's distance also counts the seconds of its rests, the daily status and
+  the plan tools use the distance of its steps, so such a swim is no longer called long by mistake. The weekly status still shows Garmin's distance.
+- **A workout done on another day:** `analyze_activity` now compares it with its targets when you did it up to a day early or
+  two days late, and says which day it was planned for ([Analyze activity](analyze-activity.md)).
+- **Personal records** have the right names. Two types whose distance is not known say so.
+- **Coach Project:** paste [the new instructions](../recipes/coach-project/instructions.md) into your Project, with
+  your "My details" lines; it keeps the old text until you do.
+
 ### 1.4.6: a sharp pain is stored when you say it, and a red-flag day is a rest day
 
 After the update, paste the coach Project's text again and refresh the tools list (the last two points).

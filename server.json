@@ -3,7 +3,7 @@
   "name": "io.github.ivgenich/coach-mcp-for-garmin",
   "title": "Coach MCP for Garmin",
   "description": "A training coach for Claude on your Garmin data: verdicts by fixed rules, plans, morning check-ins",
-  "version": "1.4.6",
+  "version": "1.4.7",
   "repository": {
     "url": "https://github.com/ivgenich/coach-mcp-for-garmin",
     "source": "github"
@@ -12,7 +12,7 @@
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/ivgenich/coach-mcp-for-garmin:1.4.6",
+      "identifier": "ghcr.io/ivgenich/coach-mcp-for-garmin:1.4.7",
       "transport": {
         "type": "streamable-http",
         "url": "http://localhost:8080/mcp"
@@ -59,7 +59,7 @@
     },
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/ivgenich/coach-mcp-for-garmin/releases/download/v1.4.6/coach-mcp-for-garmin.mcpb",
+      "identifier": "https://github.com/ivgenich/coach-mcp-for-garmin/releases/download/v1.4.7/coach-mcp-for-garmin.mcpb",
       "fileSha256": "f61eb6f2d39fd67d149d2e93d8dfe3d854abb93df526a44e3f0eb0075b26ed4a",
       "transport": {
         "type": "stdio"

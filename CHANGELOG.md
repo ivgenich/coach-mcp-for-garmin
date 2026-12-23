@@ -8,6 +8,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.4.7] - 2026-12-23
+
 ### Changed
 
 - The coach Project text (`recipes/coach-project/instructions.md`; paste it again with your "My details" lines): when
@@ -29,6 +31,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - `get_personal_record` gave wrong names to some records: a best 20-minute power read as a 100 km ride time, and 400,
   750, 1,000 and 1,500 m pool swims read as 500 m, 1,500 m, one mile and an unknown type. Two types whose distance is not
   known now say so.
+
+### Security
+
+- The six High findings in the Go code of the Caddy binary still have no Caddy release with the fix (2.11.9 is the newest).
+  Their exceptions, each with its reason, are to be reviewed by 22 January 2027 (`scripts/cichecks/vulns.py`).
 
 ## [1.4.6] - 2026-12-23
 
