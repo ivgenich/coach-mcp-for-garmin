@@ -458,7 +458,7 @@ class CheckinService:
                 args.get("date", ""), fields, args.get("clear", False), args.get("clear_all", False)
             )
         except checkin.CheckinError as exc:
-            return self._bad_value(exc, args, fields)
+            return self.refused_call(args, str(exc))
         store = None
         try:
             store = self._store()
@@ -475,23 +475,24 @@ class CheckinService:
             return self._failure_text("log_checkin", exc, store)
         return _Prepared(day, given, clear_v, all_v, store, fp, merged)
 
-    def _bad_value(self, exc: Exception, args: Mapping[str, Any], fields: Mapping[str, Any]) -> str:
-        """The answer to a value that cannot be stored (pain 11). A red flag told beside it marks the day as _refused
-        does (1.4.6), but not with a bad date or a clear."""
-        text = tool_errors.bad_input_text(str(exc))
+    def refused_call(self, args: Mapping[str, Any], detail: str) -> str:
+        """The answer to a value that cannot be stored (pain 11, or 5.5, which the server refuses before the tool runs:
+        tool_answers.REFUSED_LOG). A red flag told beside it marks the day (1.4.6), but not with a bad date or a clear."""
+        text, store = tool_errors.bad_input_text(detail), None
+        fields = {name: args.get(name) for name in checkin.FIELDS}
+        fields["sharp"] = fields["sharp"] is True or fields["sharp"] == "true"
         if _told_note(fields) is None or args.get("clear") or args.get("clear_all"):
             return text
-        store = None
         try:
             day = checkin.checkin_day(args.get("date", ""), self._today())
             store = self._store()
-            return self._refused(exc, store, self.account(store), day, fields)
+            return self._refused(detail, store, self.account(store), day, fields)
         except checkin.CheckinError:
             return text
         except _STORE_FAILURES as failed:
             return self._failure_text("log_checkin", failed, store)
 
-    def _refused(self, exc: Exception, store: Any, fp: str, day: dt.date, given: Mapping[str, Any]) -> str:
+    def _refused(self, exc: Any, store: Any, fp: str, day: dt.date, given: Mapping[str, Any]) -> str:
         """The answer to a save whose fields make no whole record. A red flag told in it holds for today all the
         same (1.4.6): the day is marked, and the answer gives the doctor sentence."""
         note = _told_note(given)
@@ -541,9 +542,8 @@ class CheckinService:
         clear: Any = False,
         clear_all: Any = False,
     ) -> str:
-        fields = {"feel": feel, "legs": legs, "symptoms": symptoms, "pain": pain}
-        args = {"date": date, **fields, "pain_location": pain_location, "sharp": sharp}
-        args.update(clear=clear, clear_all=clear_all)
+        args = {"date": date, "feel": feel, "legs": legs, "symptoms": symptoms, "pain": pain, "sharp": sharp}
+        args.update(pain_location=pain_location, clear=clear, clear_all=clear_all)
         prep = self._prepare(args)
         return prep if isinstance(prep, str) else self._write(prep)
 
@@ -738,8 +738,8 @@ def register(
     the confirm form's ask (default_confirm). With CHECKIN_FORM=off (cfg.checkin_form False) there is no form at all:
     log_checkin always takes the read-back path. Returns the service."""
     import mcp2_compat
-
     import plan_confirm
+    import tool_answers
 
     store_fn = (lambda: store) if store is not None else (lambda: store_from_config(cfg))
     form = getattr(cfg, "checkin_form", True) is not False
@@ -795,4 +795,5 @@ def register(
     adder(log_checkin, name="log_checkin", description=log_description())
     adder(get_checkins, name="get_checkins", description=GET_DESCRIPTION)
     checkin.configure(svc.record_for, svc.records_between, svc.red_flag_held)
+    tool_answers.REFUSED_LOG["log_checkin"] = svc.refused_call
     return svc

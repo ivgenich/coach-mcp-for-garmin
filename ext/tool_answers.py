@@ -14,6 +14,7 @@ import logging
 
 import daily_status
 import text_hygiene
+import tool_errors
 
 # --- Description notes for upstream tools ---------------------------------------------------------------------
 # What upstream's answers leave unclear, said where the model reads it (claude.ai may not deliver server
@@ -200,24 +201,41 @@ _BAD_INPUT = "Error: Invalid input"  # the model corrects the call and sends it 
 _INTERNAL = "Error: Internal server error"  # it may have failed after the write: no claim about what is stored
 
 
-# Set by plan_tools.register(): log_feedback's own answer to arguments launch.py refused before the tool ran.
+# Set by plan_tools.register() and checkin_tools.register(): refused_call(arguments, detail), the tool's answer to values
+# refused before it ran. It never stores a record.
 REFUSED_LOG: dict = {}
-REFUSED_VALUES = frozenset({"rpe", "pain", "pain_location"})
+REFUSED_VALUES = frozenset({"rpe", "pain", "pain_location", "sharp", "feel"})
+
+
+def sharp_told(arguments):
+    """Whether the arguments of a log tool tell sharp pain: true, or its text "true" (1.4.6). Nothing else counts."""
+    return arguments.get("sharp") is True or arguments.get("sharp") == "true"
 
 
 async def refused_log(name, arguments, argument, result):
     """`result`, launch.py's refusal of `argument` before tool `name` ran (pain 11, a place that is not listed). When the
-    log_feedback call tells sharp pain, the tool answers the values itself instead, since it marks the day and says so."""
+    call tells a red flag, the tool's refused_call() answers instead, since it marks the day and says so."""
     if name not in LOG_TOOLS or not isinstance(arguments, dict):
         return result
-    if arguments.get("sharp") not in (True, "true") and not isinstance(arguments.get("symptoms"), str):
+    if not sharp_told(arguments) and not isinstance(arguments.get("symptoms"), str):
         return result  # no red flag told: the refusal stays as it is
     ask = REFUSED_LOG.get(name)
-    if ask is not None and argument in REFUSED_VALUES and arguments.get("sharp") is True:
+    if ask is not None and argument in REFUSED_VALUES:
+        detail = tool_errors.classify_text(result.content[0].text)[1] or tool_errors.GENERIC_DETAIL
         try:
-            result = _with_text(result, await asyncio.to_thread(ask, dict(arguments)))
+            result = _with_text(result, await asyncio.to_thread(ask, dict(arguments), detail))
         except Exception as exc:  # noqa: BLE001 - the refusal stands without the mark; the class name only
-            logging.getLogger("garmin_ext.plans").warning("a refused log_feedback call: %s", type(exc).__name__)
+            logging.getLogger("garmin_ext.plans").warning("a refused %s call: %s", name, type(exc).__name__)
+    return not_stored(name, arguments, result)
+
+
+async def log_answer(name, arguments, result):
+    """`result` of a tool that ran, as not_stored() gives it. A log_checkin call the SDK refused for a value's type (pain
+    5.5) never reached the tool: the same as refused_log()."""
+    if name == "log_checkin" and getattr(result, "is_error", False):
+        text = getattr((getattr(result, "content", None) or [None])[0], "text", None)
+        if isinstance(text, str) and text.startswith(_BAD_INPUT) and "nothing was stored" not in text:
+            return await refused_log(name, arguments, "pain", result)
     return not_stored(name, arguments, result)
 
 

@@ -172,6 +172,32 @@ def commit_ops(
     }
 
 
+def writes_today(op: Mapping[str, Any], row: Optional[Mapping[str, Any]], today: dt.date) -> bool:
+    """Whether a commit's op would still write or change the session of `today` on Garmin (1.4.6: never on a red-flag
+    day). Not a delete, nor a session already on the calendar as the op has it, nor one done (linked to an activity)."""
+    if op["op"] != "create" or str(op["date"]) != today.isoformat():
+        return False
+    if row is None or row["date_local"] != today:
+        return True
+    done = bool(row.get("linked_activity_id"))
+    return not (done or (row["state"] == "scheduled" and row["dto_hash"] == op["dto_hash"]))
+
+
+def without_today(
+    ops: Sequence[Mapping[str, Any]], rows: Sequence[Mapping[str, Any]], today: dt.date
+) -> List[Mapping[str, Any]]:
+    """A commit's ops without today's new workouts and without the delete of the workout each would have replaced; the
+    delete of a workout replaced earlier (its retired row is stored) stays."""
+    by_key = {str(r["workout_key"]): r for r in rows}
+    left_out = {str(o["key"]) for o in ops if writes_today(o, by_key.get(str(o["key"])), today)}
+    return [
+        o
+        for o in ops
+        if not (str(o["key"]) in left_out and o["op"] == "create")
+        and not (str(o["key"]).split("~")[0] in left_out and o["op"] == "delete" and str(o["key"]) not in by_key)
+    ]
+
+
 def retired_key(rows: Mapping[str, Mapping[str, Any]], key: str, dto_hash: str) -> str:
     """The key a replaced row moves to: "<key>~<hash8>", or "<key>~<hash8>-<n>" when that key already holds a
     row that is not deleted (a day replaced back to an earlier content while that content's old workout is still

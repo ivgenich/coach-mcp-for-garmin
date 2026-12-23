@@ -451,14 +451,15 @@ later that day:
 - `pain_cap`, when there is one, keeps the logged pain, with the same sentence as its `advice_en`. There is no `plan_swap`.
 - Every value stays as it was: `flags`, `in_range`, `recovery`, `load`, `today`, `checkin`, `missing`.
 
-Values refused because one is missing (sharp pain in `log_feedback` with no `rpe`, say) or cannot be stored (`pain` 11, a place
+Values refused because one is missing (sharp pain in `log_feedback` with no `rpe`, say) or cannot be stored (`pain` 11 or 5.5, a place
 that is not listed) store nothing, but the red flag told in them holds for that day all the same (1.4.6); with a date or a
-session that is refused too, it does not. A `clear` by date of the same tool undoes it, for a plan session as well: the
+session that is refused too, it does not. `sharp` sent as the text "true" counts as told; any other text does not. A `clear` by date of the same tool undoes it, for a plan session as well: the
 session's date, or today's when the session is of tomorrow or of longer ago than yesterday. No `clear` removes the flag of a
 stored plan session, and none removes the other tool's.
 
 On such a day `plan_review_week` gives the `red_flag_note`, proposes no swap of today's session (rule A8) and shows no advice beside it; a swap proposed before the flag was logged is refused
-([A8 in detail](training-plan.md#plan-review-rules-v2)); and
+([A8 in detail](training-plan.md#plan-review-rules-v2)); no plan tool writes today's session to Garmin
+([Plan writes on a red-flag day](training-plan.md#plan-writes-on-a-red-flag-day)); and
 `log_checkin`'s `caps` for that date are `["rest"]`. The weekly status reads the stored check-ins and no daily level, so it
 does not change. `rules_version` stays 5 (6 with `RULES_V6=on`): a day without a red flag is decided as before, and
 `level_reason.code` marks the others. A report for an earlier date does not know of the red flag, as before.

@@ -114,6 +114,7 @@ from plan_writes.base import (
     NOTE_REFUSED_CREATES as NOTE_REFUSED_CREATES,
     NOTE_SCOPE as NOTE_SCOPE,
     NOTE_UNKNOWN as NOTE_UNKNOWN,
+    WHY_ONLY_TODAY as WHY_ONLY_TODAY,
     ON_GARMIN as ON_GARMIN,
     QUARANTINE as QUARANTINE,
     RATE as RATE,
@@ -145,6 +146,8 @@ from plan_writes.ops import (
     ordered_sessions as ordered_sessions,
     retired_key as retired_key,
     skip_reason as skip_reason,
+    without_today as without_today,
+    writes_today as writes_today,
     WRITE_ORDER as WRITE_ORDER,
     written_sports as written_sports,
 )

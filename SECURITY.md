@@ -437,11 +437,15 @@ Off by default (`CHECKIN=on`, from 1.3.0). Details a report may depend on:
   with `log_checkin`, a row in `history.meta` (the local install: the same table of its file) remembers it, so a
   correction on the same date does not take the doctor sentence away. It holds two dates (the one it is for, the day it was
   last reported), the kind of record (a plan session, a date, a check-in's pain or a check-in's symptoms) and the first 32 of the account
-  fingerprint's 64 characters; never the pain, its place or a word. It does say that sharp pain, or that symptom group, was logged.
-  `clear` of a date or check-in removes that record's marks, `clear_all` every check-in's, and neither
-  removes a mark of another kind of record. A mark is deleted once both its dates are more than 3 days back, when the
-  next mark is written or by the stores' own retention; `HISTORY_FORGET=yes` drops it with the schema. No
-  rule reads it: level, flags and recommendation do not change.
+  fingerprint's 64 characters; never the pain, its place or a word. A call that is refused for a missing value or one that
+  cannot be stored (`pain` 11 or 5.5) stores no record, but a red flag told in it leaves a mark too (1.4.6), of a kind of
+  its own: refused feedback, a refused check-in's pain or its symptoms. An unclear `sharp`, or a refused date or session, leaves none. It does say that sharp pain, or that symptom group, was logged.
+  `clear` of a date or check-in removes that record's marks and those the same tool's refused calls left for that date,
+  `clear_all` every check-in's, and neither removes a mark of the other tool or of a stored plan session. A mark is deleted once both its dates are more than 3 days back, when the
+  next mark is written or by the stores' own retention; `HISTORY_FORGET=yes` drops it with the schema.
+  Since 1.4.6 the mark decides that day's answer: `get_daily_status` is `red` with `rest` ([A red-flag
+  day](docs/daily-status.md#a-red-flag-day)), and no plan tool writes or changes that day's session on Garmin
+  ([Plan writes on a red-flag day](docs/training-plan.md#plan-writes-on-a-red-flag-day)). `flags` and the measured values do not change.
 - **Daily rules v6 in shadow (1.4.2).** `get_daily_status` also reads the check-ins of the 7 days
   before the report's date, after its own read (since 1.4.5 for its notes too), and on a date a check-in's cap would carry over it
   logs one INFO line per report date: the date, `same` or `differs`, and how many days before the
