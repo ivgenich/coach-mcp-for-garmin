@@ -7,6 +7,58 @@ and so what a MAJOR, MINOR or PATCH release may change:
 [docs/updates.md](docs/updates.md#the-public-api).
 
 ## [Unreleased]
+## [1.4.6] - 2026-12-23
+
+### Added
+
+- For three days after sharp pain, logged with `log_checkin` or `log_feedback`, `get_daily_status` says so and asks for
+  today's check-in (in `symptom_note`). The note changes no level and no cap.
+- Evals: cases S22, S23 and C14 (sharp pain on a green day, in the same chat, in a new one, and the morning after), and the
+  check `server_got`, which fails a trial whose sharp pain never reached the server.
+
+### Changed
+
+- When Garmin does not answer while the server starts (`full` mode), the login is tried again by itself: after 30 s, then
+  after growing pauses of at most 15 minutes (15 minutes to an hour after a rate limit). Before, every Garmin tool failed
+  until a restart, with a text that asked for a new login. Tools now say that Garmin did not answer at the start and that
+  the server keeps trying; `/readyz` stays 503 and adds `"garmin_login":"retrying"`; the setup page says it too. A login
+  that Garmin refuses (401) is not tried again; a 403 or 404 waits as long as a rate limit. While a rate limit stored in the
+  database runs, also one the worker met, neither a start nor a try sends a login. After a 403 or 404 the tools and the setup page add that the owner must sign in
+  again if it lasts longer than a day. `scripts/test-connector.sh`, and so `scripts/deploy-all.py`, says to wait, not to log
+  in. `/healthz` does not change.
+- `scripts/backup.py` asks the service your clone is linked to, not one named `coach-mcp-for-garmin`; `--service` and
+  `DEPLOY_SERVICE` still name another. It first names the project and service it asks, and says when a backup holds
+  nothing. `scripts/setup.sh` asks for no login while the server retries Garmin.
+- The local install's "Garmin login missing or expired" error gives the whole `uvx` command to run.
+- On a day sharp pain or a check-in's `chest_fever_aches` was logged, no field of `get_daily_status` reads as a go-ahead,
+  also after a correction: `level` is `red` (`level_reason.code` `red_flag_logged`), `recommendation` is `rest` with the
+  doctor sentence, and no milder cap or `plan_swap` stands beside it. The values and flags stay, and `red_flag_note` now
+  comes on every such day. Other days do not change, so `rules_version` stays 5.
+- On such a day `plan_review_week` gives the `red_flag_note`, whatever session today has, with no swap for today and no
+  advice beside it. A swap of today's session proposed before the flag was logged is refused by `plan_apply_changes` and
+  `plan_preview` (`accept_changes`), with the note; later days' changes go through. `log_checkin`'s
+  `caps` are `["rest"]`, and `race_note` is left out.
+- On such a day `plan_commit` does not write today's session, also with a token from before the flag: it answers `refused`
+  (`red_flag`) with the note, and a new `plan_preview` gives a token for the later days. `plan_activate` says the note first.
+- Sharp pain told in a `log_feedback` or `log_checkin` call that is refused for a missing value (no effort, say) or for one
+  that cannot be stored (pain 11 or 5.5, an unlisted place, `sharp` as the text "true") holds for the day all the same; a `clear` by date undoes it, and the
+  answer to a `clear` says whether a red flag still holds. The refusal gives the
+  doctor sentence, says what was not stored and how to keep the pain. A check-in form that is declined or not answered gives the sentence too.
+- `get_daily_status` says `unchecked_note` when Garmin names no account, where it read as "no red flag".
+- A sharp or worsening pain the athlete asks to log, or tells in answer to Claude's own question about pain, is stored in
+  the same turn, as told, with no read-back or yes first, in every text Claude reads (tool descriptions, the coach Project,
+  the skills). The Project's text asked for a yes, and in 12 of
+  30 paid trials the sharp pain never reached the server. Paste `recipes/coach-project/instructions.md` into your Project again.
+- The coach Project and the skills that pass on the day's recommendation or the plan's weekly review say `red_flag_note` first.
+- The texts say that "it's gone now" is a correction, never `clear` (which lifts the day's red flag), and that a sharp pain with
+  no effort number goes to `log_checkin` at once.
+
+### Fixed
+
+- A stored rate limit that no server can have set (over 20 minutes for live calls, from a broken row or clock) no longer
+  keeps the tools and the login out.
+- `log_feedback` and `log_checkin` say "Nothing was stored." when a call fails, with the doctor sentence when it reported
+  sharp pain or `chest_fever_aches`.
 
 ## [1.4.5] - 2026-12-23
 

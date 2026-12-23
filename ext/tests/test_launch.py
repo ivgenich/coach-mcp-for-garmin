@@ -1597,7 +1597,7 @@ class LoginFailed(RealServerCase):
         (result,) = call_tools(server, "legacy", [("get_daily_status", {})])
         (text,) = [block.text for block in result.content]
         self.assertTrue(text.startswith("Error: Garmin login missing or expired. "))
-        self.assertIn("run coach-garmin-login in a terminal", text)
+        self.assertTrue(text.endswith(" coach-garmin-login"), text)
         self.assertNotIn("garmin-mcp-auth", text)
 
     def test_a_plain_stdio_launch_keeps_the_hosted_login_text(self):

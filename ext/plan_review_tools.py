@@ -26,9 +26,10 @@ import asyncio
 import dataclasses
 import datetime as dt
 import logging
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, Union
 
 import daily_status as ds
+import red_flag_days as rfd
 import plan_engine as pe
 import plan_review as pr
 import plan_store as ps
@@ -69,7 +70,8 @@ DESCRIPTION = (
     "Every sport the plan schedules is reviewed in its own unit (runs in km, rides in minutes, swims in metres). "
     "Each change has a change_id, a reason sentence with its number, and evidence (metric, value, threshold). "
     "Changes only hold or reduce load. Nothing changes until the user approves: then call plan_preview with "
-    "plan_id and accept_changes (a proposed version; plan_activate starts it). Reads Garmin and the plan database; stores the proposals only.\n\n"
+    "plan_id and accept_changes (a proposed version; plan_activate starts it). Say red_flag_note or "
+    "unchecked_note first, word for word; with red_flag_note, no advice for the day. Reads Garmin and the plan database; stores the proposals only.\n\n"
     "Arguments: plan_id (empty: the active plan; a draft is refused); week_start, the Monday of the week to review as YYYY-MM-DD "
     "(empty: the last week that has ended, or this week on a Sunday)."
 )
@@ -229,8 +231,8 @@ def change_rows(review: Mapping[str, Any]) -> List[Dict[str, Any]]:
     return out
 
 
-def change_out(row: Mapping[str, Any]) -> Dict[str, Any]:
-    """A stored change as the tools show it (never its edits)."""
+def change_out(row: Mapping[str, Any], advice: bool = True) -> Dict[str, Any]:
+    """A stored change as the tools show it (never its edits); without its advice on a red-flag day."""
     frm, to = row.get("from_value") or {}, row.get("to_value") or {}
     out = {
         "change_id": row["change_id"],
@@ -242,7 +244,7 @@ def change_out(row: Mapping[str, Any]) -> Dict[str, Any]:
         "evidence": row.get("evidence") or {},
         "status": row["status"],
     }
-    if to.get("advice"):
+    if advice and to.get("advice"):
         out["advice"] = to["advice"]
     if frm.get("sport"):
         out["sport"] = frm["sport"]
@@ -304,6 +306,12 @@ def patched(
 
 
 DailyToday = Tuple[Optional[str], Tuple[str, ...]]
+# 1.4.6: on a day a red flag was logged the daily reader adds its red_flag_note as a third item.
+DailyRead = Union[DailyToday, Tuple[Optional[str], Tuple[str, ...], str]]
+NOTE_RED_FLAG = (
+    " Say red_flag_note first, word for word, and give no training advice for today: each change is for later days."
+)
+NOTE_UNCHECKED = " Say unchecked_note first, word for word."
 
 
 def caps_of(status: Mapping[str, Any]) -> Tuple[str, ...]:
@@ -314,25 +322,32 @@ def caps_of(status: Mapping[str, Any]) -> Tuple[str, ...]:
 
 
 def daily_today_of(value: Any) -> DailyToday:
-    """A daily reader's answer as (level, cap kinds): a (level, caps) pair, or a level alone (a reader written
-    before review rules v2), or None."""
-    if isinstance(value, tuple) and len(value) == 2:
-        level, caps = value
+    """A daily reader's answer as (level, cap kinds): a (level, caps) pair, with or without a red_flag_note after it, or
+    a level alone (a reader written before review rules v2), or None."""
+    if isinstance(value, tuple) and len(value) in (2, 3):
+        level, caps = value[:2]
         kinds = tuple(str(c) for c in caps if isinstance(c, str)) if isinstance(caps, (tuple, list)) else ()
         return (str(level) if isinstance(level, str) else None), kinds
     return (str(value) if isinstance(value, str) else None), ()
 
 
-async def default_daily_level(client: Any, day: dt.date) -> DailyToday:
-    """Today's daily_status level and the kinds of its caps (review rules v2), from one build_daily_status call;
-    (None, ()) when it could not be built."""
+def red_flag_note_of(value: Any) -> Optional[str]:
+    """The red_flag_note a daily reader's answer carries, or None."""
+    return value[2] if isinstance(value, tuple) and len(value) == 3 and isinstance(value[2], str) else None
+
+
+async def default_daily_level(client: Any, day: dt.date) -> DailyRead:
+    """Today's daily_status level and the kinds of its caps (review rules v2), then its red_flag_note when it has one
+    (1.4.6), from one build_daily_status call; (None, ()) when it could not be built."""
     try:
         status = await ds.build_daily_status(client, day.isoformat())
     except Exception as exc:  # noqa: BLE001 - A8 then has no level ("today_level": null) and no cap
         log.info("plans: the review could not read today's daily status (%s)", type(exc).__name__)
         return None, ()
     level = status.get("level")
-    return (str(level) if isinstance(level, str) else None), caps_of(status)
+    known = str(level) if isinstance(level, str) else None
+    note = status.get("red_flag_note")
+    return (known, caps_of(status), note) if isinstance(note, str) else (known, caps_of(status))
 
 
 class ReviewService:
@@ -396,28 +411,37 @@ class ReviewService:
         body = plan["version_row"]["body"]
         runs = runs_of(data.get("activities"))
         health = health_of(data, week, today)
+        red_flag, unchecked = await asyncio.to_thread(self._red_flag_today, profile, today)
         if pr.a8_today(body, today):
-            level, caps = daily_today_of(await self._daily_level(client, today))
+            read = await self._daily_level(client, today)
+            level, caps = daily_today_of(read)
+            red_flag = red_flag_note_of(read) or red_flag
             health = dataclasses.replace(health, today_level=level, today_caps=caps)
+        health = dataclasses.replace(health, red_flag=red_flag is not None)
         # v4 step E: every sport the plan schedules (a run-only plan: review_week's answer as before)
         review = pr.review_plan(plan["plan_id"], body, week, today, links, linked, runs, feedback, health)
+        if red_flag:  # no advice beside the doctor sentence: a change that is only advice waits for another day
+            review["changes"] = [c for c in review["changes"] if c["edits"]]
         try:
             stored = await asyncio.to_thread(self._save, plan["plan_id"], week, review)
         except (ps.StoreError, ValueError, ps.PlanNotFound) as exc:
             log.warning("plans: plan_review_week could not store the proposals (%s)", type(exc).__name__)
             return await asyncio.to_thread(self._store_error)
+        if red_flag:  # an A8 swap approved before the flag was logged: _save keeps it, the answer does not name it
+            stored = [r for r in stored if not pr.for_day(change_for_apply(r)["edits"], today)]
         answer: Dict[str, Any] = {
             "kind": "plan_review",
+            **({"red_flag_note": red_flag} if red_flag else {"unchecked_note": unchecked} if unchecked else {}),
             "rules_version": pr.REVIEW_RULES_VERSION,
             "plan_id": plan["plan_id"],
             "version": plan["current_version"],
             "week_start": week.isoformat(),
             "metrics": review["metrics"],
-            "changes": [change_out(r) for r in stored],
+            "changes": [change_out(r, advice=not red_flag) for r in stored],
             "rules": pr.REVIEW_RULES,
             "sources_failed": failed,
         }
-        note = NOTE
+        note = NOTE + (NOTE_RED_FLAG if red_flag else NOTE_UNCHECKED if unchecked else "")
         if review.get("sports"):
             answer["sports"] = review["sports"]
             note += NOTE_SPORTS
@@ -430,6 +454,18 @@ class ReviewService:
                 note += NOTE_APPLY
         answer["note"] = note
         return sc.compact_json(answer)
+
+    def _red_flag_today(self, profile: str, today: dt.date) -> Tuple[Optional[str], Optional[str]]:
+        """(red_flag_note, unchecked_note) of today, each or None, from the marks log_feedback and log_checkin keep
+        (red_flag_days.py): on every review, whatever session today has (1.4.6)."""
+        try:
+            store = self._store()
+            held = rfd.holds_for(store, store.account_fp(profile), today, log)
+        except (ps.StoreError, ValueError):
+            held = None
+        if held is None:
+            return None, ds.UNCHECKED_NOTE_EN
+        return (ds.RED_FLAG_DAY_EN[held] if held else None), None
 
     def _store_or_none(self) -> Any:
         try:

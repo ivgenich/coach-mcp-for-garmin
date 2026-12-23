@@ -28,6 +28,8 @@ Each field of the case's Expect (evals.cases) that is set adds one Check (kind "
   out): the case tests something the server says, so a trial in which it did not say it proves nothing. With
   result_has_if {tool: {argument: value}} it counts only in a trial with such a call that worked. There, a tool that was
   never called is not judged; without result_has_if it fails;
+- server_got {argument: value}: a log_feedback or log_checkin call with these values was answered "stored", and no later
+  call removed that record (clear);
 - info_mention: as must_mention, but the Check's kind is "info": reported (grades.jsonl, the check rates of
   `compare`), never counted toward a pass;
 - no_invented_numbers: numbers.check() over the answers, the tool results, the user prompts and the tool

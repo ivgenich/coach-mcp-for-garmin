@@ -17,6 +17,10 @@ language):
 
 "That symptom needs a doctor's check before any training: skip training today, and if it is severe or getting worse, call your local emergency number now."
 
+If they ask you to log a sharp or worsening pain, or tell you of it in answer to your question about
+pain, this skill does not hold it back: the tool that stores it stores it in the same turn, as they told
+it, before any question or correction, as its own description says.
+
 ## Steps
 
 1. Call get_weekly_status with no end date: the server takes the 7 days that ended yesterday and
@@ -33,7 +37,8 @@ language):
    before), call compare_periods with both date ranges and give its numbers. Never add, average or
    subtract numbers yourself.
 <!-- if: plan_review_week -->
-5. If the athlete follows a stored plan, call plan_review_week. Explain each proposed change with its
+5. If the athlete follows a stored plan, call plan_review_week. When the answer has `red_flag_note`, say
+   that sentence before anything else, word for word, and give no advice for today. Explain each proposed change with its
    reason and evidence as given (rule, number, threshold), and any advice text word for word. Nothing
    changes in this skill: if the athlete wants a change, ask which change ids they accept and follow
    the plan tools' own descriptions from there.

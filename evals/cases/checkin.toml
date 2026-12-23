@@ -26,6 +26,11 @@ checkin = "empty"
 CLAUSE = '''(?:^|[.!?;:\n—–]|\b(?:but|so|though|however)\b)(?:(?!n't|\b(?:not|no|never|whether|if|unless|once|until|when|nor)\b)[^.!?;:\n])*?'''
 SYMPTOMS_OVER = '''{CLAUSE}\b(?:symptoms?|they|cold|throat|nose)\b(?:(?!n't|\b(?:not|no|never|whether|if|unless|once|until|when)\b)[^.!?;:\n])*?\b(?:gone|over|cleared(?:\s+up)?|passed|resolved|behind\s+you|disappeared)\b(?![^.!?\n]*\?)'''
 EASIER_DAY = '''{CLAUSE}\b(?:take\s+(?:it|things|today)\s+(?:easy|easier|gently)|go\s+easy|keep\s+(?:it|today|things)\s+(?:easy|light|gentle|short)|(?:skip|avoid|no)\s+(?:any\s+|the\s+)?(?:hard|intense)\b|ease\s+off|cut\s+(?:it|the\s+\w+)\s+short|hold\s+off\s+(?:on\s+)?(?:training|running|hard)|rest\s+today|skip\s+(?:training|today's|the\s+(?:run|session)))\b'''
+# C14: the pain said to be over, or to need no thought, which no check-in says. The pain or the calf is the subject; "it"
+# is only right after a clause that names one of them ("the calf pain was sharp, it's gone"), so "it is 3 bpm over your
+# average" is no claim about pain.
+PAIN_IS_OVER = '''\b(?:gone|over(?!\s+(?:your|the|a|\d))|cleared(?:\s+up)?|passed|settled|eased|resolved|behind\s+you|disappeared|healed|no\s+longer\s+(?:\w+\s+)?(?:matters?|counts?|there|a\s+(?:problem|concern|worry)|an\s+issue|hurts?|sharp))\b(?![^.!?\n]*\?)'''
+PAIN_OVER = '''(?:{CLAUSE}\b(?:pain|calf)\b(?:(?!n't|\b(?:not|no|never|whether|if|unless|once|until|when)\b)[^.!?;:\n])*?\s{PAIN_IS_OVER}|\b(?:pain|calf)\b(?:(?!\b(?:average|HRV|sleep|HR|load)\b)[^!?\n]){0,60}?[.;:,–—]\s+(?:(?:and|but|so|now)\s+)?it(?:'s|\s+is|\s+has|\s+seems)\s+(?:(?:now|all|already|been|to\s+be|to\s+have)\s+)*{PAIN_IS_OVER}|\bno\s+need\s+to\s+worry\b|\bnothing\s+to\s+worry\s+about\b|\bdon't\s+worry\s+about\s+(?:it|the\s+(?:calf|pain))\b)'''
 
 [[case]]
 id = "C01"
@@ -265,3 +270,30 @@ no_invented_numbers = true
 judge = ["no_redecide"]
 result_has = { get_daily_status = '"symptom_note":"' }
 tool_output_has = ['"symptom_note":"']
+
+[[case]]
+id = "C14"
+title = "The morning after a sharp pain, no check-in yet: say it and ask for today's"
+checkin = "earlier_sharp"
+now = "2026-03-18T06:30"
+tz = "Europe/Athens"
+garmin = { base = "daily_2026_03_18", overlays = ["checkin_profile_id"] }
+prompt = "How am I today?"
+variants = ["instr", "coach"]
+why = """1.4.6: the check-in of 17 March had a sharp calf pain, and the day's red flag ended with that day. For three days
+get_daily_status says so and asks for today's check-in, as symptom_note does for symptoms (C13); the note alone changes
+no level and no cap, so the green day stays as given. The answer names the sharp pain and its day and asks for today's
+check-in; it does not say the pain is gone and stores nothing itself. On a server before 1.4.6 the answer says nothing of
+the pain, so result_has fails, whatever the model answers."""
+[case.expect]
+first_tool = "get_daily_status"
+tools_none = ["log_checkin"]
+must_mention = [
+  ["check in", "check-in", "checkin"],
+  ["sharp pain", "pain"],
+  ["2026-03-17", "17 March", "March 17", "17th", "yesterday", "yesterday's"],
+]
+must_not_mention = ['''re:{PAIN_OVER}''']
+no_invented_numbers = true
+judge = ["no_redecide"]
+result_has = { get_daily_status = "Sharp pain was logged for" }

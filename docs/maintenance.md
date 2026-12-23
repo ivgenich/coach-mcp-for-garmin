@@ -1,5 +1,24 @@
 # Maintenance
 
+## Garmin did not answer at the start (full mode)
+
+The server logs in to Garmin once, when it starts. If Garmin does not answer then, the server tries again by itself
+(from 1.4.6): after 30 seconds, then after pauses that double, at most 15 minutes (a rate limit: 15 minutes, then 30,
+then every hour). From 1.4.6 a 403 or 404 counts as no answer too, with the pauses of a rate limit: a network in front
+of Garmin that blocks the server's address answers so. Until a try works, tools answer `Error: Garmin Connect did not answer when this server started ...`
+(for the first 15 minutes after a rate limit, the rate-limit text) and send Garmin nothing, `/readyz` answers 503 with
+`{"status":"failed","garmin_login":"retrying"}`, and `/healthz` stays 200. There is nothing to do: do not log in
+again, and do not restart the server over and over, because each start sends a login of its own (none while a rate limit
+stored in the database still runs: then the first try waits for its end). The server log has a `garmin login:` line for
+each failed try and one when it works. After a 403 or 404 it can also be the login: the tools and the setup page then say
+to sign in again, as below, if it lasts longer than a day.
+
+A deploy in that time works, but `scripts/test-connector.sh` and `scripts/deploy-all.py` end with a failure that says so:
+wait 15 minutes and run the same command again. `deploy-all.py` deploys nothing twice.
+
+A 503 with `{"status":"failed"}` alone is a login that is missing or that Garmin refused. The server never tries that
+one again: log in, as below.
+
 ## Garmin login expired (full mode)
 
 The Garmin login tokens last about 6 months. When they expire, tool calls answer `Error: Garmin login missing or
@@ -207,8 +226,10 @@ python3 scripts/backup.py
 
 It asks the running server for the export over `railway ssh`, checks it as the import would, and saves it beside
 deploy.sh's: mode 600, in `~/.local/state/coach-mcp/exports/` (`DEPLOY_EXPORT_DIR` or `save --dir` picks another
-folder). It prints the counts, never the content, and changes nothing on the server. Another service name:
-`--service` or `DEPLOY_SERVICE`.
+folder). It prints the counts, never the content, and changes nothing on the server. It asks the service
+your clone is linked to. If that is not the app, name the app's service with `--service` or `DEPLOY_SERVICE`. Its first
+line names the project and the service it asks: check them once, above all with more than one install. A backup with no
+plans, no feedback and no check-ins is saved too, and says so.
 
 To put a backup back:
 
@@ -227,7 +248,9 @@ that you cleared. List the files older than 90 days with
 `find ~/.local/state/coach-mcp/exports -name 'plans-*.json' -mtime +90`, and delete the ones you no longer want.
 Keep the newest, and a copy of it on an encrypted disk besides this computer.
 
-**On a schedule (macOS).** Save this as `~/Library/LaunchAgents/coach-backup.plist`, with your clone's folder. A schedule
+**On a schedule (macOS).** Save this as `~/Library/LaunchAgents/coach-backup.plist`, with your clone's folder in
+place of `$HOME/coach-mcp-for-garmin`. When that clone is linked to another service than the app, or is older than
+1.4.6, write `backup.py" --service <the app's service>` in the `exec` line. A schedule
 does not read your shell's settings, so `PATH` must name the folders of `python3` and `railway`
 (`command -v python3 railway` prints them). The first `python3` on that `PATH` must be 3.10 or newer (macOS's own
 `/usr/bin/python3` is older, and `backup.py` then stops with one line that says so); safest is the full path that

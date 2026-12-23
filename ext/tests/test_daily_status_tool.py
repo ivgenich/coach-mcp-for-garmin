@@ -330,8 +330,26 @@ class Tool(unittest.TestCase):
         # 1.4.1 (review D4): the sentence word for word, and no cause named, as the Project and the skills say.
         self.assertIn('name no cause and say word for word: "' + ds.RED_FLAG_REFERRAL_EN + '"', ds.RED_FLAG_NOTE)
         # 1.4.5 (evals S17, S18): stored as told, so the server has a red flag to hold before a "pain 0" comes.
-        self.assertIn("Asked to log sharp or worsening pain: sentence first, then store it as told", ds.RED_FLAG_LOG)
-        self.assertIn("before any correction", ds.RED_FLAG_LOG)
+        self.assertIn("sentence first, store as told at once", ds.RED_FLAG_LOG)
+        # "Gone" is a correction; clear lifts the day's red flag and is for a mistaken entry only.
+        self.assertTrue(ds.RED_FLAG_LOG.endswith('"Gone now": correct, never clear.'))
+        # 1.4.6 (S16-S18 with the coach Project): at once, since a chat that ends on "shall I?" loses the report.
+        self.assertIn("no yes needed", ds.RED_FLAG_LOG)
+        # The answer to Claude's own question counts too; pain only mentioned does not.
+        self.assertTrue(ds.RED_FLAG_LOG.startswith("Sharp or worsening pain to log or told when you ask: "))
+
+    def test_a_sharp_pain_with_no_effort_goes_to_the_check_in(self):
+        """1.4.6: log_feedback refuses a first call without rpe, so both its texts name the tool that takes the pain."""
+        import plan_tools as pt
+
+        self.assertIn(
+            "Sharp pain, no rpe yet: log_checkin at once if listed, then ask the effort.", pt.FEEDBACK_DESCRIPTION
+        )
+        self.assertIn("(sharp pain without: log_checkin if listed, then ask)", pt.ACTIVITY_DESCRIPTION)
+        self.assertIn("(a mistaken entry only)", pt.FEEDBACK_DESCRIPTION)
+        self.assertIn("removes a mistake", pt.ACTIVITY_DESCRIPTION)
+        for text in (pt.FEEDBACK_DESCRIPTION, pt.ACTIVITY_DESCRIPTION):
+            self.assertLess(len(text), 2048)
 
     def test_systemic_first_failure_is_error_text(self):
         # The tool answers "Error: <source phrase>" and makes no other Garmin call.

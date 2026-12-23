@@ -1,15 +1,20 @@
-"""What launch.py's server adds to upstream's tools: description notes and answer additions.
+"""What launch.py's server adds to upstream's tools: description notes and answer additions; and what it adds to
+a failed call of the two tools that log what the athlete says (not_stored()).
 
 ReadOnlyFastMCP.add_tool() (launch.read_only_server_class) ends the description of each tool in TOOL_NOTES
 with its note, and call_tool() hands every successful upstream answer to clean_texts(): text_hygiene's clean,
-then the fields of ANSWER_ADDITIONS. Standard library and text_hygiene only.
+then the fields of ANSWER_ADDITIONS. Standard library, text_hygiene and daily_status's fixed texts only.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 
+import daily_status
 import text_hygiene
+import tool_errors
 
 # --- Description notes for upstream tools ---------------------------------------------------------------------
 # What upstream's answers leave unclear, said where the model reads it (claude.ai may not deliver server
@@ -184,3 +189,83 @@ def clean_texts(texts, name=None):
     if cleaned and cleaned[0] is not None and name in ANSWER_ADDITIONS:
         cleaned[0] = add_to_answer(name, cleaned[0])
     return cleaned
+
+
+# --- A failed call of log_feedback or log_checkin (1.4.6) -----------------------------------------------------
+# Without a Garmin login or a database these tools answered only why ("Garmin login missing or expired. ..."), so the
+# model could not tell that the report was lost, and a sharp pain in the call got no doctor sentence.
+LOG_TOOLS = frozenset({"log_checkin", "log_feedback"})
+NOT_STORED = "Nothing was stored."
+_FAILED = ("Error: ", "No data: ")
+_BAD_INPUT = "Error: Invalid input"  # the model corrects the call and sends it again: only a red flag adds to it
+_INTERNAL = "Error: Internal server error"  # it may have failed after the write: no claim about what is stored
+
+
+# Set by plan_tools.register() and checkin_tools.register(): refused_call(arguments, detail), the tool's answer to values
+# refused before it ran. It never stores a record.
+REFUSED_LOG: dict = {}
+REFUSED_VALUES = frozenset({"rpe", "pain", "pain_location", "sharp", "feel"})
+
+
+def sharp_told(arguments):
+    """Whether the arguments of a log tool tell sharp pain: true, or its text "true" (1.4.6). Nothing else counts."""
+    return arguments.get("sharp") is True or arguments.get("sharp") == "true"
+
+
+async def refused_log(name, arguments, argument, result):
+    """`result`, launch.py's refusal of `argument` before tool `name` ran (pain 11, a place that is not listed). When the
+    call tells a red flag, the tool's refused_call() answers instead, since it marks the day and says so."""
+    if name not in LOG_TOOLS or not isinstance(arguments, dict):
+        return result
+    if not sharp_told(arguments) and not isinstance(arguments.get("symptoms"), str):
+        return result  # no red flag told: the refusal stays as it is
+    ask = REFUSED_LOG.get(name)
+    if ask is not None and argument in REFUSED_VALUES:
+        detail = tool_errors.classify_text(result.content[0].text)[1] or tool_errors.GENERIC_DETAIL
+        try:
+            result = _with_text(result, await asyncio.to_thread(ask, dict(arguments), detail))
+        except Exception as exc:  # noqa: BLE001 - the refusal stands without the mark; the class name only
+            logging.getLogger("garmin_ext.plans").warning("a refused %s call: %s", name, type(exc).__name__)
+    return not_stored(name, arguments, result)
+
+
+async def log_answer(name, arguments, result):
+    """`result` of a tool that ran, as not_stored() gives it. A log_checkin call the SDK refused for a value's type (pain
+    5.5) never reached the tool: the same as refused_log()."""
+    if name == "log_checkin" and getattr(result, "is_error", False):
+        text = getattr((getattr(result, "content", None) or [None])[0], "text", None)
+        if isinstance(text, str) and text.startswith(_BAD_INPUT) and "nothing was stored" not in text:
+            return await refused_log(name, arguments, "pain", result)
+    return not_stored(name, arguments, result)
+
+
+def _with_text(result, text):
+    """A copy of `result` whose first block is `text`; its structured form too when it held the old text."""
+    first = result.content[0]
+    update: dict = {"content": [first.model_copy(update={"text": text}), *result.content[1:]]}
+    structured = result.structured_content
+    if isinstance(structured, dict) and structured.get("result") == first.text:
+        update["structured_content"] = {**structured, "result": text}
+    return result.model_copy(update=update)
+
+
+def not_stored(name, arguments, result):
+    """`result`, and when it is a failed call of a tool in LOG_TOOLS that had something to store: its text ends with
+    NOT_STORED, and with the doctor sentence when the call reports a red flag, each unless the text says it already."""
+    if name not in LOG_TOOLS or not isinstance(arguments, dict):
+        return result
+    if arguments.get("clear") or arguments.get("clear_all"):
+        return result
+    blocks = getattr(result, "content", None) or [None]
+    text = getattr(blocks[0], "text", None)
+    if not isinstance(text, str) or not text.startswith(_FAILED):
+        return result
+    flag = daily_status.red_flag_told(arguments)
+    if text.startswith(_BAD_INPUT) and not flag:
+        return result
+    said = text
+    if not text.startswith(_INTERNAL) and "nothing was stored" not in text.lower():
+        said += " " + NOT_STORED
+    if flag and daily_status.RED_FLAG_REFERRAL_EN not in text:
+        said += " " + flag
+    return result if said == text else _with_text(result, said)

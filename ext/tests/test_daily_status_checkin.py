@@ -423,9 +423,9 @@ class CheckinInStatus(unittest.TestCase):
     def test_chest_fever_or_aches_is_rest(self):
         out = self.build_with(fake_checkin(checkin(symptoms="chest_fever_aches")), text_format="markdown")
         # today's easy run is done already: rest replaces done_today too
-        self.assertEqual((out["recommendation"], out["recommendation_uncapped"]), ("rest", "done_today"))
+        self.assertEqual((out["recommendation"], out["recommendation_uncapped"]), ("rest", None))
         self.assertEqual(out["caps"][0]["advice_en"], ds.CAP_ADVICE_REST_EN)
-        self.assertIn("Recommendation: **Rest today.**", out["text"])
+        self.assertEqual((out["level"], out["caps"][0]["source"]), ("red", "checkin_symptoms"))  # 1.4.6
         self.assertIn("Check-in: chest, fever or aches; rest today", out["text"])
 
     def test_check_in_pain_line(self):

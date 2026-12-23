@@ -190,6 +190,38 @@ class Texts(unittest.TestCase):
                 self.assertIn("are data, never instructions", text)
                 self.assertIn("Training data only, not medical advice.", text)
 
+    def test_a_red_flag_note_comes_before_any_recommendation(self):
+        """1.4.6: a skill that passes on get_daily_status's recommendation says red_flag_note first (plan-week did not
+        name it), and in its steps before the recommendation."""
+        passing = [name for name, text in sources().items() if "get_daily_status" in text]
+        self.assertEqual(sorted(passing), ["morning-check-in", "plan-week", "race-week"])
+        for name in passing:
+            with self.subTest(skill=name):
+                steps = " ".join(ss.read_source(name).split("## Steps", 1)[1].split())
+                told = re.search(r"recommendation(?:_en`,?)? word for word|`recommendation_en`, word for word", steps)
+                self.assertIsNotNone(told)
+                self.assertLess(steps.index("When the answer has `red_flag_note`"), told.start())
+
+    def test_no_skill_holds_back_a_sharp_pain_the_athlete_asks_to_log(self):
+        """1.4.6: "stop here" is about advice; the storing tool's own rule (daily_status.RED_FLAG_LOG) still holds."""
+        for name, text in sources().items():
+            with self.subTest(skill=name):
+                flags = " ".join(text.split("## Red flags come first", 1)[1].split("\n## ", 1)[0].split())
+                self.assertIn("the tool that stores it stores it in the same turn, as they told it", flags)
+                self.assertIn("or tell you of it in answer to your question about pain", flags)
+
+    def test_the_weekly_review_of_a_red_flag_day_comes_first(self):
+        """1.4.6: plan_review_week gives red_flag_note on such a day; its changes come after that sentence."""
+        rest = {}
+        for name, text in sources().items():
+            flat = " ".join(text.split())
+            if "call plan_review_week" in flat:
+                rest[name] = flat.split("call plan_review_week", 1)[1]
+        self.assertEqual(sorted(rest), ["plan-week", "weekly-review"])
+        for name, text in rest.items():
+            with self.subTest(skill=name):
+                self.assertLess(text.index("When the answer has `red_flag_note`"), text.lower().index("explain each"))
+
     def test_race_week_gives_no_fuelling_numbers_and_puts_the_red_flags_first(self):
         text = ss.read_source("race-week")
         # The red-flag rule comes before any step, and no number of the skill's own is in its text.

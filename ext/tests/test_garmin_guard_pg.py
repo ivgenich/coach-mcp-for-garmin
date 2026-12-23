@@ -327,6 +327,19 @@ class PgOnFake(unittest.TestCase):
         a.clear_cooldown("login")
         self.assertEqual(b.get_cooldown(), (None, None), "the row is the truth, not b's old copy")
 
+    def test_live_mode_can_read_the_row_itself(self):
+        s = self.make(live=True)
+        s.get_cooldowns()  # the copy is fresh, so the next call does not look
+        time.sleep(0.05)
+        g.PgSharedState("x", TZ, clock=self.clock, connect=self.db.connect).set_cooldown(NOON + 10, "rate_limited")
+        self.assertEqual(s.get_cooldowns(), {})
+        self.assertEqual(s.read_cooldowns(), {"rate_limited": NOON + 10})
+        self.clock.advance(10)
+        self.assertEqual(s.read_cooldowns(), {})
+        self.db.fail = True
+        with self.assertRaises(ConnectionError):
+            s.read_cooldowns()
+
     def test_live_mode_logs_once_without_the_error_text(self):
         s = self.make(live=True)
         self.db.fail = True

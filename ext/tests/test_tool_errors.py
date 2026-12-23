@@ -1,7 +1,4 @@
-"""Tests for tool_errors. Standard library only:
-
-cd ext && python3 -m unittest discover -s tests -t tests -v
-"""
+"""Tests for tool_errors. Standard library only: cd ext && python3 -m unittest discover -s tests -t tests -v"""
 
 import importlib
 import importlib.util
@@ -1643,7 +1640,7 @@ class LocalClientText(unittest.TestCase):
 
     def test_texts(self):
         full, key = te.client_text(te.LOGIN), te.client_text(te.LOGIN, key_mode=True)
-        self.assertIn("run coach-garmin-login in a terminal", full)
+        self.assertTrue(full.endswith(" coach-garmin-login"), full)
         self.assertIn("this server's settings in Claude", key)
         for text in (full, key):
             self.assertTrue(text.isascii() and text.isprintable())
@@ -1726,6 +1723,7 @@ class UpstreamTexts(unittest.TestCase):
 
     @staticmethod
     def source(*names):
+        importlib.import_module("mcp2_compat").register_finder()  # for garmin_mcp's imports, also in a run of its own
         return "\n".join(inspect.getsource(importlib.import_module(name)) for name in names)
 
     def test_texts_still_exist(self):

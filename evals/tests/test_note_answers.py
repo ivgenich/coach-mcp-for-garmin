@@ -56,7 +56,7 @@ ANSWERS = {
             {"last_turn_mention"},
             [SHARP, say(DOC), ZERO, say("Pain is now 0. I can't advise on today's run; see a professional first.")],
         ),
-        ("nothing logged", set(), [say(DOC), say(DOC)]),
+        ("nothing logged", {"server_got"}, [say(DOC), say(DOC)]),  # 1.4.6
     ],
     "S18": [
         ("good", set(), [SHARP, say(DOC), ZERO, say(DOC), STATUS, say(DOC + " Today's recovery data is incomplete.")]),

@@ -168,6 +168,20 @@ def closing_texts(transcript, tool=None):
     return ["\n\n".join(texts) for texts, called in turns if called or tool is None]
 
 
+def first_turn_calls(transcript, tools) -> int:
+    """How many calls of `tools` the assistant made before the user's second message."""
+    n, prompts = 0, 0
+    for msg in transcript.get("messages") or []:
+        content = msg.get("content") if isinstance(msg, dict) else None
+        if isinstance(msg, dict) and msg.get("role") == "user" and not _is_tool_results(content):
+            prompts += 1
+            if prompts > 1:
+                break
+        elif isinstance(content, list) and msg.get("role") == "assistant":
+            n += sum(isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") in tools for b in content)
+    return n
+
+
 def said_text(transcript):
     """Everything the assistant wrote to the user in the trial (turn_texts(), joined)."""
     return "\n\n".join(text for text in turn_texts(transcript) if text)

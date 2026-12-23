@@ -107,12 +107,15 @@ from plan_tools.texts import (
     NOTE_HOLD as NOTE_HOLD,
     NOTE_HELD as NOTE_HELD,
     NOTE_HOLD_SHARP as NOTE_HOLD_SHARP,
+    NOTE_KEEP_PAIN as NOTE_KEEP_PAIN,
+    NOTE_KEEP_PAIN_CHECKIN as NOTE_KEEP_PAIN_CHECKIN,
     NOTE_LINKS as NOTE_LINKS,
     NOTE_NEWER as NOTE_NEWER,
     NOTE_NO_CHANGE as NOTE_NO_CHANGE,
     NOTE_NO_OVERRIDE as NOTE_NO_OVERRIDE,
     NOTE_NOT_SAVED as NOTE_NOT_SAVED,
     NOTE_PROPOSED as NOTE_PROPOSED,
+    NOTE_RED_FLAG_TODAY as NOTE_RED_FLAG_TODAY,
     NOTE_RULES as NOTE_RULES,
     NOTE_STORED as NOTE_STORED,
     OWN_PREFIX as OWN_PREFIX,
@@ -254,6 +257,7 @@ from plan_tools.feedback import (
     feedback_day as feedback_day,
     feedback_values as feedback_values,
     NO_SESSION_DETAIL as NO_SESSION_DETAIL,
+    refused_feedback as refused_feedback,
 )
 from plan_tools.service import (
     PlanService as PlanService,
@@ -468,6 +472,9 @@ def register(
     if writes:
         plan_writes.register(adder, get_client, svc._store, svc._today, apply=tracking, **(write_options or {}))
     if tracking:
+        import tool_answers  # here: the lab bundle has the plan files only
+
+        tool_answers.REFUSED_LOG["log_feedback"] = svc.refused_call
 
         @mcp2_compat.server_loop
         async def log_feedback(

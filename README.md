@@ -11,17 +11,17 @@ silicon. In `full` mode, first log in to Garmin once in a terminal (your email, 
 code Garmin sends):
 
 ```sh
-uvx --python 3.14 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.5 coach-garmin-login
+uvx --python 3.14 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.6 coach-garmin-login
 ```
 
 - **Claude Desktop:** open
-  [coach-mcp-for-garmin.mcpb](https://github.com/ivgenich/coach-mcp-for-garmin/releases/download/v1.4.5/coach-mcp-for-garmin.mcpb),
+  [coach-mcp-for-garmin.mcpb](https://github.com/ivgenich/coach-mcp-for-garmin/releases/download/v1.4.6/coach-mcp-for-garmin.mcpb),
   click **Install**, and fill in the Garmin mode and your time zone. Tick **Keep plans, check-ins and
   analyses on this computer** to keep those too.
 - **Claude Code:** one line (put your own time zone):
 
   ```sh
-  claude mcp add garmin-coach --scope user --env GARMIN_AUTH=full --env REPORT_TZ=Europe/London -- uvx --python 3.14 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.5 coach-garmin
+  claude mcp add garmin-coach --scope user --env GARMIN_AUTH=full --env REPORT_TZ=Europe/London -- uvx --python 3.14 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.6 coach-garmin
   ```
 
 - **On your phone and on claude.ai:** deploy your own server instead: [Quickstart](#quickstart).
@@ -260,8 +260,8 @@ This is a personal project, maintained on a best-effort basis, with no SLA.
 
 ## For engineers
 
-- **Evals:** 148 cases in 11 groups (tool choice, faithfulness, safety, error texts, efficiency, key mode,
-  morning report, history search, training plans, the check-in, rule-oracle days), 313 case-variants, run Claude against a fake Garmin
+- **Evals:** 151 cases in 11 groups (tool choice, faithfulness, safety, error texts, efficiency, key mode,
+  morning report, history search, training plans, the check-in, rule-oracle days), 321 case-variants, run Claude against a fake Garmin
   world with the server's real tools. Code checks grade every trial; a Haiku judge reports on the rest, and
   each of its rubric items counts only once it agrees with hand labels ([Evals](docs/evals.md#judge-calibration)).
   The committed baselines are graded again offline on every CI run. The last run of the whole suite, on 2026-12-06 with

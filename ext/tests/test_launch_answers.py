@@ -12,11 +12,14 @@ import asyncio
 import json
 import os
 import re
+import sys
 import unittest
 from unittest import mock
 
+import daily_status
 import mcp2_compat
 import server_instructions
+import tool_answers
 import tool_errors
 
 from test_launch_support import (
@@ -31,6 +34,171 @@ from test_launch_support import (
     RATE_TEXT,
     Stubs,
 )
+
+
+class NotStored(unittest.TestCase):
+    """1.4.6: a failed call of log_feedback or log_checkin says that nothing was stored, and gives the doctor sentence
+    when the call reports a red flag. The real server's answers: launch's fixed login text drops what a tool adds."""
+
+    LOGIN = "Error: Garmin login missing or expired: no session"
+    DATABASE = "No data: the plan database did not answer; try again in a few minutes."
+    SHARP = {"pain": 6, "pain_location": "knee", "sharp": True}
+
+    def answer(self, text, arguments, name="log_checkin"):
+        from mcp_types import CallToolResult, TextContent
+
+        failed = text.startswith("Error")
+        given = CallToolResult(
+            content=[TextContent(type="text", text=text)], structured_content={"result": text}, is_error=failed
+        )
+        out = tool_answers.not_stored(name, arguments, given)
+        self.assertEqual(out.structured_content, {"result": out.content[0].text})
+        self.assertEqual(out.is_error, failed)
+        self.assertEqual(given.content[0].text, text)  # a copy: the tool's own result is not changed
+        return out.content[0].text
+
+    @unittest.skipUnless(HAVE_UPSTREAM, "needs mcp 2.x")
+    def test_what_is_added(self):
+        nothing = " " + tool_answers.NOT_STORED
+        sharp = " " + daily_status.RED_FLAG_STORED
+        rest = " " + daily_status.RED_FLAG_STORED_SYMPTOMS
+        said = "No data: the database did not answer; nothing was stored."
+        internal = "Error: Internal server error (ref 0123abcd)."
+        cases = (
+            (self.LOGIN, {"feel": 3}, nothing),
+            (self.LOGIN, self.SHARP, nothing + sharp),
+            (self.LOGIN, {"symptoms": "chest_fever_aches"}, nothing + rest),
+            (self.DATABASE, {"rpe": 6, **self.SHARP}, nothing + sharp),
+            (said, {"feel": 3}, ""),
+            (said, self.SHARP, sharp),
+            (said + sharp, self.SHARP, ""),  # plan_tools' TEXT_NO_OPEN_SESSION_SHARP
+            (internal, self.SHARP, sharp),  # it may have failed after the write
+            ("Error: Invalid input: sharp must be true or false.", {"sharp": "x"}, ""),  # corrected and sent again
+            ("Error: Invalid input: workout_key is not a session of the plan.", self.SHARP, nothing + sharp),
+            ('{"stored":true}', self.SHARP, ""),
+            (self.LOGIN, {"clear_all": True}, ""),
+            (self.LOGIN, {"date": "2026-12-08", "clear": True}, ""),
+        )
+        for text, arguments, added in cases:
+            with self.subTest(text=text[:40], arguments=arguments):
+                self.assertEqual(self.answer(text, arguments), text + added)
+        self.assertEqual(self.answer(self.LOGIN, self.SHARP, name="get_daily_status"), self.LOGIN)
+
+    @unittest.skipUnless(HAVE_UPSTREAM, "needs mcp 2.x")
+    def test_every_result_shape_passes(self):
+        for odd in (None, object(), mock.Mock(content=[])):
+            self.assertIs(tool_answers.not_stored("log_checkin", self.SHARP, odd), odd)
+
+
+@unittest.skipUnless(HAVE_UPSTREAM, "needs mcp 2.x")
+class RefusedBeforeTheTool(unittest.TestCase):
+    """1.4.6: launch.py refuses pain 11, "5" or an unlisted place before log_feedback runs; with sharp pain in the call
+    the tool still marks the day and gives the doctor sentence. The real service behind launch.py's server."""
+
+    DAY = "2026-12-01"
+    SHARP = {"rpe": 5, "pain": 5, "pain_location": "shin", "sharp": True}
+
+    def setUp(self):
+        import plan_tools
+        import test_red_flag_days as cases
+        from types import SimpleNamespace
+
+        from mcp.server.fastmcp import FastMCP
+
+        self.case = case = cases.Notes("test_the_next_day_is_a_new_date")
+        case.setUp()
+        self.addCleanup(case.doCleanups)
+        self.addCleanup(tool_answers.REFUSED_LOG.clear)
+        import checkin
+        import checkin_tools
+
+        self.addCleanup(checkin.configure, None)
+        launch = load_launch(self, Stubs().modules)
+        real = mock.patch.dict(sys.modules, {"daily_status": daily_status})  # checkin_tools imports it when called
+        real.start()
+        self.addCleanup(real.stop)
+        self.server = launch.read_only_server_class(FastMCP, {"log_feedback", "log_checkin"})("test")
+
+        def adder(fn, name, description):
+            if name in ("log_feedback", "log_checkin"):
+                self.server.add_tool(fn, name=name, description=description)
+
+        cfg = SimpleNamespace(plan_tracking=True, plan_writes=False, activity_feedback=False)
+        plan_tools.register(adder, cfg, lambda: None, store=case.store, today=lambda: case.today)
+        client = case.check._get_client
+        checkin_tools.register(adder, cfg, client, store=case.checkins, today=lambda: case.today)
+
+    def call(self, tool="log_feedback", **arguments):
+        case = self.case
+        for mark in case.marks():
+            del case.store.meta[mark]
+        quiet(self)
+        (result,) = call_tools(self.server, "legacy", [(tool, arguments)])
+        self.assertTrue(result.is_error)
+        self.assertEqual(case.checkins.checkins(case.fp, case.today, case.today), [])
+        self.assertEqual(case.store.day_feedback(case.fp, case.today, case.today), [])
+        return result.content[0].text
+
+    def test_sharp_pain_beside_a_bad_value_is_marked(self):
+        for bad in (
+            {"pain": 11},
+            {"pain": "5"},
+            {"pain": 5.5},
+            {"pain": True},
+            {"pain_location": "thigh"},
+            {"rpe": 11},
+        ):
+            for form in ({"date": self.DAY}, {"workout_key": "20261202-run"}):
+                with self.subTest(bad=bad, form=form):
+                    self.case.refused(self.call(**form, **{**self.SHARP, **bad}))
+        self.case.refused(self.call(date=self.DAY, **{**self.SHARP, "pain_location": " Shin "}))  # never stored
+        for values in (self.SHARP, {"pain": 11, "sharp": "true"}, {**self.SHARP, "pain": 11}):  # sharp as a text
+            self.case.refused(self.call(date=self.DAY, **{**values, "sharp": "true"}))
+
+    def test_a_check_in_value_of_the_wrong_type_is_marked(self):
+        sharp = {"pain_location": "shin", "sharp": True}
+        for values in ({**sharp, "pain": 5.5}, {**sharp, "pain": True}, {"pain": 5.5, "sharp": "true"}):
+            with self.subTest(values=values):
+                self.case.refused(self.call("log_checkin", **values))
+        rest = {"symptoms": "chest_fever_aches"}
+        self.case.refused(self.call("log_checkin", feel=2.5, **rest), held=("symptoms",))
+        self.case.refused(self.call("log_checkin", pain=True, **sharp, **rest), held=("pain", "symptoms"))
+
+    def test_an_unclear_value_makes_no_mark(self):
+        for sharp in (False, "false", "maybe", "yes!", "", None, 1, 1.0, 7, []):
+            for tool in ("log_feedback", "log_checkin"):
+                with self.subTest(sharp=sharp, tool=tool):
+                    text = self.call(tool, date=self.DAY, **{**self.SHARP, "pain": 5.5, "sharp": sharp})
+                    if sharp != 1:  # the sentence may come once too often, a mark may not
+                        self.assertNotIn(daily_status.RED_FLAG_REFERRAL_EN, text)
+                    self.assertEqual(self.case.marks(), [])
+        # symptoms are no argument of log_feedback: they do not make its sharp true
+        self.call(date=self.DAY, **{**self.SHARP, "pain": 11, "sharp": False}, symptoms="chest_fever_aches")
+        self.assertEqual(self.case.marks(), [])
+        for odd in ({"date": "2026-11-01"}, {"date": self.DAY, "clear": True}, {"pain": 0.0}):
+            self.call("log_checkin", **{"pain": 5.5, "pain_location": "shin", "sharp": True, "feel": 2.5, **odd})
+            self.assertEqual(self.case.marks(), [])
+
+    def test_no_mark_with_a_bad_date_or_session_or_without_sharp(self):
+        for form in ({"date": "2026-11-01"}, {"date": "x"}, {"workout_key": "20270101-run"}, {"workout_key": "x"}):
+            with self.subTest(form=form):
+                text = self.call(**form, **{**self.SHARP, "pain": 11})
+                self.assertEqual(text.count(daily_status.RED_FLAG_REFERRAL_EN), 1)
+                self.assertIn("Nothing was stored.", text)
+                self.assertEqual(self.case.marks(), [])
+        dull = self.call(date=self.DAY, **{**self.SHARP, "pain": 11, "sharp": False})
+        self.assertEqual(dull, tool_errors.bad_input_text("pain must be a whole number from 0 to 10"))
+        self.assertEqual(self.case.marks(), [])
+
+    def test_a_tool_that_fails_leaves_the_refusal(self):
+        def broken(arguments, detail):
+            raise RuntimeError("SECRET")
+
+        tool_answers.REFUSED_LOG["log_feedback"] = broken
+        with self.assertLogs("garmin_ext.plans", "WARNING") as logs:
+            text = self.call(date=self.DAY, **{**self.SHARP, "pain": 11})
+        self.assertIn(daily_status.RED_FLAG_REFERRAL_EN, text)
+        self.assertNotIn("SECRET", text + "".join(logs.output))
 
 
 class DescriptionNoteAtRegistration(unittest.TestCase):

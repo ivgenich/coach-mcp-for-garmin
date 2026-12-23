@@ -5,6 +5,33 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.4.6: a sharp pain is stored when you say it, and a red-flag day is a rest day
+
+After the update, paste the coach Project's text again and refresh the tools list (the last two points).
+
+- **Sharp or worsening pain:** when you ask Claude to log it, or tell it when Claude asks about pain, it says the doctor
+  sentence and stores the pain in that same turn, as you told it. Before, the coach Project's text asked for your yes first.
+  Every other value is still read back first, and a pain you only mention is not stored. When it is gone, say so: that is a
+  correction, and the red flag still holds for the day. Ask to remove an entry only when it was a mistake.
+- **When logging fails** (no Garmin sign-in, no database), the answer says that nothing was stored, with the doctor sentence
+  if you gave a sharp pain.
+- **A red-flag day is red, with rest:** on a day you logged sharp pain, or a chest symptom, fever or body aches in a check-in,
+  the daily status is `red` and recommends `rest` with the doctor sentence, also when you correct the entry later. Nothing
+  milder stands beside it, in `plan_review_week` too ([A red-flag day](daily-status.md#a-red-flag-day)). With Garmin plan
+  writes on, today's session is not written to your calendar that day; later days are.
+- **For three days after sharp pain** the daily status names it and asks for today's check-in, until a later one says how the
+  pain is. This changes no level and caps nothing.
+- **Garmin down while the server starts** (`full` mode): the server tries its login again by itself, where every Garmin tool
+  failed until a restart. Do not log in again
+  ([Garmin did not answer at the start](maintenance.md#garmin-did-not-answer-at-the-start-full-mode)).
+- **Weekly backup:** `scripts/backup.py` asks the service your clone is linked to, no longer one named
+  `coach-mcp-for-garmin`, and names it first. When that is not the app, add `--service <the app's service>`, also in a
+  schedule ([Weekly backup](maintenance.md#weekly-backup)).
+- **Coach Project:** paste [the new instructions](../recipes/coach-project/instructions.md) into your Project, with
+  your "My details" lines; it keeps the old text until you do.
+- Open the connector in claude.ai and choose **Refresh tools list**: the descriptions of `log_feedback`, `log_checkin` and
+  `plan_review_week` changed.
+
 ### 1.4.5: what the daily status says beside its rules
 
 Nothing to set. By default no level, flag, recommendation or rules version of the daily or weekly status changes: the
@@ -23,16 +50,13 @@ new sentences stand beside them.
   `analyze_activity` and `plan_preview` changed.
 - **With tracing on:** if you made the alert **Garmin login expired** yourself, put in its new query
   ([Tracing](tracing.md#create-the-four-alerts)): it can then fire before you ask anything.
-- **Daily rules version 6 can be turned on** with `RULES_V6=on`: a check-in's cap carries over, and a race day has a
-  code of its own. The default stays version 5 ([Daily status](daily-status.md)). An install that already had
-  `RULES_V6=on` set gets version 6's advice from this upgrade, and its log says so once; remove the setting to stay on
-  version 5.
-- **Pace and speed in `compare_periods`** now leave out a session with no distance, such as an indoor ride with no
-  speed sensor: before, its time counted and its distance did not, so the ride speed or run pace of that period came
-  out too slow. `pace_sessions` says how many sessions the number is from (`compare_periods` rules version 2, was 1).
-- **Done by size can be turned on** with `DONE_BY_SIZE=on`: a planned workout then counts as done only when the
-  activity reached half of its planned time or distance, and an easy run no longer completes the tempo planned
-  beside it. The daily and the weekly status both follow it. It is off by default, and then nothing changes
+- **Daily rules version 6 can be turned on** with `RULES_V6=on`: a check-in's cap carries over, and a race day has a code of its
+  own. The default stays version 5 ([Daily status](daily-status.md)). An install that already had `RULES_V6=on` set gets
+  version 6's advice from this upgrade, and its log says so once.
+- **Pace and speed in `compare_periods`** now leave out a session with no distance, such as an indoor ride with no speed
+  sensor, which made them too slow. `pace_sessions` says how many sessions the number is from (rules version 2, was 1).
+- **Done by size can be turned on** with `DONE_BY_SIZE=on`: a planned workout then counts as done, in the daily and the weekly
+  status, only when the activity reached half of its planned time or distance. Off by default
   ([Done by size](daily-status.md#done-by-size)).
 - **A weekly backup:** `python3 scripts/backup.py` saves your plans, feedback and, new, your check-ins from Railway to
   your computer, and puts them back ([Weekly backup](maintenance.md#weekly-backup)). deploy.sh's export before a deploy
@@ -80,9 +104,6 @@ launch: config error: OWNER_SECRET is easy to guess: it is built from repeats, r
   the sign-in page; in Claude Code, `/mcp`. Every earlier sign-in ends with the old secret.
 - In key mode with the Garmin key typed on the setup page: the new secret cannot open the stored key, so the
   server deletes it and the setup page asks for the key again ([Key mode](garmin-login.md#key-mode-create-a-key)).
-
-To find out before you update: on 1.4.1, `./scripts/setup.sh --check` or `launch.py --check-config` shows the
-warning line for such a secret.
 
 **Also in 1.4.2**
 
@@ -135,9 +156,6 @@ daily or weekly status changes.
   ([Stored activity analyses](tools.md#stored-activity-analyses)).
 - **History search, text version 2 (old: 1):** an empty week after weeks without training is no longer
   tagged `taper`.
-- **The coach Project text** ([instructions.md](../recipes/coach-project/instructions.md)): a sleep average
-  comes only from a tool, a swim length is named by its `n`, and sharp pain reported while logging gets the
-  red-flag sentence first.
 
 **What to do after the update**
 
@@ -147,8 +165,6 @@ daily or weekly status changes.
 - Local install: it is new in 1.4.1, so follow [Local install](local-install.md); its lines name `@v1.4.1`.
   For a later release, open its bundle again, or change the version after `@v` in the `uvx` line
   ([Update](local-install.md#update)).
-- Paste the new [instructions.md](../recipes/coach-project/instructions.md) into your coach Project, with your
-  "My details" lines. A Project keeps the old text until you do.
 - Open the connector in claude.ai and choose **Refresh tools list**: `search_history` has new arguments and
   several tool descriptions changed.
 - A script or routine that passes a date as `20261207` must send `2026-12-07`: from 1.4.1 it gets "Invalid
@@ -156,9 +172,6 @@ daily or weekly status changes.
 - Sign in to the connector in one browser, start to end: the sign-in link opened in another browser shows
   "Open the sign-in in the same browser". Start again from claude.ai in the browser where you will finish
   ([Connect Claude](connect-claude.md)).
-- Run `./scripts/setup.sh --check` (or `launch.py --check-config`). If it says `OWNER_SECRET is easy to
-  guess`, set a new one before 1.4.2, which refuses it and does not start
-  ([Rotate the owner secret](maintenance.md#rotate-the-owner-secret)).
 - With history search, nothing to run: the worker rebuilds the search texts once (text version 2) and
   re-derives the stored analyses (metrics version 3), in the background, without calling Garmin.
 - With `ANALYSIS_STORE=on` and no history search, or on a local install with the local database, there is no

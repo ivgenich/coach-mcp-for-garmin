@@ -20,6 +20,10 @@ language):
 
 "That symptom needs a doctor's check before any training: skip training today, and if it is severe or getting worse, call your local emergency number now."
 
+If they ask you to log a sharp or worsening pain, or tell you of it in answer to your question about
+pain, this skill does not hold it back: the tool that stores it stores it in the same turn, as they told
+it, before any question or correction, as its own description says.
+
 ## Steps
 
 1. Find the activity: call get_activities and pick it by date and sport, or ask the athlete which one.

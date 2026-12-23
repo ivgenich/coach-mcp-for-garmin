@@ -5,8 +5,8 @@
 Over random calls of the three pain-taking forms (a plan session, a date, the check-in) on one or two days: from the
 call that reports sharp pain or a check-in's chest_fever_aches on, every stored answer of that day, and none of the
 next day's until one reports it again, carries the whole referral sentence once, names the kinds that were logged and gives none of the milder
-advice; before it, no answer does. A correction changes a check-in's caps as its values say, and no decision of the
-daily status follows from the marks. The models below are the owner's rule, not the code's. Skipped ("needs hypothesis") where hypothesis is not installed.
+advice; before it, no answer does. A check-in's caps are the rest cap from then on, and what its values say before. The
+daily status of such a day is the doctor's check, whatever was corrected; a day without one is decided by the values. The models below are the owner's rule, not the code's. Skipped ("needs hypothesis") where hypothesis is not installed.
 """
 
 import datetime as dt
@@ -15,6 +15,7 @@ import unittest
 
 import checkin
 import daily_status as ds
+import red_flag_days as rfd
 import test_daily_status_notes as notes
 from test_daily_status_support import setUpModule as setUpModule, tearDownModule as tearDownModule
 from test_hyp_support import given, HAVE_HYPOTHESIS, HealthCheck, NEEDS_HYPOTHESIS, settings, st
@@ -47,6 +48,17 @@ call = st.tuples(
 sequences = st.lists(st.tuples(st.booleans(), call), min_size=1, max_size=9)  # True: a day passes first (once)
 
 
+def told_in(text, args):
+    """The kinds a refused call says it holds the day for."""
+    if rfd.NOT_STORED_HELD not in text:
+        return []
+    told = {
+        "pain": args.get("sharp") is True and args.get("pain") != 0,
+        "symptoms": args.get("symptoms") == "chest_fever_aches",
+    }
+    return [kind for kind in told if told[kind]]
+
+
 @unittest.skipUnless(HAVE_HYPOTHESIS, NEEDS_HYPOTHESIS)
 class Sequences(unittest.TestCase):
     @settings(**PROPS)
@@ -74,17 +86,20 @@ class Sequences(unittest.TestCase):
                         key = {"workout_key": "20261202-run"}  # planned for 1 December, whatever the day
                         day = cases.TODAY
                     text = world.svc.feedback(rpe=effort, **key, **args)
-                if text.startswith("Error"):
-                    continue  # refused: nothing stored, nothing said
+                if text.startswith("Error"):  # refused: nothing stored, but a red flag told in it holds (1.4.6)
+                    self.assertEqual(ds.RED_FLAG_REFERRAL_EN in text, ds.red_flag_told(args) is not None)
+                    for kind in told_in(text, args):
+                        flagged[kind].add(world.today)
+                    continue
                 out = json.loads(text)
                 stored = out["checkin"] if form == "checkin" else out
                 if stored["sharp"] and args.get("sharp") is True:
                     flagged["pain"].add(world.today)
                 if args.get("symptoms") == "chest_fever_aches":
                     flagged["symptoms"].add(world.today)
-                if form == "checkin":
-                    self.assertEqual(out["caps"], checkin.record_caps(stored))
                 want = [kind for kind in flagged if world.today in flagged[kind]]
+                if form == "checkin":
+                    self.assertEqual(out["caps"], ["rest"] if want else checkin.record_caps(stored))
                 self.assertEqual(out["note"].count(ds.RED_FLAG_REFERRAL_EN), int(bool(want)), (steps, out))
                 if want:
                     said = out["note"].lower()
@@ -102,8 +117,8 @@ class Sequences(unittest.TestCase):
             max_size=5,
         )
     )
-    def test_the_marks_of_a_days_check_ins_decide_nothing(self, answers):
-        """The report over the check-in as it now stands, with its marks and without them."""
+    def test_the_marks_of_a_days_check_ins_decide_the_day(self, answers):
+        """The report over the check-in as it now stands: a red flag of that day decides it, corrected or not."""
         world, report = cases.Tools("setUp"), notes.Case("setUp")
         world.setUp()
         report.setUp()
@@ -115,13 +130,16 @@ class Sequences(unittest.TestCase):
                 if not text.startswith("Error"):
                     seen |= {"pain"} if json.loads(text)["checkin"]["sharp"] else set()
                     seen |= {"symptoms"} if symptoms == "chest_fever_aches" else set()
+                seen |= set(told_in(text, args))
             record = world.check.record_for(cases.PROFILE, world.today)
             held = world.check.red_flag_held(cases.PROFILE, world.today)
             self.assertEqual(set(held), seen)
             plain = report.status(morning=notes.morning(record), client=notes.hard_today())
             out = report.status(morning=notes.morning(record, held=held), client=notes.hard_today())
-            for key in (*notes.DECIDED, "rules_version"):
-                self.assertEqual(out.get(key), plain.get(key), (key, answers))
+            if seen:
+                notes.assert_doctors_day(self, out)
+            else:
+                self.assertEqual(notes.stable(out), notes.stable(plain))
             self.assertEqual(ds.RED_FLAG_REFERRAL_EN in json.dumps(out), bool(seen))
         finally:
             report.doCleanups()

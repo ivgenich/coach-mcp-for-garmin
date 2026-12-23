@@ -20,6 +20,7 @@ except ImportError:  # not on Windows
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SCRIPT = os.path.join(ROOT, "scripts", "backup.py")
+LINKED = os.path.realpath(ROOT)
 SECRET = "postgresql://u:pw-not-real@drill/db"
 
 # FAKE_MODE: ok, old (a server before 1.4.5: no --packed, no packed import), cut (a line is lost on the way),
@@ -29,6 +30,12 @@ import io, json, os, sys
 sys.path.insert(0, os.environ["FAKE_EXT"])
 import export_file as ef
 mode, args, box = os.environ["FAKE_MODE"], sys.argv[1:], os.environ["FAKE_BOX"]
+if args == ["status", "--json"]:
+    if mode == "nostatus":
+        sys.exit("Unauthorized")
+    nodes = [{"node": {"id": "id-" + n, "name": n}} for n in ("coach-app", "worker")]
+    print(json.dumps({"id": "p1", "name": "my-coach", "services": {"edges": nodes}}))
+    sys.exit()
 with open(os.path.join(box, "log"), "a") as f:
     f.write(json.dumps({"args": args, "cwd": os.getcwd(), "env": "BACKUP_DATABASE_URL" in os.environ}) + "\n")
 if "--database-url-stdin" in args:
@@ -115,6 +122,14 @@ class Backup(unittest.TestCase):
             f.write(FAKE.replace("/usr/bin/env python3", sys.executable, 1))
         os.chmod(fake, 0o755)
         self.put(document())
+        self.link("id-coach-app")
+
+    def link(self, service, folder=LINKED):
+        """The Railway CLI's own file of folder links, as `railway link` writes it."""
+        os.makedirs(os.path.join(self.box, ".railway"), exist_ok=True)
+        links = {folder: {"project": "p1", "service": service}} if folder else {}
+        with open(os.path.join(self.box, ".railway", "config.json"), "w", encoding="utf-8") as f:
+            json.dump({"projects": links, "user": {"token": "secret-looking"}}, f)
 
     def put(self, doc):
         with open(os.path.join(self.box, "doc.json"), "w", encoding="utf-8") as f:
@@ -147,7 +162,7 @@ class Backup(unittest.TestCase):
 
     def calls(self):
         with open(os.path.join(self.box, "log"), encoding="utf-8") as f:
-            return [json.loads(line) for line in f]
+            return [json.loads(line) for line in f]  # of `railway ssh`
 
     def saved(self):
         return os.listdir(self.folder) if os.path.isdir(self.folder) else []
@@ -164,12 +179,74 @@ class Backup(unittest.TestCase):
         with open(path, encoding="utf-8") as f:
             self.assertEqual(json.load(f), document())
         call = self.calls()[0]
-        self.assertEqual(call["args"][:4], ["ssh", "--service", "coach-mcp-for-garmin", "--"])
+        self.assertEqual(call["args"][:2], ["ssh", "--"], "no name: the CLI takes the service the clone is linked to")
         self.assertEqual(os.path.realpath(call["cwd"]), os.path.realpath(ROOT), "the clone's own link")
         rc, out = self.run_it("restore", path)
-        self.assertEqual((rc, out), (0, "plans import: added plans 1 of 1, checkins 1 of 1\n"))
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(
+            out.splitlines(),
+            [
+                'Railway project "my-coach", service "coach-app" (this clone\'s link)',
+                "plans import: added plans 1 of 1, checkins 1 of 1",
+            ],
+        )
         with open(os.path.join(self.box, "imported.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f), document())
+
+    def test_it_names_the_install_before_it_asks_it(self):
+        parent = os.path.dirname(os.path.realpath(ROOT))
+        for args, env, link, first in (
+            ((), {}, {}, 'service "coach-app" (this clone\'s link)'),
+            (("--service", "worker"), {"DEPLOY_SERVICE": "x"}, {}, 'service "worker" (named by --service)'),
+            ((), {"DEPLOY_SERVICE": "worker"}, {}, 'service "worker" (named by DEPLOY_SERVICE)'),
+            ((), {}, {"folder": parent}, f'service "coach-app" (the link of {parent}: this clone has none)'),
+        ):
+            with self.subTest(first):
+                self.link("id-coach-app", **link)
+                rc, out = self.run_it(*args, **env)
+                self.assertEqual(rc, 0, out)
+                self.assertEqual(out.splitlines()[0], 'Railway project "my-coach", ' + first)
+        self.link("id-coach-app")
+        rc, out = self.run_it(mode="nostatus")  # the names are a help, not a condition
+        self.assertEqual(rc, 0, out)
+        self.assertIn("Railway project not read, service not read (this clone's link)", out)
+
+    def test_no_answer_says_what_to_do_for_the_way_the_service_was_chosen(self):
+        for args, env, link, words in (
+            ((), {}, {}, 'the service "coach-app" this clone is linked to: when that is not the app, add --service'),
+            ((), {}, {"service": None}, "this clone is linked to a project, but to no service: add --service"),
+            ((), {}, {"folder": None}, "this clone is linked to no Railway project: run `railway link`"),
+            (("--service", "worker"), {}, {}, 'is "worker", named by --service, the app\'s service?'),
+            ((), {"DEPLOY_SERVICE": "worker"}, {}, 'is "worker", named by DEPLOY_SERVICE, the app\'s service?'),
+            (
+                ("--service", "ap"),
+                {},
+                {},
+                'the project has no service "ap", named by --service: it has coach-app, worker',
+            ),
+        ):
+            with self.subTest(words):
+                self.link(**{"service": "id-coach-app", **link})
+                rc, out = self.run_it(*args, mode="down", **env)
+                self.assertEqual(rc, 1)
+                self.assertIn(words, out)
+                self.assertIn("Nothing was saved.", out)
+
+    def test_a_service_id_is_a_service_of_the_project(self):
+        rc, out = self.run_it("--service", "id-worker", mode="down")
+        self.assertEqual(rc, 1)
+        self.assertIn('service "worker" (named by --service)', out)
+        self.assertIn('is "worker", named by --service, the app\'s service?', out)
+        self.assertNotIn("has no service", out)
+        self.assertEqual(self.calls()[0]["args"][2], "id-worker")
+
+    def test_a_backup_with_nothing_in_it_says_so(self):
+        empty = {k: [] if isinstance(v, list) else v for k, v in document().items()}
+        self.put(empty)
+        rc, out = self.run_it()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("This backup holds no plans, no feedback and no check-ins.", out)
+        self.assertNotIn("This backup holds no", (self.put(document()), self.run_it())[1][1])
 
     def test_an_older_server_gives_the_plain_export(self):
         old = document()
@@ -253,8 +330,10 @@ class Backup(unittest.TestCase):
         with open(os.path.join(self.box, "address"), encoding="utf-8") as f:
             self.assertEqual(f.read(), SECRET + "\n")
         self.assertEqual(self.calls()[0]["args"][2], "app2")
+        self.assertEqual(self.run_it(DEPLOY_SERVICE="app3")[0], 0)
+        self.assertEqual(self.calls()[-1]["args"][:4], ["ssh", "--service", "app3", "--"])
         rc, out = self.run_it(BACKUP_DATABASE_URL=" ")
-        self.assertEqual((rc, len(self.calls())), (1, 2), "an address that was not found never means the live database")
+        self.assertEqual((rc, len(self.calls())), (1, 3), "an address that was not found never means the live database")
         self.assertIn("set but empty", out)
 
     def test_a_folder_inside_the_clone_is_refused(self):

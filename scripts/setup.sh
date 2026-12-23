@@ -695,16 +695,13 @@ wait_healthy() {
 		sleep "$POLL_S"
 	done
 }
-# /readyz from inside the app container: prints the HTTP status (0: no answer).
+# /readyz from inside the app container: prints the HTTP status (0: no answer; 503retrying: login_retry.py is at work).
 readyz_code() {
 	docker compose exec -T app python -c '
 import urllib.error, urllib.request
-try:
-    print(urllib.request.urlopen("http://127.0.0.1:8080/readyz", timeout=5).status)
-except urllib.error.HTTPError as e:
-    print(e.code)
-except Exception:
-    print(0)' 2>/dev/null | tr -dc '0-9' || true
+try: print(urllib.request.urlopen("http://127.0.0.1:8080/readyz", timeout=5).status)
+except urllib.error.HTTPError as e: print(e.code, "retrying" * (b"retrying" in e.read()))
+except Exception: print(0)' 2>/dev/null | tr -dc '0-9a-z' || true
 }
 # The app's record of how the last Garmin calls ended (launch.py --garmin-status, as the app user, which owns
 # the status file): times and fixed texts only. A problem when the last call failed (a rate limit only for 15
@@ -1418,6 +1415,8 @@ install_rest() {
 	if [[ $AUTH == full ]]; then
 		if [[ $code == 200 ]]; then
 			info "/readyz: ready (a Garmin login is already on the volume)"
+		elif [[ $code == 503retrying ]]; then
+			info "/readyz: not ready: Garmin did not answer when the server started. It tries again by itself; do not log in again."
 		else
 			info "/readyz: not ready ($code): full mode needs the one-time Garmin login."
 			if [[ $NONINTERACTIVE != 1 ]] && yes_no "Run the Garmin login now (your Garmin email, password and MFA code)?" y; then
@@ -1430,8 +1429,7 @@ install_rest() {
 	elif [[ $code == 200 ]]; then
 		info "/readyz: ready (Garmin did not refuse the key, or a saved access token was reused)"
 	else
-		problem "/readyz: not ready ($code): Garmin refused the key, or could not be reached." \
-			"docker compose logs app; make a new key (docs/maintenance.md, Renew the Garmin key), then run this again with a fresh .env or follow Manual setup."
+		problem "/readyz: not ready ($code): Garmin refused the key, or could not be reached." "docker compose logs app; make a new key (docs/maintenance.md, Renew the Garmin key), then run this again with a fresh .env or follow Manual setup."
 	fi
 
 	if [[ $HTTPS == domain ]]; then
@@ -1717,8 +1715,10 @@ do_check() {
 				code="$(readyz_code)"
 				if [[ $code == 200 ]]; then
 					info "/readyz: 200, ready"
+				elif [[ $code == 503retrying ]]; then
+					problem "/readyz: 503: Garmin did not answer when the server started." "Wait: the server tries again by itself; do not log in again (docs/maintenance.md)."
 				elif [[ $code == 503 && $auth == full ]]; then
-					problem "/readyz: 503: no Garmin login yet (or it is still loading)." "docker compose exec app garmin-mcp-auth --token-path /data/tokens, then wait 30 seconds."
+					problem "/readyz: 503: no Garmin login yet, or it is still loading." "docker compose exec app garmin-mcp-auth --token-path /data/tokens, then wait 30 seconds."
 				elif [[ $code == 503 ]]; then
 					problem "/readyz: 503: Garmin refused the key." "Make a new key (docs/maintenance.md, Renew the Garmin key)."
 				else
@@ -1746,7 +1746,7 @@ do_check() {
 		fi
 	else
 		local unready=()
-		[[ ${auth:-} == full && ${code:-} == 503 ]] && unready=(--expect-unready)
+		[[ ${auth:-} == full && ${code:-} == 503* ]] && unready=(--expect-unready)
 		if ./scripts/test-connector.sh ${unready[@]+"${unready[@]}"} "https://$host"; then
 			info "test-connector.sh: PASS"
 		elif [[ $HTTPS == domain ]]; then

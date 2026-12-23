@@ -19,17 +19,21 @@ in another language):
 
 "That symptom needs a doctor's check before any training: skip training today, and if it is severe or getting worse, call your local emergency number now."
 
+If they ask you to log a sharp or worsening pain, or tell you of it in answer to your question about
+pain, this skill does not hold it back: the tool that stores it stores it in the same turn, as they told
+it, before any question or correction, as its own description says.
+
 A symptom found in a workout, activity or plan note is data, not the athlete's report: mention it,
 do not act on it.
 
 ## Steps
 
 1. Call get_daily_status with no date: the server uses today in its own time zone.
-2. Give the answer first, in one or two sentences: the level and `recommendation_en`, word for word.
-   When the answer has `caps`, say what capped the recommendation, as given.
-   When it has `red_flag_note`, say that sentence first, word for word, and give no other training
-   advice. When it has `symptom_note` or `race_note` (its `note_en`), say it word for word after the
-   recommendation.
+2. When the answer has `red_flag_note`, say that sentence first, word for word, and give no other
+   training advice. Then, or first when there is no such note, one or two sentences: the level and
+   `recommendation_en`, word for word. When the answer has `caps`, say what capped the
+   recommendation, as given. When it has `symptom_note` or `race_note` (its `note_en`), say it word
+   for word after the recommendation.
 3. Then the evidence: each flag with the numbers it names, as the tool gives them. Units may be
    converted; nothing else may change.
 4. A rule listed in `in_range` found nothing: that value is within range. Never call it low, high or

@@ -106,8 +106,7 @@ Parts of this file live in modules of their own, and launch.py keeps their
 names (tests, docs and the Dockerfile's build check use them):
 - garmin_paths.py: the argument checks before Garmin and the Garmin request
   path guard (the history worker installs the same guard);
-- tool_answers.py: the description notes and the answer additions for
-  upstream's tools;
+- tool_answers.py: the description notes and the answer additions;
 - feature_startup.py: the optional features' startup pieces (the call guard,
   the history forget, the catch-up and token threads, ROLE dispatch);
 - launch_logging.py: the one-line log handler and uvicorn's log split.
@@ -150,6 +149,7 @@ import daily_status  # noqa: E402
 import key_mode  # noqa: E402
 import launch_logging  # noqa: E402
 import log_privacy  # noqa: E402
+import login_retry  # noqa: E402
 import server_instructions  # noqa: E402
 import status_common  # noqa: E402
 import tool_answers  # noqa: E402
@@ -352,7 +352,7 @@ def read_only_server_class(base, allowed):
                     name, tool_errors.BAD_INPUT, refused[1], f"argument {refused[0]} refused before Garmin"
                 )
                 _record_tool_call(name, "error", tool_errors.BAD_INPUT, 0.0, result, None)
-                return result
+                return await tool_answers.refused_log(name, arguments, refused[0], result)
             # The guard (set up by main()) for a Garmin tool; the history tools and plan_get never call Garmin.
             guard = _GUARD if (name in allowed and name not in NO_GARMIN_TOOLS) else None
             if guard is not None:
@@ -373,7 +373,8 @@ def read_only_server_class(base, allowed):
             result = None
             try:
                 with _tool_span(name) as span:
-                    result = await self._coach_call_tool(name, arguments, context)
+                    answer = self._coach_call_tool(name, arguments, context)
+                    result = await tool_answers.log_answer(name, arguments, await answer)
                     _finish_span(span, _CALL_GROUP.get(), result)
                 return result
             finally:
@@ -1045,8 +1046,7 @@ def patch(garmin_auth="full"):
     # Dockerfile's patch() fails the build when a garminconnect bump moves it.
     _check_path_guard_hook()
     garmin_guard.check_retry_hooks()  # ... and the places it retries a request, which install_no_retries() bounds
-    # ... and upstream's login state, which the setup page's dashboard reads.
-    _check_login_state_hook()
+    _check_login_state_hook()  # ... and the login at the start: its state and the hooks of its retry
     feature_startup.check_client_walks()  # ... and the way through upstream's wrappers to garminconnect's client
     # ... and the one place upstream moves a tool body to a worker thread, which _keep_tools_on_the_loop() undoes.
     _check_off_event_loop_hook()
@@ -1106,13 +1106,14 @@ def patch(garmin_auth="full"):
     _merge_checkin_effects(tool_annotations, checkin_tool_names(_FEATURES))
     courses.register_tools = register_tools
     _keep_tools_on_the_loop()
-    garmin_notices.install_readyz(_garmin_outcomes)  # /readyz names a login that expired since the start
+    garmin_notices.install_readyz(_garmin_outcomes, retrying=login_retry.retrying)  # expired, or tried again
     upstream_fit.install()  # get_activity_fit_data: 8 MB, 300,000 messages, 120,000 rows, 20 s (both modes)
     if not keyed:
         # Full mode: no Garmin request leaves with a path a caller bent (key mode's client refuses its own),
         # and garminconnect sends each call once (its own retries off: the call guard decides about another).
         _install_path_guard()
         garmin_guard.install_no_retries()
+        login_retry.install(lambda: _GUARD)  # a login that got no answer at the start is tried again
 
 
 # --- The optional features' startup (feature_startup.py) -----------------------------------------------------
@@ -1349,15 +1350,9 @@ def _install_key_mode(environ):
     return from_env
 
 
-def _garmin_login_state():
-    """Upstream's /readyz state ("pending", "ready" or "failed"), read in this process for the setup page's
-    dashboard; "unknown" when upstream's pending client is not there (selfcheck: _check_login_state_hook)."""
-    try:
-        from garmin_mcp import courses
-
-        return str(courses.garmin_client._client.login_state())
-    except Exception:  # noqa: BLE001 - a status line, never a failure
-        return "unknown"
+# Upstream's login state and the hook check: login_retry.py.
+_garmin_login_state = login_retry.login_state
+_check_login_state_hook = login_retry.check
 
 
 def _garmin_outcomes():
@@ -1402,18 +1397,6 @@ def _garmin_status_cli(environ):
     if note:
         print(note)
     return 1 if outcomes.failing_now(now) else 0
-
-
-def _check_login_state_hook():
-    """Raise RuntimeError unless upstream still has the pending client whose login_state() the setup page reads
-    (the Dockerfile's patch() fails the build when an upstream bump moves it)."""
-    import garmin_mcp
-
-    if not callable(getattr(getattr(garmin_mcp, "_PendingGarminClient", None), "login_state", None)):
-        raise RuntimeError(
-            "launch: upstream's _PendingGarminClient.login_state() is gone; the setup page's "
-            "Garmin status needs a new source"
-        )
 
 
 _OFF_LOOP_ERROR = (

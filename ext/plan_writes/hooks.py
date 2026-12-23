@@ -5,10 +5,20 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any, Dict, Mapping, Optional, Sequence
 
+import daily_status as ds
 import plan_store as ps
+import red_flag_days as rfd
 
-from plan_writes.base import BadInput, COMMIT_DAYS_DEFAULT, COMMIT_DAYS_MAX, log, ON_GARMIN
-from plan_writes.ops import commit_ops, op_summary
+from plan_writes.base import (
+    BadInput,
+    COMMIT_DAYS_DEFAULT,
+    COMMIT_DAYS_MAX,
+    log,
+    NOTE_TODAY_LEFT_OUT,
+    ON_GARMIN,
+    WHY_ONLY_TODAY,
+)
+from plan_writes.ops import commit_ops, op_summary, without_today
 
 
 # --- review hook (plan_review_week, Stage 4) ------------------------------------------------------------------
@@ -201,6 +211,16 @@ def commit_section(
             fixed_hard=fixed,
             lt_speed=float(lt) if lt else None,
         )
+        kept, flagged = without_today(ops["ops"], rows, today), {}
+        if len(kept) != len(ops["ops"]):  # 1.4.6: a session of today; on a red-flag day the token leaves it out
+            kinds = rfd.holds_for(store, str(plan["account_fp"]), today, log)
+            if kinds is None:
+                raise ps.StoreError("the red-flag marks could not be read")
+            if kinds:
+                ops["ops"] = kept
+                flagged = {"red_flag_note": ds.RED_FLAG_DAY_EN[kinds], "note": NOTE_TODAY_LEFT_OUT}
+        if not ops["ops"] and flagged:
+            return {**flagged, "token": None, "why": WHY_ONLY_TODAY, "ops": []}
         if not ops["ops"]:
             return {"token": None, "why": _nothing_to_write(rows, today, days), "ops": []}
         ops["plan_status"] = plan["status"]
@@ -209,6 +229,7 @@ def commit_section(
         log.warning("plans: no commit token (%s)", type(exc).__name__)
         return {"token": None, "why": "the plan database did not answer"}
     return {
+        **flagged,
         "token": token,
         "expires_at": expires.isoformat(timespec="seconds"),
         "days": days,

@@ -453,6 +453,12 @@ class PgSharedState:
         self._refresh()
         return self.local.get_cooldowns()
 
+    def read_cooldowns(self) -> Dict[str, float]:
+        """The row's cooldowns now, also with live=True: waits on Postgres and raises its errors (login_retry.py)."""
+        now = self._clock()
+        shared = self._run(lambda c: _row_state(c.execute(_SQL_READ).fetchone()))
+        return {g: u for g, u in shared.cooldowns.items() if u > now}
+
     def get_cooldown(self) -> Tuple[Optional[float], Optional[str]]:
         self._refresh()
         return self.local.get_cooldown()

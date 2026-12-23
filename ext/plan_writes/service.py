@@ -8,7 +8,10 @@ import hashlib
 import threading
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
+import daily_status as ds
+import plan_review as pr
 import plan_store as ps
+import red_flag_days as rfd
 import status_common as sc
 import tool_errors
 import wire
@@ -20,6 +23,7 @@ from plan_writes.base import (
     NOTE_DONE,
     NOTE_DONE_FAILED_DELETES,
     NOTE_PARTIAL,
+    NOTE_RED_FLAG_COMMIT,
     NOTE_REFUSED,
     NOTE_REFUSED_CREATES,
     NOTE_UNKNOWN,
@@ -30,7 +34,7 @@ from plan_writes.base import (
     RETRY_AFTER_UNKNOWN_S,
     WHY_WAITING,
 )
-from plan_writes.ops import _hard_dates, cancel_ops, issued_on, op_summary, skip_reason
+from plan_writes.ops import _hard_dates, cancel_ops, issued_on, op_summary, skip_reason, writes_today
 from plan_writes.executor import Executor
 
 
@@ -206,6 +210,9 @@ class WriteService:
         # Every change still stored as proposed or approved (a later review of the week removed or replaced it).
         try:
             stored = await asyncio.to_thread(self._store().changes_of, pid, ids)
+            flagged = await asyncio.to_thread(
+                self._red_flag, "apply", pid, str(plan["account_fp"]), payload, self._today()
+            )
         except (ps.StoreError, ValueError) as exc:
             log.warning("plans: plan_apply_changes could not read the changes (%s)", type(exc).__name__)
             return TEXT_DB
@@ -213,9 +220,37 @@ class WriteService:
             return sc.compact_json(refused(pid, "superseded"))
         if _status_changed("apply", plan, row):
             return sc.compact_json(refused(pid, "plan_changed"))
+        if flagged is not None:
+            return sc.compact_json(flagged)
         return await self._confirm_and_execute(
             ctx, "apply", pid, plan, row, token, payload, _binding("apply", pid, token, sorted(ids))
         )
+
+    def _red_flag(
+        self, action: str, pid: str, fp: str, payload: Mapping[str, Any], today: dt.date
+    ) -> Optional[Dict[str, Any]]:
+        """The refusal of a commit or an apply token that would write or change today's session on a day a red flag was
+        logged (1.4.6): an easy session in place of a hard one is no rest. None when it writes later days only, when no
+        flag holds, and for a cancel, which only deletes. Marks that cannot be read are a StoreError: nothing is
+        written then."""
+        store = self._store()
+        if action == "apply":
+            changes = store.changes_of(pid, list(payload.get("change_ids") or []))
+            touched = any(pr.for_day((r.get("to_value") or {}).get("edits") or [], today) for r in changes)
+        else:
+            ops = [o for o in _runnable(payload.get("ops") or [], today, payload, action) if o["op"] == "create"]
+            rows = {str(r["workout_key"]): r for r in store.write_rows(pid)} if ops else {}
+            touched = any(writes_today(o, rows.get(str(o["key"])), today) for o in ops)
+        if not touched:
+            return None
+        kinds = rfd.holds_for(store, fp, today, log)
+        if kinds is None:
+            raise ps.StoreError("the red-flag marks could not be read")
+        if not kinds:
+            return None
+        out = refused(pid, "red_flag", red_flag_note=ds.RED_FLAG_DAY_EN[kinds])
+        note = out.pop("note")  # after red_flag_note
+        return {**out, "note": NOTE_RED_FLAG_COMMIT if action == "commit" else note}
 
     def _cancel_preview(self, pid: str) -> Dict[str, Any]:
         try:
@@ -266,6 +301,14 @@ class WriteService:
             return sc.compact_json(refused(pid, "superseded"))
         if _status_changed(action, plan, row):
             return sc.compact_json(refused(pid, "plan_changed"))
+        try:
+            fp = str(plan["account_fp"])
+            flagged = await asyncio.to_thread(self._red_flag, action, pid, fp, row["ops"], self._today())
+        except (ps.StoreError, ValueError) as exc:
+            log.warning("plans: plan_%s could not check today's red flag (%s)", action, type(exc).__name__)
+            return TEXT_DB
+        if flagged is not None:
+            return sc.compact_json(flagged)
         return await self._confirm_and_execute(
             ctx, action, pid, plan, row, token, row["ops"], _binding(action, pid, token)
         )
@@ -330,6 +373,9 @@ class WriteService:
                 current = store.token_row(token, pid, action)
                 fp = store.history_account()
                 fresh = store.get_plan(fp, pid) if fp is not None else None
+                flagged = None
+                if fp is not None:  # logged while the form was open
+                    flagged = self._red_flag(action, pid, fp, row["ops"], max(today, self._today()))
             except ps.TokenRefused as exc:
                 return refused(pid, "expired" if exc.reason == "expired" else "unknown_token")
             except (ps.StoreError, ValueError) as exc:
@@ -347,6 +393,8 @@ class WriteService:
                 or int(fresh.get("latest_version") or 0) != int(plan.get("latest_version") or 0)
             ):
                 return refused(pid, "plan_changed")
+            if flagged is not None:
+                return flagged
             if _proposal(action, fresh, row):
                 # the user confirmed this token: the proposed version it was issued for becomes the current one
                 try:

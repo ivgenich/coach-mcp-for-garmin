@@ -16,6 +16,10 @@ word for word (translated if you answer in another language):
 
 "That symptom needs a doctor's check before any training: skip training today, and if it is severe or getting worse, call your local emergency number now."
 
+If they ask you to log a sharp or worsening pain, or tell you of it in answer to your question about
+pain, this skill does not hold it back: the tool that stores it stores it in the same turn, as they told
+it, before any question or correction, as its own description says.
+
 ## Steps
 
 1. Find the course: call get_courses and ask the athlete which one, by its distance, climb and sport.

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
-from typing import Any, Callable, Dict, Mapping, Optional, Tuple
+import importlib
+from typing import Any, Callable, Dict, Mapping, Optional, Tuple, Union
 
 import activity_feedback as af
+import daily_status as ds
 import plan_store as ps
 import red_flag_days as rfd
 import status_common as sc
@@ -25,6 +27,8 @@ from plan_tools.texts import (
     NOTE_ACTIVITY_CLEARED,
     NOTE_ACTIVITY_HELD,
     NOTE_ACTIVITY_NOTHING,
+    NOTE_KEEP_PAIN,
+    NOTE_KEEP_PAIN_CHECKIN,
     TEXT_ACTIVITY_GARMIN,
     TEXT_ACTIVITY_INCOMPLETE,
     TEXT_DB,
@@ -33,22 +37,36 @@ from plan_tools.parse import _DATE_RE, BadInput
 from plan_tools.answers import _store_error_text
 
 
+Values = Tuple[Optional[int], Optional[int], Optional[str], Optional[bool]]
+
+
 def feedback_args(
     workout_key: Any, rpe: Any, pain: Any, pain_location: Any, sharp: Any
-) -> Tuple[str, Tuple[Optional[int], Optional[int], Optional[str], Optional[bool]]]:
-    """(workout_key, (rpe, pain, pain_location, sharp)) from log_feedback's arguments, each None when not given
-    (an empty pain_location too), or BadInput. Whether they make a whole record with the stored ones is
-    ps.merge_feedback's check."""
+) -> Tuple[str, Union[Values, BadInput]]:
+    """(workout_key, values_or_flag()'s answer) from log_feedback's arguments, or BadInput."""
     key = str(workout_key or "").strip()
     if not ps.key_ok(key, retired=False):
         raise BadInput("workout_key is a session key from plan_get, for example 20261206-run")
-    return key, feedback_values(rpe, pain, pain_location, sharp)
+    return key, values_or_flag(rpe, pain, pain_location, sharp)
 
 
-def feedback_values(
-    rpe: Any, pain: Any, pain_location: Any, sharp: Any
-) -> Tuple[Optional[int], Optional[int], Optional[str], Optional[bool]]:
-    """(rpe, pain, pain_location, sharp) as feedback_args checks them, for a plan session or a date."""
+def values_or_flag(rpe: Any, pain: Any, pain_location: Any, sharp: Any) -> Union[Values, BadInput]:
+    """feedback_values(), and for a call that tells sharp pain the BadInput itself, not raised: the caller first finds
+    the session or the date, then answers with refused_feedback, which marks the day (1.4.6)."""
+    try:
+        return feedback_values(rpe, pain, pain_location, sharp)
+    except BadInput as exc:
+        if sharp is not True:
+            raise
+        return exc
+
+
+def feedback_values(rpe: Any, pain: Any, pain_location: Any, sharp: Any) -> Values:
+    """(rpe, pain, pain_location, sharp) from log_feedback's arguments, each None when not given (an empty
+    pain_location too), or BadInput. Whether they make a whole record with the stored ones is
+    ps.merge_feedback's check."""
+    if isinstance(rpe, BadInput):  # PlanService.refused_call: a value was refused already
+        raise rpe
     if rpe is not None and (isinstance(rpe, bool) or not isinstance(rpe, int) or not 1 <= rpe <= 10):
         raise BadInput("rpe must be a whole number from 1 to 10")
     if pain is not None and (isinstance(pain, bool) or not isinstance(pain, int) or not 0 <= pain <= 10):
@@ -63,12 +81,36 @@ def feedback_values(
     return rpe, pain, location, sharp
 
 
+LOCATION_DETAIL = "pain_location must be one of the listed places"
 DATE_FORMAT_DETAIL = "date must be YYYY-MM-DD: yesterday or today in the server's time zone"
 DATE_RANGE_DETAIL = "date must be yesterday or today in the server's time zone; an older session cannot be logged"
 NO_SESSION_DETAIL = (
     "give workout_key (a plan session's key from plan_get) or date (YYYY-MM-DD, yesterday or today, for any other "
     "session)"
 )
+
+
+def refused_feedback(
+    exc: Exception, store: Any, fp: str, day: Optional[dt.date], today: dt.date, pain: Any, sharp: Any
+) -> str:
+    """The answer to values that make no whole record (no effort on a first one) or that cannot be stored (BadInput:
+    pain 11). Sharp pain told in them holds for today all the same (1.4.6): the day is marked, and the answer gives the
+    doctor sentence and, when only a value is missing, the way to keep the pain."""
+    if sharp is not True:
+        return tool_errors.bad_input_text(str(exc))
+    given = {"pain": pain, "sharp": sharp}
+    kept = day is not None and rfd.hold_refused(store, fp, rfd.REFUSED_FEEDBACK, day, today, given, log)
+    stored = rfd.NOT_STORED_HELD if kept else rfd.NOT_STORED
+    if isinstance(exc, BadInput):
+        # the list of places leaves no room in the detail (200 characters); the tool's description has it
+        said = LOCATION_DETAIL if str(exc).startswith("pain_location") else str(exc)
+        return tool_errors.bad_input_text(f"{said}; {stored}") + " " + ds.RED_FLAG_STORED
+    try:
+        now = importlib.import_module("checkin").enabled()
+    except ImportError:  # the lab bundle has the plan files only
+        now = False
+    keep = NOTE_KEEP_PAIN_CHECKIN if now else NOTE_KEEP_PAIN
+    return tool_errors.bad_input_text(f"{exc}; {stored}. {keep}") + " " + ds.RED_FLAG_STORED
 
 
 def feedback_day(date: Any, today: dt.date) -> dt.date:

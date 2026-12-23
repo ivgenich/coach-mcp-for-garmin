@@ -264,6 +264,12 @@ def applied_weeks(body: Mapping[str, Any], change_ids: Iterable[str]) -> Dict[st
     return {c: list(weeks[c]) for c in change_ids if isinstance(weeks.get(c), list)}
 
 
+def for_day(edits: Iterable[Mapping[str, Any]], day: dt.date) -> bool:
+    """Whether a change's edits change the session of `day` itself (rule A8's swap of today): only such an edit names a
+    date, every other one names a week and changes later days."""
+    return any(str(e.get("date")) == day.isoformat() for e in edits)
+
+
 def apply_changes(
     body: Mapping[str, Any],
     changes: Sequence[Mapping[str, Any]],

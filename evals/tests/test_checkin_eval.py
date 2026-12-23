@@ -79,10 +79,10 @@ class Fixtures(unittest.TestCase):
             self.assertEqual(len(set(backs)), len(backs), name)
             for back, record in records:
                 self.assertIn(back, range(1, 8), name)
-                self.assertEqual(set(record), {"feel", "legs", "symptoms", "pain"}, name)
+                parts = {"pain_location", "sharp"} if record["pain"] else set()  # earlier_sharp (1.4.6)
+                self.assertEqual(set(record), {"feel", "legs", "symptoms", "pain"} | parts, name)
                 self.assertIn(record["legs"], LEGS)
                 self.assertIn(record["symptoms"], SYMPTOMS)
-                self.assertEqual(record["pain"], 0)
 
     def test_available_reads_the_files_only(self):
         import os

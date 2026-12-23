@@ -41,7 +41,8 @@ take as `state=` so one report reads the plan (and its feedback) once; without i
 back themselves. None raises. recent_pain() gives get_daily_status the logged pain behind its pain cap, and
 recent_day_pain() (daily status rules v4, 1.2.5) the pain logged by date (log_feedback's date form, any session
 that is not a plan session), which needs no plan. week_feedback_by_date() (1.2.5) gives get_weekly_status the
-week's effort and pain logged by date; it needs no plan, and no weekly rule reads it.
+week's effort and pain logged by date; it needs no plan, and no weekly rule reads it. sharp_pain_days() (1.4.6) gives
+get_daily_status the dates its symptom_note reads.
 Nothing here logs a value from Garmin, the store or the caller.
 """
 
@@ -144,6 +145,7 @@ from plan_tracking.state import (
     recent_pain as recent_pain,
     refresh_links as refresh_links,
     refresh_plan as refresh_plan,
+    sharp_pain_days as sharp_pain_days,
     stored_links as stored_links,
     today_plan as today_plan,
     week_counts as week_counts,
