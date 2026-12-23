@@ -205,7 +205,9 @@ and FTP are read from Garmin only when a workout needs them, so the others are `
 `thresholds_athlete` and not listed in `missing`. A step with an intensity target but no
 zone and no values (Garmin's swim workouts often have a bare pace target) counts as
 not at intensity; when no step qualifies and such steps exist, the reason reads
-"intensity unknown: targets without values". A workout without steps
+"intensity unknown: targets without values". For a hard workout the reason names the kind of
+step that holds the most hard work, with that work when there are several kinds, then all the hard
+work: "interval step power range at 122% of FTP (1800 s); hard work 2340 s". A workout without steps
 counts as hard when its name says so, in English (interval, tempo, threshold, VO2, race,
 hard, brick, and since rules version 2 fartlek and progression). A name in another language
 does not count. A workout with steps is judged by its steps only: a "fartlek" whose fast
@@ -220,6 +222,9 @@ bike 150 min / 70 km, swim 75 min / 3.5 km, other sports 90 min. The duration is
 estimate when there is one; otherwise it is added up from the steps only when every step
 is timed. A workout set by distance, like most swims, then has no duration, and only its
 distance can make it long.
+Some swims from TrainingPeaks arrive with the seconds of their rests added to the meters (2,800 m
+with 1,025 s of rests reads 3,825 m). When Garmin's distance is exactly that sum, the steps' distance
+is used, and the reason says so. The weekly status does not read the steps, so it keeps Garmin's.
 
 **Done:** a planned workout counts as done when Garmin linked an activity to it or, since
 Garmin rarely does, when an activity of the same sport (run, bike, swim, other) was

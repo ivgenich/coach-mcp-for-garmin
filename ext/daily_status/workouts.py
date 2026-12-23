@@ -161,6 +161,23 @@ def _sum_distance_m(leaves: List[Tuple[Dict[str, Any], int]]) -> Optional[float]
     return sum(values) if values else None
 
 
+def _rests_counted_as_meters(meters: Optional[float], leaves: List[Tuple[Dict[str, Any], int]]) -> Optional[float]:
+    """A swim's real meters when its estimate also counts the seconds of its timed steps, else None.
+
+    TrainingPeaks sends such swims: 2,800 m of steps with 1,025 s of rests arrive as 3,825 m. Only that exact sum
+    (within 1 m) is corrected; any other difference leaves Garmin's estimate as it is.
+    """
+    swum = _sum_distance_m(leaves)
+    timed = sum(
+        (sc.num(step.get("end_condition_value")) or 0.0) * times
+        for step, times in leaves
+        if step.get("end_condition") == "time"
+    )
+    if meters is None or not swum or timed <= 1.0 or abs(meters - swum - timed) > 1.0:
+        return None
+    return swum
+
+
 def _total_seconds(leaves: List[Tuple[Dict[str, Any], int]]) -> Optional[float]:
     """A workout's duration from its steps, only when every step ends on time.
 
@@ -246,6 +263,10 @@ def _has_valueless_target(step: Dict[str, Any]) -> bool:
     return False
 
 
+def _work_text(seconds: float, metres: float) -> str:
+    return " + ".join(f"{int(round(v))} {unit}" for v, unit in ((seconds, "s"), (metres, "m")) if v)
+
+
 def hard_from_steps(
     leaves: List[Tuple[Dict[str, Any], int]],
     sport: str = "other",
@@ -254,8 +275,9 @@ def hard_from_steps(
 ) -> Tuple[bool, str]:
     """(hard, reason); rules a-e above.
 
-    The reason names the rule of the first step that qualifies and how much
-    work the qualifying steps add up to. They must reach hard_min_work_s
+    The reason names the rule that holds the most work of the qualifying steps
+    (with that work, when several rules qualify) and how much work they all add
+    up to. They must reach hard_min_work_s
     seconds or hard_min_work_m metres (step value x repeat iterations); a
     qualifying step that ends on the lap button, or any other open end, is
     enough by itself. A distance step's value is meters in every pool
@@ -263,7 +285,7 @@ def hard_from_steps(
     """
     athlete = athlete or {}
     best: Optional[Tuple[float, str]] = None  # highest range below its threshold, for the reason
-    first: Optional[str] = None
+    parts_by_rule: Dict[str, List[float]] = {}  # rule text -> [seconds, metres], in the workout's order
     seconds = metres = 0.0
     open_ended = False
     valueless = 0  # steps with an intensity target that carries no zone and no low/high values
@@ -300,30 +322,35 @@ def hard_from_steps(
                     break
         if rule is None:
             continue
-        if first is None:
-            first = f"{step_type} step {rule}"
+        part = parts_by_rule.setdefault(f"{step_type} step {rule}", [0.0, 0.0])
         value = sc.num(step.get("end_condition_value"))
         if step.get("end_condition") == "time" and value is not None:
             seconds += value * times
+            part[0] += value * times
         elif step.get("end_condition") == "distance" and value is not None:
-            metres += (sc.step_distance_m(step) or 0.0) * times
+            length = (sc.step_distance_m(step) or 0.0) * times
+            metres += length
+            part[1] += length
         else:
             open_ended = True
 
-    if first is None:
+    if not parts_by_rule:
         if valueless:
             reason = "intensity unknown: targets without values"
         else:
             reason = f"no step at zone {_HARD_ZONE}+ or at threshold intensity"
         return False, reason + (f"; highest {best[1]}" if best else "")
-    parts = ([f"{int(round(seconds))} s"] if seconds else []) + ([f"{int(round(metres))} m"] if metres else [])
-    parts += ["an open-ended step"] if open_ended else []
-    work = " + ".join(parts) or "0 s"
     min_s, min_m = thresholds["hard_min_work_s"], thresholds["hard_min_work_m"]
+    # Seconds and metres are weighed by the two minimums; on a tie the earlier part stays.
+    main = max(parts_by_rule, key=lambda r: parts_by_rule[r][0] / min_s + parts_by_rule[r][1] / min_m)
+    own = _work_text(*parts_by_rule[main])
+    if len(parts_by_rule) > 1 and own:
+        main += f" ({own})"
+    work = " + ".join(filter(None, (_work_text(seconds, metres), "an open-ended step" if open_ended else ""))) or "0 s"
     if open_ended or seconds >= min_s or metres >= min_m:
-        return True, f"{first}; hard work {work}"
+        return True, f"{main}; hard work {work}"
     return False, (
-        f"{first}, but only {work} of hard work (under {_fmt_threshold(min_s)} s and {_fmt_threshold(min_m)} m)"
+        f"{main}, but only {work} of hard work (under {_fmt_threshold(min_s)} s and {_fmt_threshold(min_m)} m)"
     )
 
 
@@ -393,8 +420,9 @@ def classify_workout(
         (cur or {}).get("estimated_distance_meters"),
         _sum_distance_m(leaves),
     )
+    swum = _rests_counted_as_meters(meters, leaves) if sport == "swim" else None
     minutes = _minutes(seconds)
-    km = _km(meters)
+    km = _km(swum or meters)
 
     if structured:
         hard, hard_reason = hard_from_steps(leaves, sport, athlete, thresholds)
@@ -403,6 +431,8 @@ def classify_workout(
     long_, long_reason = long_check(sport, minutes, km, thresholds)
 
     reasons = [r for r, on in ((hard_reason, hard), (long_reason, long_)) if on] or [hard_reason, long_reason]
+    if swum:
+        reasons.append(f"Garmin's {_km(meters)} km counts the rests' seconds as meters; the steps add up to {km} km")
     if structured is None:
         reasons.insert(0, unavailable)
     return {

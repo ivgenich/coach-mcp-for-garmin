@@ -47,7 +47,7 @@
   "count": 13,
   "in_sets": 12
  },
- "rules_version": 1,
+ "rules_version": 2,
  "sets": [
   {
    "bands": null,

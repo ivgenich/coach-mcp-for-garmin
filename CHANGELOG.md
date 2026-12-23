@@ -16,8 +16,16 @@ and so what a MAJOR, MINOR or PATCH release may change:
   dates, asks for a triathlon's distances, calls a swim pace from `compare_periods` "including rests", offers once to
   store a fever, and says how accepted plan changes start when `plan_apply_changes` is off.
 
+- `analyze_activity` compares a workout done up to a day early or two days late with its targets, when the activity has
+  the planned workout's id or exact name; the new field `workout.planned_date` says which day it was planned for.
+  Analysis rules version 2 (was 1: only the activity's own day).
+
 ### Fixed
 
+- `get_daily_status` named a hard workout by its first hard step, so a one-minute build at 100% of FTP hid 10-minute
+  blocks at 122%. The reason now names the part with the most hard work. No class or level changes from this.
+- A TrainingPeaks swim whose distance also counts the seconds of its rests (2,800 m shown as 3.8 km) could be called
+  long. `get_daily_status` and the plan tools now use the steps' distance for exactly that case, and the reason says so.
 - `get_personal_record` gave wrong names to some records: a best 20-minute power read as a 100 km ride time, and 400,
   750, 1,000 and 1,500 m pool swims read as 500 m, 1,500 m, one mile and an unknown type. Two types whose distance is not
   known now say so.

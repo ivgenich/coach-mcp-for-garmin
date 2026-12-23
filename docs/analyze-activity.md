@@ -17,7 +17,7 @@ analyze_activity(activity_id, response_format="concise")
   1,500 tokens) or `detailed` (also every rep, or every length of a swim, up to 300 rows; past them a swim's
   `fins_suspected` lengths still come, and `rows_not_shown` counts the rest).
 
-Every answer carries `rules_version` (`ANALYSIS_RULES_VERSION`, its own number, 1 in 1.4.0),
+Every answer carries `rules_version` (`ANALYSIS_RULES_VERSION`, its own number: 2 since 1.4.7, 1 before),
 `thresholds_used` (every rule value it applied) and `missing`: each value Garmin did not give, with a
 reason. A missing value is never estimated.
 A value Garmin sent with the wrong type counts as missing too: `laps` or `swim.lengths` then names the laps or lengths
@@ -30,7 +30,7 @@ At most 1,000 laps and 5,000 pool lengths are read; in `full` mode `missing` say
 |---|---|
 | `activity` | Type key, sport, local date and start time, lap count, where the laps came from (`splits` in full mode, `fit` in key mode), and for a swim with heart rate the HR source |
 | `totals` | Duration, moving time, distance, average and max HR, load; for a ride average and normalised power |
-| `workout` | Whether a planned workout is linked, and how the laps met its steps (`step_index` or `lap_order`) |
+| `workout` | Whether a planned workout is linked, and how the laps met its steps (`step_index` or `lap_order`); `planned_date` when it was planned for another day |
 | `sets` | One row per set: reps, rep size, `first_lap` and `last_lap`, target, mean, % of target, bands, spread, fade, HR drift. A swim set: rep distance (in yards in a yard pool: `"100 yd"`), mean time, pace per 100 m, spread and fade in seconds, HR drift, fins-suspected lengths |
 | `reps` | How many reps, how many are in sets, and the bands of all of them (runs, rides) |
 | `swim` | Pool length in metres; lengths counted as `normal`, `fins_suspected`, `drill`, `rest`; kick and length-error lengths; the normal lengths' median time, strokes and SWOLF per 25 m and best 25, 50 and 100 m; the first 10 fins-suspected lengths, each with its number `n` and lap |
@@ -42,7 +42,7 @@ At most 1,000 laps and 5,000 pool lengths are read; in `full` mode `missing` say
 A concise example (a synthetic pool swim, shortened):
 
 ```json
-{"kind": "activity_analysis", "rules_version": 1, "format": "concise",
+{"kind": "activity_analysis", "rules_version": 2, "format": "concise",
  "activity": {"id": 9100000001, "type": "lap_swimming", "sport": "swim", "date": "2026-03-17",
               "start_local": "07:00", "laps": 62, "source": "splits", "hr_source": "wrist_assumed"},
  "totals": {"duration_min": 60.4, "moving_min": 58.6, "distance_m": 1300, "avg_hr": 104, "max_hr": 128, "load": 41.0},
@@ -62,14 +62,16 @@ A concise example (a synthetic pool swim, shortened):
  "workout": {"linked": false, "match": null}, "missing": []}
 ```
 
-## Analysis rules v1
+## Analysis rules v2
 
 The rules live in `ext/analyze_activity/` (the package's docstring, and `RULES` in `rules.py`). Any change
 to a rule or a value raises `ANALYSIS_RULES_VERSION`, and the CHANGELOG lists the old and the new values.
 
 **The planned workout.** The Garmin calendar entry of the activity's day that Garmin linked to this
 activity; else the one entry of the same sport that day with no activity linked. Two or more: no link, and
-`missing` says why. Laps meet steps by the step number Garmin puts on each lap; when the laps carry none
+`missing` says why. When the day has none (since 1.4.7, rules version 2), the one entry of the same sport from two
+days before to one day after with the activity's workout id, or else with exactly its name, and no activity linked;
+`planned_date` then says its day. Laps meet steps by the step number Garmin puts on each lap; when the laps carry none
 (Zwift writes one lap per block), by order, when there are as many laps as steps run (a last lap under 60 s
 may be extra) and at least 80% of the timed or measured steps are within 15% (or 5 s) of their lap. Key mode
 has no calendar: it reads the workout steps the watch wrote into the activity file, when it ran one.
@@ -170,7 +172,7 @@ With `ACTIVITY_FEEDBACK=on` (full mode; [Training plans: feedback per
 activity](training-plan.md#feedback-per-activity)) and a `log_feedback` record for this activity, the answer
 changes in two places:
 
-- A pool swim's lengths follow the athlete's declared lengths and equipment ([the rules](#analysis-rules-v1)).
+- A pool swim's lengths follow the athlete's declared lengths and equipment ([the rules](#analysis-rules-v2)).
   When the record declares something about the swim (equipment given, even empty, or declared lengths), the
   `swim` block gains `fins` and `kick` counts and a `feedback` part: `lengths_declared`, and `fins`, which
   says where the fins lengths come from (`declared` or `suspected`, null when there are none). A declared length

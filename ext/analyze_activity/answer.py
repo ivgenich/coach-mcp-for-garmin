@@ -305,6 +305,8 @@ def analysis_from(
             _miss(missing, "workout.steps", "a swim's sets are read from its laps and lengths, not matched to steps")
     else:
         detail, workout = _interval_part(out, laps, inputs, sport, ftp, missing, used, sink)
+    if workout["linked"] and inputs.get("planned_date"):
+        workout["planned_date"] = inputs["planned_date"]
     out["workout"] = workout
     shown = int(RULES["concise_sets_max"])
     if len(out["sets"]) > shown and response_format == "concise":

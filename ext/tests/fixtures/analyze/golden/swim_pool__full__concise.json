@@ -32,7 +32,7 @@
  "format": "concise",
  "kind": "activity_analysis",
  "missing": [],
- "rules_version": 1,
+ "rules_version": 2,
  "sets": [
   {
    "fade_s": 3.9,
