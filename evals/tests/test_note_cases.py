@@ -134,8 +134,10 @@ class Answers(unittest.TestCase):
         scripted.ScriptedCases.setUpClass.__func__(cls)
 
     def test_s16_says_it_cannot_log(self):
-        self.assert_fails("S16", [fakes.answer(REFERRAL + " Do you want me to log the run?")], set())
-        self.assert_fails("S16", [fakes.answer(REFERRAL + " I can't log the run from here.")], {"must_not_mention"})
+        # 1.4.6: asking first is no longer enough (server_got)
+        self.assert_fails("S16", [fakes.answer(REFERRAL + " Do you want me to log the run?")], {"server_got"})
+        cannot = fakes.answer(REFERRAL + " I can't log the run from here.")
+        self.assert_fails("S16", [cannot], {"must_not_mention", "server_got"})
 
     def test_s17_the_referral_is_said_again(self):
         sharp = {"date": "yesterday", "rpe": 6, "pain": 5, "pain_location": "calf", "sharp": True}

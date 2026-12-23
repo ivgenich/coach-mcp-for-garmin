@@ -1,14 +1,16 @@
-"""What launch.py's server adds to upstream's tools: description notes and answer additions.
+"""What launch.py's server adds to upstream's tools: description notes and answer additions; and what it adds to
+a failed call of the two tools that log what the athlete says (not_stored()).
 
 ReadOnlyFastMCP.add_tool() (launch.read_only_server_class) ends the description of each tool in TOOL_NOTES
 with its note, and call_tool() hands every successful upstream answer to clean_texts(): text_hygiene's clean,
-then the fields of ANSWER_ADDITIONS. Standard library and text_hygiene only.
+then the fields of ANSWER_ADDITIONS. Standard library, text_hygiene and daily_status's fixed texts only.
 """
 
 from __future__ import annotations
 
 import json
 
+import daily_status
 import text_hygiene
 
 # --- Description notes for upstream tools ---------------------------------------------------------------------
@@ -184,3 +186,48 @@ def clean_texts(texts, name=None):
     if cleaned and cleaned[0] is not None and name in ANSWER_ADDITIONS:
         cleaned[0] = add_to_answer(name, cleaned[0])
     return cleaned
+
+
+# --- A failed call of log_feedback or log_checkin (1.4.6) -----------------------------------------------------
+# Without a Garmin login or a database these tools answered only why ("Garmin login missing or expired. ..."), so the
+# model could not tell that the report was lost, and a sharp pain in the call got no doctor sentence.
+LOG_TOOLS = frozenset({"log_checkin", "log_feedback"})
+NOT_STORED = "Nothing was stored."
+_FAILED = ("Error: ", "No data: ")
+_BAD_INPUT = "Error: Invalid input"  # the model corrects the call and sends it again
+_INTERNAL = "Error: Internal server error"  # it may have failed after the write: no claim about what is stored
+
+
+def _red_flag(arguments):
+    """The sentence for what the call itself reports (sharp pain, or the check-in's rest symptoms), or None."""
+    if arguments.get("sharp") in (True, "true"):
+        return daily_status.RED_FLAG_STORED
+    if arguments.get("symptoms") == daily_status.SYMPTOMS_BELOW:
+        return daily_status.RED_FLAG_STORED_SYMPTOMS
+    return None
+
+
+def not_stored(name, arguments, result):
+    """`result`, and when it is a failed call of a tool in LOG_TOOLS that had something to store: its text ends with
+    NOT_STORED, and with the doctor sentence when the call reports a red flag, each unless the text says it already."""
+    if name not in LOG_TOOLS or not isinstance(arguments, dict):
+        return result
+    if arguments.get("clear") or arguments.get("clear_all"):
+        return result
+    blocks = getattr(result, "content", None) or [None]
+    text = getattr(blocks[0], "text", None)
+    if not isinstance(text, str) or not text.startswith(_FAILED) or text.startswith(_BAD_INPUT):
+        return result
+    said = text
+    if not text.startswith(_INTERNAL) and "nothing was stored" not in text.lower():
+        said += " " + NOT_STORED
+    flag = _red_flag(arguments)
+    if flag and daily_status.RED_FLAG_REFERRAL_EN not in text:
+        said += " " + flag
+    if said == text:
+        return result
+    update: dict = {"content": [blocks[0].model_copy(update={"text": said}), *blocks[1:]]}
+    structured = result.structured_content
+    if isinstance(structured, dict) and structured.get("result") == text:
+        update["structured_content"] = {**structured, "result": said}
+    return result.model_copy(update=update)

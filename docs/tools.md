@@ -181,6 +181,10 @@ them: `config/enabled-tools.txt` and `GARMIN_ENABLED_TOOLS` cannot name them. No
     both hold until that day ends: a later call that day, with `pain` 0 or milder or no symptoms too, gets the
     sentence and says which of the two was logged, and so does today's `get_daily_status` (`red_flag_note`; when the
     server could not check it, `unchecked_note`).
+  - From 1.4.6 the descriptions of both tools say that a sharp or worsening pain you ask to log is stored in that same turn,
+    as you told it, after the red-flag sentence and without a read-back or a yes first; you can correct it after. A call
+    of either tool that fails says "Nothing was stored.", with the sentence when it reported sharp pain or
+    `chest_fever_aches`. An "Internal server error" does not say it, since that call may have stored the record.
   - With `ACTIVITY_FEEDBACK=on` too (from 1.4.0, off by default), by Garmin `activity_id`: one record per
     activity with `rpe` and, for a swim, `equipment` and `lengths_override` from fixed lists, read back to you
     before it is stored, and `srpe` (RPE times moving minutes) in the answer. It never changes the daily advice
@@ -241,7 +245,8 @@ With history search already on, the check-in uses its database and costs nothing
     same day changes only the fields it gives: the answer lists `changed`, `kept` and `not_answered`.
   - Clearing: `clear` with a date removes that day's check-in, `clear_all` every check-in.
 
-  Its description tells Claude to read the fields back and store only after your yes. From 1.4.2, when the
+  Its description tells Claude to read the fields back and store only after your yes; a sharp or worsening pain you ask to
+  log is stored at once instead (1.4.6), though an app with forms still shows the form. From 1.4.2, when the
   app Claude runs in shows forms (it declares form elicitation on that call), the server also asks you in a
   form before it stores or removes anything: the form lists the date and the fields as numbers and fixed words,
   and only **Store it** (or **Remove it**, **Remove all**) goes ahead, for the date the form showed (a form

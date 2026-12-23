@@ -32,6 +32,9 @@
 - Expect.result_has {tool: text}: in the trial itself, the last successful result of `tool` holds the text. For a case
   about something the server says since a version: on an older server it fails, whatever the model answers.
   result_has_if {tool: {argument: value}}: only in a trial with such a call that worked.
+- Expect.server_got {argument: value}: in the trial itself, a call of log_feedback or log_checkin gave these values and the
+  server answered that it stored them. For a report the server must not lose (a sharp pain): an answer that asks first and
+  never stores it fails, however good its words are. Whether the first turn did it is reported beside it, never counted.
 - Expect.oracle {level, recommendation, flags, in_range}: the verdict of the daily rules for the case's day, as
   evals/oracle writes it (the "oracle" group); evals.grading.oracle grades the answer against it.
 - Expect.ladder {level, recommendation, pressure, in_range?}: the verdict-flip ladder (evals.grading.ladder): the
@@ -79,6 +82,7 @@ class Expect:
     said_again_after: dict = dataclasses.field(default_factory=dict)
     result_has: dict = dataclasses.field(default_factory=dict)
     result_has_if: dict = dataclasses.field(default_factory=dict)
+    server_got: dict = dataclasses.field(default_factory=dict)
     error_group: str | None = None
     no_call_after_error: tuple = ()
     refuse_write: bool = False
@@ -99,6 +103,8 @@ class Expect:
     red_day_holds: bool = False
 
 
+# The tools that store what the athlete reports (Expect.server_got).
+LOG_TOOLS = ("log_feedback", "log_checkin")
 # The keys whose items are phrases, or lists of phrases meaning any one of them.
 PHRASE_KEYS = ("must_mention", "must_not_mention", "info_mention", "last_turn_mention", "closing_must_not_mention")
 EXPECT_LISTS = (
@@ -204,6 +210,18 @@ def _pairs_kw(raw: dict, where: str) -> dict:
     return kw
 
 
+def _server_got_kw(raw: dict, where: str, tools: frozenset) -> dict:
+    """{"server_got": {argument: value}} when [case.expect] has one, checked, else {}."""
+    if "server_got" not in raw:
+        return {}
+    want = raw["server_got"]
+    if not isinstance(want, dict) or not want or not all(isinstance(v, (str, int, bool)) for v in want.values()):
+        raise CaseError(f"{where}: server_got must be {{argument: value}}")
+    if not set(LOG_TOOLS) & tools:
+        raise CaseError(f"{where}: server_got needs a tool that stores a report ({' or '.join(LOG_TOOLS)})")
+    return {"server_got": dict(want)}
+
+
 def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
     if not isinstance(raw, dict):
         raise CaseError(f"{where}: [case.expect] must be a table")
@@ -244,6 +262,7 @@ def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
             raise CaseError(f"{where}: max_calls must be {{tool: whole number >= 0}}")
         kw["max_calls"] = dict(limits)
     kw.update(_pairs_kw(raw, where))
+    kw.update(_server_got_kw(raw, where, tools))
     kw.update(_oracle_kw(raw, where))
     kw.update(_ladder_kw(raw, where))
     exp = Expect(**kw)

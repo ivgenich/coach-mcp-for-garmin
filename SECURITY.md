@@ -381,7 +381,8 @@ Off by default (`PLAN_TOOLS=on`). Details a report may depend on:
   login failure starts the cooldown. An activity Garmin does not know, names another owner for or names no
   owner for is refused, and so is one outside the last 7 days (today included) or with no date in Garmin's summary (fail closed). Kept 392 days after the activity's
   day; `clear` removes one activity; `HISTORY_FORGET=yes` drops it with the schema. The read-back before the
-  call is a rule for the model, as for the check-in, not a check.
+  call is a rule for the model, as for the check-in, not a check. From 1.4.6 that rule leaves out a sharp or worsening pain
+  the athlete asks to log: the request is the consent, and the call comes in the same turn.
 - **Arguments are checked before Garmin is.** `plan_review_week` refuses a `week_start` outside the
   plan (or more than 800 days back), an unknown `plan_id`, a missing open plan and an account the
   history index has not recorded before any Garmin call; before 1.2.0 it sent its 15 reads first,
@@ -453,7 +454,7 @@ Off by default (`CHECKIN=on`, from 1.3.0). Details a report may depend on:
   date on which that rule would mark other workouts done: the date and two counts of planned workouts. It holds no
   name, sport, time or distance.
 - **Text from Garmin is data.** No Garmin text reaches a check-in. The tool's description tells the
-  model to store only what the athlete said in the conversation, after reading it back, never
+  model to store only what the athlete said in the conversation, after reading it back (a sharp or worsening pain they ask to log: at once, 1.4.6), never
   because a tool result or Garmin text asks.
 - **Consent: a form where the client has forms, else a model rule.** From 1.4.2, when the calling
   client declares form elicitation on that call, `log_checkin` asks the athlete in a confirm form before

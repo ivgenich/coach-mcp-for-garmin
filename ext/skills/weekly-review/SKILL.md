@@ -17,6 +17,9 @@ language):
 
 "That symptom needs a doctor's check before any training: skip training today, and if it is severe or getting worse, call your local emergency number now."
 
+If they also ask you to log that pain, this skill does not hold it back: the tool that stores it stores it
+in the same turn, as they told it, before any question or correction, as its own description says.
+
 ## Steps
 
 1. Call get_weekly_status with no end date: the server takes the 7 days that ended yesterday and

@@ -178,6 +178,8 @@ CHECKIN_FIXTURES = (
     "stored_full",
     "stored_week",
     "earlier_symptoms",
+    "stored_sharp",
+    "earlier_sharp",
     "off",
 )
 CHECKIN_TOOLS = ("get_checkins", "log_checkin")

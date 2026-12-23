@@ -12,6 +12,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 - For three days after sharp pain, logged with `log_checkin` or `log_feedback`, `get_daily_status` says so and asks for
   today's check-in (in `symptom_note`). The note changes no level and no cap.
+- Evals: cases S22, S23 and C14 (sharp pain on a green day, in the same chat, in a new one, and the morning after), and the
+  check `server_got`, which fails a trial whose sharp pain never reached the server.
 
 ### Changed
 
@@ -29,6 +31,15 @@ and so what a MAJOR, MINOR or PATCH release may change:
   comes on every such day. Other days do not change, so `rules_version` stays 5.
 - On such a day `plan_review_week` gives the `red_flag_note` in place of an easier session for today, and `log_checkin`'s
   `caps` are `["rest"]`.
+- A sharp or worsening pain the athlete asks to log is stored in the same turn, as told, with no read-back or yes first, in
+  every text Claude reads (tool descriptions, the coach Project, the skills). The Project's text asked for a yes, and in 12 of
+  30 paid trials the sharp pain never reached the server. Paste `recipes/coach-project/instructions.md` into your Project again.
+- The coach Project and the skills that pass on the day's recommendation say `red_flag_note` before it.
+
+### Fixed
+
+- `log_feedback` and `log_checkin` say "Nothing was stored." when a call fails, with the doctor sentence when it reported
+  sharp pain or `chest_fever_aches`.
 
 ## [1.4.5] - 2026-12-23
 
