@@ -161,6 +161,8 @@ RED_FLAG_HELD = {
     ("pain", "symptoms"): "Sharp pain and symptoms that mean rest were logged today; that "
     "holds for the whole day, also after a later answer that corrects them" + _SAY_AGAIN,
 }
+# 1.4.6: a clear, or a clear_all, that lifted the red flag of the day (notes.cleared_note).
+RED_FLAG_GONE = "The red flag logged today is removed: none holds for today now."
 # log_checkin only: the stored symptoms whose cap is "rest"; get_daily_status gives the same sentence
 # (CAP_ADVICE_REST_EN). It names no symptom: the group holds unusual tiredness too, and a longer list here would teach
 # the model more red flags than RED_FLAG_NOTE has (1.4.5). Corrected to other symptoms that day: RED_FLAG_HELD.

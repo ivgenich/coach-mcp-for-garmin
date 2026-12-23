@@ -8,7 +8,10 @@ import hashlib
 import threading
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
+import daily_status as ds
+import plan_review as pr
 import plan_store as ps
+import red_flag_days as rfd
 import status_common as sc
 import tool_errors
 import wire
@@ -206,6 +209,7 @@ class WriteService:
         # Every change still stored as proposed or approved (a later review of the week removed or replaced it).
         try:
             stored = await asyncio.to_thread(self._store().changes_of, pid, ids)
+            flagged = await asyncio.to_thread(self._red_flag, pid, str(plan["account_fp"]), ids, self._today())
         except (ps.StoreError, ValueError) as exc:
             log.warning("plans: plan_apply_changes could not read the changes (%s)", type(exc).__name__)
             return TEXT_DB
@@ -213,9 +217,29 @@ class WriteService:
             return sc.compact_json(refused(pid, "superseded"))
         if _status_changed("apply", plan, row):
             return sc.compact_json(refused(pid, "plan_changed"))
+        if flagged is not None:
+            return sc.compact_json(flagged)
         return await self._confirm_and_execute(
             ctx, "apply", pid, plan, row, token, payload, _binding("apply", pid, token, sorted(ids))
         )
+
+    def _red_flag(self, pid: str, fp: str, ids: Sequence[str], today: dt.date) -> Optional[Dict[str, Any]]:
+        """The refusal of changes that touch today's session on a day a red flag was logged (1.4.6): an easy session in
+        place of a hard one is no rest. None when they change later days only, or no flag holds. Marks that cannot be
+        read are a StoreError: nothing is written then."""
+        store = self._store()
+        if not any(
+            pr.for_day((r.get("to_value") or {}).get("edits") or [], today) for r in store.changes_of(pid, list(ids))
+        ):
+            return None
+        kinds = rfd.holds_for(store, fp, today, log)
+        if kinds is None:
+            raise ps.StoreError("the red-flag marks could not be read")
+        if not kinds:
+            return None
+        out = refused(pid, "red_flag", red_flag_note=ds.RED_FLAG_DAY_EN[kinds])
+        out["note"] = out.pop("note")  # red_flag_note first
+        return out
 
     def _cancel_preview(self, pid: str) -> Dict[str, Any]:
         try:
@@ -330,6 +354,10 @@ class WriteService:
                 current = store.token_row(token, pid, action)
                 fp = store.history_account()
                 fresh = store.get_plan(fp, pid) if fp is not None else None
+                flagged = None
+                if action == "apply" and fp is not None:  # logged while the form was open
+                    ids = list(row["ops"].get("change_ids") or [])
+                    flagged = self._red_flag(pid, fp, ids, max(today, self._today()))
             except ps.TokenRefused as exc:
                 return refused(pid, "expired" if exc.reason == "expired" else "unknown_token")
             except (ps.StoreError, ValueError) as exc:
@@ -347,6 +375,8 @@ class WriteService:
                 or int(fresh.get("latest_version") or 0) != int(plan.get("latest_version") or 0)
             ):
                 return refused(pid, "plan_changed")
+            if flagged is not None:
+                return flagged
             if _proposal(action, fresh, row):
                 # the user confirmed this token: the proposed version it was issued for becomes the current one
                 try:

@@ -89,6 +89,81 @@ class NotStored(unittest.TestCase):
             self.assertIs(tool_answers.not_stored("log_checkin", self.SHARP, odd), odd)
 
 
+@unittest.skipUnless(HAVE_UPSTREAM, "needs mcp 2.x")
+class RefusedBeforeTheTool(unittest.TestCase):
+    """1.4.6: launch.py refuses pain 11, "5" or an unlisted place before log_feedback runs; with sharp pain in the call
+    the tool still marks the day and gives the doctor sentence. The real service behind launch.py's server."""
+
+    DAY = "2026-12-01"
+    SHARP = {"rpe": 5, "pain": 5, "pain_location": "shin", "sharp": True}
+
+    def setUp(self):
+        import plan_tools
+        import test_red_flag_days as cases
+        from types import SimpleNamespace
+
+        from mcp.server.fastmcp import FastMCP
+
+        self.case = case = cases.Notes("test_the_next_day_is_a_new_date")
+        case.setUp()
+        self.addCleanup(case.doCleanups)
+        self.addCleanup(tool_answers.REFUSED_LOG.clear)
+        launch = load_launch(self, Stubs().modules)
+        self.server = launch.read_only_server_class(FastMCP, {"log_feedback"})("test")
+
+        def adder(fn, name, description):
+            if name == "log_feedback":
+                self.server.add_tool(fn, name=name, description=description)
+
+        cfg = SimpleNamespace(plan_tracking=True, plan_writes=False, activity_feedback=False)
+        plan_tools.register(adder, cfg, lambda: None, store=case.store, today=lambda: case.today)
+
+    def call(self, **arguments):
+        case = self.case
+        for mark in case.marks():
+            del case.store.meta[mark]
+        quiet(self)
+        (result,) = call_tools(self.server, "legacy", [("log_feedback", arguments)])
+        self.assertTrue(result.is_error)
+        self.assertEqual(case.store.day_feedback(case.fp, case.today, case.today), [])
+        return result.content[0].text
+
+    def test_sharp_pain_beside_a_bad_value_is_marked(self):
+        for bad in (
+            {"pain": 11},
+            {"pain": "5"},
+            {"pain": 5.5},
+            {"pain": True},
+            {"pain_location": "thigh"},
+            {"rpe": 11},
+        ):
+            for form in ({"date": self.DAY}, {"workout_key": "20261202-run"}):
+                with self.subTest(bad=bad, form=form):
+                    self.case.refused(self.call(**form, **{**self.SHARP, **bad}))
+        self.case.refused(self.call(date=self.DAY, **{**self.SHARP, "pain_location": " Shin "}))  # never stored
+
+    def test_no_mark_with_a_bad_date_or_session_or_without_sharp(self):
+        for form in ({"date": "2026-11-01"}, {"date": "x"}, {"workout_key": "20270101-run"}, {"workout_key": "x"}):
+            with self.subTest(form=form):
+                text = self.call(**form, **{**self.SHARP, "pain": 11})
+                self.assertEqual(text.count(daily_status.RED_FLAG_REFERRAL_EN), 1)
+                self.assertIn("Nothing was stored.", text)
+                self.assertEqual(self.case.marks(), [])
+        dull = self.call(date=self.DAY, **{**self.SHARP, "pain": 11, "sharp": False})
+        self.assertEqual(dull, tool_errors.bad_input_text("pain must be a whole number from 0 to 10"))
+        self.assertEqual(self.case.marks(), [])
+
+    def test_a_tool_that_fails_leaves_the_refusal(self):
+        def broken(arguments):
+            raise RuntimeError("SECRET")
+
+        tool_answers.REFUSED_LOG["log_feedback"] = broken
+        with self.assertLogs("garmin_ext.plans", "WARNING") as logs:
+            text = self.call(date=self.DAY, **{**self.SHARP, "pain": 11})
+        self.assertIn(daily_status.RED_FLAG_REFERRAL_EN, text)
+        self.assertNotIn("SECRET", text + "".join(logs.output))
+
+
 class DescriptionNoteAtRegistration(unittest.TestCase):
     """add_tool() ends the description of each tool in TOOL_NOTES with its note
     and of each tool in FREE_TEXT_TOOLS with the data note (after the tool's

@@ -8,7 +8,9 @@ then the fields of ANSWER_ADDITIONS. Standard library, text_hygiene and daily_st
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 
 import daily_status
 import text_hygiene
@@ -198,6 +200,37 @@ _BAD_INPUT = "Error: Invalid input"  # the model corrects the call and sends it 
 _INTERNAL = "Error: Internal server error"  # it may have failed after the write: no claim about what is stored
 
 
+# Set by plan_tools.register(): log_feedback's own answer to arguments launch.py refused before the tool ran.
+REFUSED_LOG: dict = {}
+REFUSED_VALUES = frozenset({"rpe", "pain", "pain_location"})
+
+
+async def refused_log(name, arguments, argument, result):
+    """`result`, launch.py's refusal of `argument` before tool `name` ran (pain 11, a place that is not listed). When the
+    log_feedback call tells sharp pain, the tool answers the values itself instead, since it marks the day and says so."""
+    if name not in LOG_TOOLS or not isinstance(arguments, dict):
+        return result
+    if arguments.get("sharp") not in (True, "true") and not isinstance(arguments.get("symptoms"), str):
+        return result  # no red flag told: the refusal stays as it is
+    ask = REFUSED_LOG.get(name)
+    if ask is not None and argument in REFUSED_VALUES and arguments.get("sharp") is True:
+        try:
+            result = _with_text(result, await asyncio.to_thread(ask, dict(arguments)))
+        except Exception as exc:  # noqa: BLE001 - the refusal stands without the mark; the class name only
+            logging.getLogger("garmin_ext.plans").warning("a refused log_feedback call: %s", type(exc).__name__)
+    return not_stored(name, arguments, result)
+
+
+def _with_text(result, text):
+    """A copy of `result` whose first block is `text`; its structured form too when it held the old text."""
+    first = result.content[0]
+    update: dict = {"content": [first.model_copy(update={"text": text}), *result.content[1:]]}
+    structured = result.structured_content
+    if isinstance(structured, dict) and structured.get("result") == first.text:
+        update["structured_content"] = {**structured, "result": text}
+    return result.model_copy(update=update)
+
+
 def not_stored(name, arguments, result):
     """`result`, and when it is a failed call of a tool in LOG_TOOLS that had something to store: its text ends with
     NOT_STORED, and with the doctor sentence when the call reports a red flag, each unless the text says it already."""
@@ -217,10 +250,4 @@ def not_stored(name, arguments, result):
         said += " " + NOT_STORED
     if flag and daily_status.RED_FLAG_REFERRAL_EN not in text:
         said += " " + flag
-    if said == text:
-        return result
-    update: dict = {"content": [blocks[0].model_copy(update={"text": said}), *blocks[1:]]}
-    structured = result.structured_content
-    if isinstance(structured, dict) and structured.get("result") == text:
-        update["structured_content"] = {**structured, "result": said}
-    return result.model_copy(update=update)
+    return result if said == text else _with_text(result, said)

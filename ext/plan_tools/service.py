@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import datetime as dt
-from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
+import daily_status as ds
 import plan_engine as pe
 import plan_fitness
 import plan_store as ps
@@ -16,10 +17,10 @@ import status_common as sc
 import tool_errors
 
 from plan_tools.texts import (
-    CLEAR_ONLY_DETAIL, HOLD_PAIN, log, no_account_text, NOTE, NOTE_ACCEPT, NOTE_CARRIED, NOTE_CARRIED_NO_CHANGE,
+    ACTIVITY_PAIN_DETAIL, CLEAR_ONLY_DETAIL, HOLD_PAIN, log, no_account_text, NOTE, NOTE_ACCEPT, NOTE_CARRIED, NOTE_CARRIED_NO_CHANGE,
     NOTE_CONTINUED, NOTE_DAY, NOTE_DAY_CLEARED, NOTE_DAY_HELD, NOTE_DAY_NOTHING, NOTE_DAY_PAIN, NOTE_DAY_PLAN, NOTE_DAY_SHARP, NOTE_DRAFT,
     NOTE_EDITS_STAY, NOTE_FEEDBACK, NOTE_HELD, NOTE_HOLD, NOTE_HOLD_SHARP, NOTE_LINKS, NOTE_NEWER, NOTE_NO_CHANGE, NOTE_NO_OVERRIDE, NOTE_NOT_SAVED,
-    NOTE_PROPOSED, NOTE_RULES, NOTE_STORED, TEXT_DB, TEXT_DRAFT, TEXT_GOAL_CHANGED, TEXT_NO_OPEN_SESSION,
+    NOTE_PROPOSED, NOTE_RED_FLAG_TODAY, NOTE_RULES, NOTE_STORED, TEXT_DB, TEXT_DRAFT, TEXT_GOAL_CHANGED, TEXT_NO_OPEN_SESSION,
     TEXT_NO_OPEN_SESSION_SHARP, TEXT_NO_PLAN, TEXT_NOT_FOUND,
     TEXT_STARTING, WHY_FITNESS_OVER,
 )  # fmt: skip
@@ -40,7 +41,7 @@ from plan_tools.build_queue import (
     build_queue_full, Busy, off_loop, TEXT_BUSY, WHAT_IF_SKIPPED,
 )  # fmt: skip
 from plan_tools.feedback import (
-    feedback_args, feedback_day, feedback_values, NO_SESSION_DETAIL, refused_feedback,
+    feedback_args, feedback_day, NO_SESSION_DETAIL, refused_feedback, values_or_flag,
 )  # fmt: skip
 
 
@@ -50,6 +51,17 @@ def _zone() -> dt.tzinfo:
         return sc.zone()
     except ValueError:
         return dt.timezone.utc
+
+
+# plan_preview(accept_changes)'s refusal of a change to today's session on a red-flag day (1.4.6)
+REFUSED_RED_FLAG = {"rule": "red_flag", "value": "today's session", "limit": "no change on a day a red flag was logged"}
+
+
+def _for_day(row: Mapping[str, Any], day: dt.date) -> bool:
+    """Whether a stored change changes the session of `day` itself (plan_review.for_day)."""
+    import plan_review as pr
+
+    return pr.for_day((row.get("to_value") or {}).get("edits") or [], day)
 
 
 def _iso_day(value: Any) -> Optional[dt.date]:
@@ -256,10 +268,10 @@ class PlanService:
             return tool_errors.bad_input_text(str(exc))
         if build_queue_full():
             return TEXT_BUSY
-        rows = await asyncio.to_thread(self._accept_rows, pid, ids)
+        rows = await asyncio.to_thread(self._accept_rows, pid, ids, today)
         if isinstance(rows, str):
             return rows
-        store, row, found, links, prior = rows
+        store, row, found, links, prior, red_flag = rows
         try:
             inputs = pr.inputs_from_echo(row["version_row"]["inputs"])
         except (KeyError, ValueError, TypeError):
@@ -289,6 +301,11 @@ class PlanService:
             **row["version_row"]["body"],
             "inputs": row["version_row"]["body"].get("inputs") or row["version_row"]["inputs"],
         }
+        flagged: Dict[str, Any] = {}
+        if red_flag:  # 1.4.6: no change to today's session on a red-flag day; the later days' go through
+            flagged = {"red_flag_note": red_flag}
+            unknown += [{"change_id": r["change_id"], **REFUSED_RED_FLAG} for r in found + prior if _for_day(r, today)]
+            found, prior = ([r for r in some if not _for_day(r, today)] for some in (found, prior))
         open_ids = [r for r in found if r["status"] in ("proposed", "approved")]
         gone = [
             {"change_id": r["change_id"], "rule": "already_applied", "value": r["status"], "limit": None}
@@ -317,11 +334,12 @@ class PlanService:
             return sc.compact_json(
                 {
                     "kind": "plan_changes",
+                    **flagged,
                     "plan_id": pid,
                     "version": row["current_version"],
                     "changes": {"accepted": accepted, "refused": refused + gone + unknown},
                     "stored": {"plan_id": pid, "version": row["current_version"], "changed": False},
-                    "note": NOTE_NO_CHANGE
+                    "note": (NOTE_RED_FLAG_TODAY + " No new plan version was stored." if flagged else NOTE_NO_CHANGE)
                     + (" " + NOTE_CARRIED_NO_CHANGE.format(latest=row["latest_version"]) if prior else ""),
                 }
             )
@@ -363,14 +381,17 @@ class PlanService:
             answer["note"] += " " + NOTE_PROPOSED.format(current=saved["current_version"], version=saved["version"])
         if carried:
             answer["note"] += " " + NOTE_CARRIED.format(ids=", ".join(carried))
-        return sc.compact_json(answer)
+        if flagged:
+            answer["note"] = NOTE_RED_FLAG_TODAY + " " + answer["note"]
+        return sc.compact_json({"kind": answer["kind"], **flagged, **answer})
 
     def _accept_rows(
-        self, pid: str, ids: Sequence[str]
-    ) -> str | Tuple[Any, Dict[str, Any], List[Dict[str, Any]], Dict[str, Any], List[Dict[str, Any]]]:
+        self, pid: str, ids: Sequence[str], today: dt.date
+    ) -> str | Tuple[Any, Dict[str, Any], List[Dict[str, Any]], Dict[str, Any], List[Dict[str, Any]], Optional[str]]:
         """accept_changes' store reads, run in a worker thread: (store, the plan's row, its rows of `ids`, the
         link status of each workout key, the changes approved earlier that the current version does not hold
-        yet), or the text to answer (no account recorded, no such open plan, a store that does not answer).
+        yet, red_flag_note when one of these changes today's session on a red-flag day), or the text to answer
+        (no account recorded, no such open plan, a store that does not answer).
         Review 4 L1 (1.2.0): these ran on the server's event loop, and PgPlanStore opens a connection for each
         call, so every other request waited for four round trips (1.2 s with 0.3 s stand-ins)."""
         store = None
@@ -396,10 +417,16 @@ class PlanService:
                     for r in store.changes_of(pid)
                     if r["status"] == "approved" and r["change_id"] not in held and r["change_id"] not in ids
                 ]
+            red_flag = None
+            if fp is not None and any(_for_day(r, today) for r in found + prior):
+                kinds = rfd.holds_for(store, fp, today, log)
+                if kinds is None:
+                    raise ps.StoreError("the red-flag marks could not be read")
+                red_flag = ds.RED_FLAG_DAY_EN[kinds] if kinds else None
         except (ps.StoreError, ValueError) as exc:
             log.warning("plans: plan_preview could not read the changes (%s)", type(exc).__name__)
             return _store_error_text(store) if store is not None else TEXT_DB
-        return store, row, found, links, prior
+        return store, row, found, links, prior, red_flag
 
     def _commit(
         self,
@@ -627,10 +654,11 @@ class PlanService:
                 )
             old = next((f for f in store.feedback(row["plan_id"]) if f.get("workout_key") == key), None)
             try:  # the record this call leaves, checked before the write (the store merges the same way)
+                if isinstance(values, BadInput):
+                    raise values
                 merged = ps.merge_feedback(old, *values)
-            except ps.FeedbackError as exc:
-                when = _iso_day(session.get("date"))
-                return refused_feedback(exc, store, fp, rfd.SOURCE_SESSION, when, self._today(), pain, sharp)
+            except (BadInput, ps.FeedbackError) as exc:
+                return refused_feedback(exc, store, fp, _iso_day(session.get("date")), self._today(), pain, sharp)
             created = store.save_feedback(row["plan_id"], key, *values)
         except ps.PlanNotFound:
             return TEXT_NOT_FOUND if pid else TEXT_NO_PLAN
@@ -667,6 +695,17 @@ class PlanService:
         }
         return sc.compact_json(answer)
 
+    def refused_call(self, arguments: Dict[str, Any]) -> str:
+        """log_feedback's answer to a call with sharp pain whose rpe, pain or place launch.py refused before the tool ran
+        (tool_answers.REFUSED_LOG): the tool's own refusal, which marks the day. It never stores: one value is bad."""
+        names = ("workout_key", "rpe", "pain", "pain_location", "sharp", "plan_id", "date", "clear")
+        args = {name: arguments[name] for name in names if name in arguments}
+        if args.get("pain_location") and args["pain_location"] not in ps.PAIN_LOCATIONS:
+            args["pain_location"] = "?"  # refused as given, so " Calf " is not read as calf here
+        if arguments.get("activity_id") is not None:
+            return tool_errors.bad_input_text(ACTIVITY_PAIN_DETAIL)
+        return self.feedback(**args)
+
     def feedback_by_date(
         self,
         workout_key: Any,
@@ -694,9 +733,9 @@ class PlanService:
             if clear:
                 if not (rpe is None and pain is None and not pain_location and sharp is None):
                     raise BadInput("clear takes no rpe, pain, pain_location or sharp")
-                values: Tuple[Any, ...] = ()
+                values: Any = ()
             else:
-                values = feedback_values(rpe, pain, pain_location, sharp)
+                values = values_or_flag(rpe, pain, pain_location, sharp)
         except BadInput as exc:
             return tool_errors.bad_input_text(str(exc))
         store = None
@@ -706,15 +745,19 @@ class PlanService:
             if fp is None:  # like log_feedback for a plan session: the account the history index recorded only
                 return no_account_text(store)
             if clear:
+                before = rfd.holds_for(store, fp, self._today(), log)
                 removed = store.clear_day_feedback(fp, day)
-                rfd.forget(store, fp, (rfd.SOURCE_DATE,), day)
-                note = NOTE_DAY_CLEARED if removed else NOTE_DAY_NOTHING
+                rfd.forget(store, fp, rfd.FEEDBACK_SOURCES, day)
+                after = rfd.holds_for(store, fp, self._today(), log)
+                note = ds.cleared_note(NOTE_DAY_CLEARED if removed else NOTE_DAY_NOTHING, before, after)
                 return sc.compact_json({"cleared": removed, "date": day.isoformat(), "note": note})
             got = store.day_feedback(fp, day, day)
             try:  # the record this call leaves, checked before the write (the store merges the same way)
+                if isinstance(values, BadInput):
+                    raise values
                 merged = ps.merge_feedback(got[0] if got else None, *values)
-            except ps.FeedbackError as exc:
-                return refused_feedback(exc, store, fp, rfd.SOURCE_DATE, day, self._today(), pain, sharp)
+            except (BadInput, ps.FeedbackError) as exc:
+                return refused_feedback(exc, store, fp, day, self._today(), pain, sharp)
             row = store.get_plan(fp)  # the active plan first; its sessions of that day are named, never changed
             on_day = []
             if row is not None and row.get("status") == "active" and row.get("version_row"):

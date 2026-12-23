@@ -18,6 +18,7 @@ import daily_status as ds
 import plan_review as pr
 import plan_review_tools as prt
 import plan_store as ps
+import plan_tools as pt
 import red_flag_days as rfd
 import test_plan_review as runs
 import test_plan_review_sports as sports
@@ -53,6 +54,138 @@ class RedFlagDay(unittest.TestCase):
         self.assertEqual((out["metrics"]["today_level"], out["metrics"]["today_caps"]), ("red", ["rest"]))
         self.assertEqual(out["rules_version"], before["rules_version"])
         self.assertLess(list(out).index("red_flag_note"), list(out).index("changes"))
+
+
+class LoggedAfterTheReview(unittest.TestCase):
+    """1.4.6, third pass: an A8 swap proposed (or accepted) before the red flag was logged does not go through after it."""
+
+    setUp = RedFlagDay.setUp
+    review = RedFlagDay.review
+
+    def propose(self):
+        out = self.review(("green", ("no_hard",)))
+        self.assertEqual([c["rule"] for c in out["changes"]], ["A8"])
+        return out["apply"]["token"], ",".join(out["apply"]["change_ids"])
+
+    def mark(self, source=rfd.SOURCE_DATE):
+        flow = self.flow
+        flow.store.mark_red_flag(flow.store.account_fp("123456"), source, flow.today, flow.today)
+
+    def writes(self):
+        return [c for c in self.flow.garmin.calls if c[0] in ("POST", "PUT", "DELETE")]
+
+    def version(self):
+        return self.flow.store.get_plan(self.flow.store.account_fp("123456"), self.flow.pid)["latest_version"]
+
+    def accept(self, ids):
+        return json.loads(cases.run(self.flow.plans.preview(plan_id=self.flow.pid, accept_changes=ids)))
+
+    def test_the_earlier_token_writes_nothing(self):
+        token, ids = self.propose()
+        self.mark()
+        before, asked = self.writes(), len(self.flow.confirm_calls)
+        out = self.flow.apply(token, ids)
+        self.assertEqual((out["status"], out["reason"], out["red_flag_note"]), ("refused", "red_flag", NOTE))
+        self.assertLess(list(out).index("red_flag_note"), list(out).index("note"))
+        self.assertEqual((self.writes(), self.version()), (before, 1))
+        self.assertEqual(len(self.flow.confirm_calls), asked)  # refused before the form
+        self.assertEqual({c["status"] for c in self.flow.store.changes_of(self.flow.pid, [ids])}, {"proposed"})
+
+    def test_a_flag_logged_while_the_form_was_open(self):
+        token, ids = self.propose()
+        before = self.writes()
+
+        async def confirm(ctx, **summary):
+            self.mark()
+            return "accepted"
+
+        self.flow.writes._confirm = confirm
+        self.assertEqual(self.flow.apply(token, ids)["red_flag_note"], NOTE)
+        self.assertEqual((self.writes(), self.version()), (before, 1))
+
+    def test_marks_that_cannot_be_read_write_nothing(self):
+        token, ids = self.propose()
+        before = self.writes()
+        with (
+            mock.patch.object(self.flow.store, "red_flag_held", side_effect=ps.StoreError("down SECRET")),
+            self.assertLogs("garmin_ext.plans", "WARNING") as logs,
+        ):
+            text = cases.run(self.flow.writes.apply(self.flow.pid, token, ids))
+            accepted = cases.run(self.flow.plans.preview(plan_id=self.flow.pid, accept_changes=ids))
+        self.assertIn("nothing was written", text)
+        self.assertTrue(accepted.startswith("No data"), accepted)
+        self.assertEqual((self.writes(), self.version()), (before, 1))
+        self.assertNotIn("SECRET", "".join(logs.output))
+
+    def test_a_done_token_still_replays(self):
+        token, ids = self.propose()
+        self.assertEqual(self.flow.apply(token, ids)["status"], "done")
+        self.mark()
+        self.assertTrue(self.flow.apply(token, ids)["replayed"])
+        self.assertEqual(self.review(("green", ()))["changes"], [])  # applied: left out all the same
+
+    def test_accept_changes_refuses_it(self):
+        _token, ids = self.propose()
+        self.mark(rfd.SOURCE_SYMPTOMS)
+        out = self.accept(ids)
+        self.assertEqual((list(out)[1], out["red_flag_note"]), ("red_flag_note", ds.RED_FLAG_DAY_EN["symptoms",]))
+        self.assertEqual([(r["change_id"], r["rule"]) for r in out["changes"]["refused"]], [(ids, "red_flag")])
+        self.assertEqual((out["stored"]["changed"], self.version()), (False, 1))
+        self.assertIn(pt.NOTE_RED_FLAG_TODAY, out["note"])
+
+    def test_an_accepted_one_is_left_out_of_the_review_and_of_the_next_version(self):
+        _token, ids = self.propose()
+        self.assertEqual(self.accept(ids)["changes"]["applied"], [ids])
+        self.assertEqual([c["change_id"] for c in self.review(("green", ("no_hard",)))["changes"]], [ids])
+        self.mark()
+        out = self.review(("green", ("no_hard",)))
+        self.assertEqual((out["red_flag_note"], out["changes"]), (NOTE, []))
+        self.assertEqual([r["rule"] for r in self.accept(ids)["changes"]["refused"]], ["red_flag"])
+
+
+class LaterDays(unittest.TestCase):
+    """The changes of later days go through on a red-flag day, by both ways, and the swap of today beside them does not."""
+
+    def setUp(self):
+        self.flow = flow = cases.Flow("test_review_proposes_and_nothing_changes_until_approved")
+        flow.setUp()
+        self.addCleanup(flow.doCleanups)
+
+    mark = LoggedAfterTheReview.mark
+    accept = LoggedAfterTheReview.accept
+
+    def swap(self):
+        """A stored swap of today's session, as A8 proposes one."""
+        flow = self.flow
+        row = flow.store.changes_of(flow.pid)[0]
+        cid = "c" + "a" * 16
+        flow.store.changes[cid] = {
+            **row,
+            "change_id": cid,
+            "rule": "A8",
+            "kind": "easy_today",
+            "status": "approved",
+            "to_value": {"edits": [{"op": "easy_day", "date": flow.today.isoformat()}]},
+        }
+        return cid
+
+    def test_a_token_for_later_days_is_written(self):
+        out = self.flow.review()
+        self.mark()
+        done = self.flow.apply(out["apply"]["token"], ",".join(out["apply"]["change_ids"]))
+        self.assertEqual(done["status"], "done", done)
+
+    def test_accept_takes_the_later_ones_and_refuses_todays(self):
+        ids = self.flow.review()["apply"]["change_ids"]
+        self.mark()
+        plain = self.accept(",".join(ids))
+        self.assertEqual(sorted(plain["changes"]["accepted"]), sorted(ids))
+        self.assertNotIn("red_flag_note", plain)
+        cid = self.swap()
+        out = self.accept(",".join([*ids, cid]))
+        self.assertEqual(out["red_flag_note"], NOTE)
+        self.assertIn((cid, "red_flag"), [(r["change_id"], r["rule"]) for r in out["changes"]["refused"]])
+        self.assertNotIn(cid, out["changes"]["accepted"])
 
 
 class EveryReview(unittest.TestCase):

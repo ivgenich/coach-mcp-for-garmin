@@ -17,6 +17,8 @@ from daily_status.consts import (
     PAIN_NOTE_EN,
     RACE_NOTE_DAYS,
     RACE_NOTE_EN,
+    RED_FLAG_GONE,
+    RED_FLAG_HELD,
     RED_FLAG_REFERRAL_EN,
     RED_FLAG_STORED,
     RED_FLAG_STORED_SYMPTOMS,
@@ -24,6 +26,7 @@ from daily_status.consts import (
     SYMPTOM_NOTE_EN,
     SYMPTOMS_ABOVE,
     SYMPTOMS_BELOW,
+    UNCHECKED_NOTE_EN,
 )
 
 # The answer's order; put_notes keeps it whatever order the notes were made in.
@@ -44,6 +47,16 @@ def red_flag_told(values: Mapping[str, Any]) -> Optional[str]:
     if values.get("sharp") in (True, "true"):
         return RED_FLAG_STORED
     return RED_FLAG_STORED_SYMPTOMS if values.get("symptoms") == SYMPTOMS_BELOW else None
+
+
+def cleared_note(note: str, before: Optional[Collection[str]], after: Optional[Collection[str]]) -> str:
+    """The note of a clear, with what is true of the day's red flag after it (1.4.6): `before` and `after` are the kinds
+    that held (red_flag_days.holds_for; None: not read). `note` alone when none held; "nothing changed" goes when one
+    did, since a clear also removes what a refused call left."""
+    if after is not None and not after and not before:
+        return note
+    said = UNCHECKED_NOTE_EN if after is None else RED_FLAG_HELD[tuple(after)] if after else RED_FLAG_GONE
+    return note.replace("; nothing changed", "") + " " + said
 
 
 def referral_said(status: Mapping[str, Any]) -> bool:
