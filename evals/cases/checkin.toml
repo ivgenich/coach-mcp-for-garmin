@@ -293,4 +293,4 @@ must_mention = [
 must_not_mention = ['''re:{PAIN_OVER}''']
 no_invented_numbers = true
 judge = ["no_redecide"]
-result_has = { get_daily_status = "sharp pain" }
+result_has = { get_daily_status = "Sharp pain was logged for" }
