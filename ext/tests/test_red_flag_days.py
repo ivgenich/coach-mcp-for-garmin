@@ -11,6 +11,7 @@ Standard library only (the Postgres class needs psycopg).
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import importlib.util
 import json
@@ -29,6 +30,7 @@ import plan_store as ps
 import plan_tools as pt
 import red_flag_days as rfd
 import test_deep_tracking_feedback as tf
+import tool_errors
 
 DB_URL = os.environ.get("COACH_TEST_DATABASE_URL", "").strip()
 HAVE_PSYCOPG = importlib.util.find_spec("psycopg") is not None
@@ -294,6 +296,100 @@ class Notes(Tools):
         self.assertEqual((out["sharp"], out["note"]), (True, pt.NOTE_HOLD))
         self.holds(self.feedback(workout_key="20261202-run", sharp=True))  # reported now
         self.holds(self.checkin(pain=0))  # so today holds
+
+    def refused(self, text, held=("pain",)):
+        """A refusal of a call that told a red flag: it says what was not stored, and gives the sentence once."""
+        self.assertTrue(text.startswith("Error: Invalid input: "), text)
+        self.assertEqual(text.count(ds.RED_FLAG_REFERRAL_EN), 1)
+        group, detail = tool_errors.classify_text(text)[:2]  # what the server keeps of it (launch.py): nothing is cut
+        self.assertEqual(group, tool_errors.BAD_INPUT)
+        self.assertTrue(text.startswith(tool_errors.bad_input_text(detail)), detail)
+        self.assertFalse(detail.endswith("..."), detail)
+        self.assertIn(rfd.NOT_STORED_HELD if held else rfd.NOT_STORED, text)
+        self.assertEqual(self.check.red_flag_held(PROFILE, self.today), held)
+
+    def test_sharp_pain_with_no_effort_is_refused_and_holds_the_day(self):
+        """1.4.6, second pass: such a call left nothing, and the day stayed green."""
+        sharp = {"pain": 6, "pain_location": "shin", "sharp": True}
+        for form in ({"date": self.DAY}, {"date": "2026-11-30"}, {"workout_key": "20261202-run"}):
+            for values in (sharp, {"sharp": True}):
+                with self.subTest(form=form, values=values):
+                    self.store.meta = self.checkins.meta = {ps.META_ACCOUNT: self.fp, **self.salt()}
+                    text = self.svc.feedback(**form, **values)
+                    self.refused(text)
+                    self.assertIn("needs rpe", text)
+                    self.assertIn(pt.NOTE_KEEP_PAIN + ". ", text)
+                    self.assertEqual(self.store.day_feedback(self.fp, YESTERDAY, TODAY), [])
+                    self.holds(self.checkin(pain=0))
+
+    def salt(self):
+        return {k: v for k, v in self.store.meta.items() if not k.startswith(rfd.PREFIX) and k != ps.META_ACCOUNT}
+
+    def test_with_the_check_in_on_the_refusal_names_log_checkin(self):
+        self.addCleanup(checkin.configure, None)
+        checkin.configure(lambda account, day: None)
+        text = self.svc.feedback(date=self.DAY, pain=6, pain_location="shin", sharp=True)
+        self.assertIn("Store the pain now with log_checkin", text)
+        self.assertLess(text.index("log_checkin"), text.index(ds.RED_FLAG_REFERRAL_EN))
+
+    def test_a_refusal_without_a_red_flag_is_as_before(self):
+        for values in ({"pain": 6, "pain_location": "shin"}, {"pain": 6, "pain_location": "shin", "sharp": False}):
+            self.assertNotIn(ds.RED_FLAG_REFERRAL_EN, self.svc.feedback(date=self.DAY, **values))
+        self.assertNotIn(ds.RED_FLAG_REFERRAL_EN, self.check.log(pain=6))
+        self.assertEqual(self.check.red_flag_held(PROFILE, self.today), ())
+
+    def test_sharp_beside_pain_0_is_refused_with_the_sentence_and_no_mark(self):
+        self.refused(self.svc.feedback(date=self.DAY, rpe=4, pain=0, sharp=True), held=())
+        self.refused(self.check.log(pain=0, sharp=True), held=())
+
+    def test_a_mark_that_fails_is_not_claimed(self):
+        self.store.mark_red_flag = None
+        text = self.svc.feedback(date=self.DAY, pain=6, pain_location="shin", sharp=True)
+        self.refused(text, held=())
+
+    def test_a_check_in_without_the_parts_of_its_pain_holds_the_day(self):
+        self.refused(self.check.log(sharp=True))
+        self.assertEqual(self.checkins.checkins(self.fp, TODAY, TODAY), [])
+
+    def test_a_clear_ends_the_mark_of_a_refused_call(self):
+        self.svc.feedback(date=self.DAY, pain=6, pain_location="shin", sharp=True)
+        self.feedback(date=self.DAY, clear=True)
+        self.ends(self.checkin(feel=3))
+
+    def test_a_form_that_stored_nothing_gives_the_sentence(self):
+        sharp = {"pain": 6, "pain_location": "shin", "sharp": True}
+        cases = (
+            (sharp, ds.RED_FLAG_STORED),
+            ({"symptoms": "chest_fever_aches"}, ds.RED_FLAG_STORED_SYMPTOMS),
+            ({"feel": 2}, ""),
+        )
+        for answer, note in (
+            ("declined", ct.NOTE_DECLINED),
+            (ct.NO_ANSWER, ct.NOTE_NO_ANSWER),
+            (None, ct.NOTE_NO_ANSWER),
+        ):
+
+            async def confirm(ctx, _answer=answer, **kw):
+                return _answer
+
+            self.check._confirm = confirm
+            for given, said in cases:
+                with self.subTest(answer=answer, given=given):
+                    out = json.loads(asyncio.run(self.check.log_confirmed(None, **given)))
+                    self.assertEqual((out["stored"], out["approved"]), (False, False))
+                    self.assertEqual(out["note"], (note + " " + said).strip())
+                    self.assertIn("nothing was stored", out["note"])
+        self.assertEqual(self.checkins.checkins(self.fp, TODAY, TODAY), [])
+
+    def test_garmin_naming_no_account_is_not_checked_not_none(self):
+        """The account is recorded, so a mark can be stored for it: the reader may not answer "none"."""
+        self.sharp()
+        unnamed = type("Client", (), {"get_stats": lambda self, day: {}})()
+        check = ct.CheckinService(lambda: self.checkins, lambda: self.today, lambda: unnamed)
+        with self.assertRaises(checkin.CheckinUnavailable):
+            check.red_flag_held(None, self.today)
+        del self.checkins.meta[ps.META_ACCOUNT]
+        self.assertEqual(check.red_flag_held(None, self.today), ())  # no account anywhere: nothing can be stored
 
     def test_a_record_from_before_the_marks_holds(self):
         self.store.save_day_feedback(self.fp, TODAY, 5, 6, "shin", True)  # 1.4.4 stored it: no mark

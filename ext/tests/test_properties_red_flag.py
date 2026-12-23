@@ -15,6 +15,7 @@ import unittest
 
 import checkin
 import daily_status as ds
+import red_flag_days as rfd
 import test_daily_status_notes as notes
 from test_daily_status_support import setUpModule as setUpModule, tearDownModule as tearDownModule
 from test_hyp_support import given, HAVE_HYPOTHESIS, HealthCheck, NEEDS_HYPOTHESIS, settings, st
@@ -47,6 +48,17 @@ call = st.tuples(
 sequences = st.lists(st.tuples(st.booleans(), call), min_size=1, max_size=9)  # True: a day passes first (once)
 
 
+def told_in(text, args):
+    """The kinds a refused call says it holds the day for."""
+    if rfd.NOT_STORED_HELD not in text:
+        return []
+    told = {
+        "pain": args.get("sharp") is True and args.get("pain") != 0,
+        "symptoms": args.get("symptoms") == "chest_fever_aches",
+    }
+    return [kind for kind in told if told[kind]]
+
+
 @unittest.skipUnless(HAVE_HYPOTHESIS, NEEDS_HYPOTHESIS)
 class Sequences(unittest.TestCase):
     @settings(**PROPS)
@@ -74,8 +86,11 @@ class Sequences(unittest.TestCase):
                         key = {"workout_key": "20261202-run"}  # planned for 1 December, whatever the day
                         day = cases.TODAY
                     text = world.svc.feedback(rpe=effort, **key, **args)
-                if text.startswith("Error"):
-                    continue  # refused: nothing stored, nothing said
+                if text.startswith("Error"):  # refused: nothing stored, but a red flag told in it holds (1.4.6)
+                    self.assertEqual(ds.RED_FLAG_REFERRAL_EN in text, ds.red_flag_told(args) is not None)
+                    for kind in told_in(text, args):
+                        flagged[kind].add(world.today)
+                    continue
                 out = json.loads(text)
                 stored = out["checkin"] if form == "checkin" else out
                 if stored["sharp"] and args.get("sharp") is True:
@@ -115,6 +130,7 @@ class Sequences(unittest.TestCase):
                 if not text.startswith("Error"):
                     seen |= {"pain"} if json.loads(text)["checkin"]["sharp"] else set()
                     seen |= {"symptoms"} if symptoms == "chest_fever_aches" else set()
+                seen |= set(told_in(text, args))
             record = world.check.record_for(cases.PROFILE, world.today)
             held = world.check.red_flag_held(cases.PROFILE, world.today)
             self.assertEqual(set(held), seen)

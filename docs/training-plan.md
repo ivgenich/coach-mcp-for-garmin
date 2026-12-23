@@ -2186,7 +2186,8 @@ and swims `shoulder`, `neck`, `elbow`, `wrist`, `upper_back`) and `sharp` (true 
 sharp pain, as `log_checkin` has it); `plan_id` is optional (empty: the active plan). Feedback is stored for the active plan
 only: a draft, named or as the default, answers the fixed `No data: this plan is a draft. Feedback, tracking, the status reports and the weekly review follow the active plan only. After the user agrees, start it with plan_activate (or, when plan_commit is in your tool list, write it to Garmin with plan_commit, which also starts it).`
 Pain 0 goes with location `none`; pain above 0 needs a location.
-The first call for a session needs `rpe` (`pain` defaults to 0). Calling it again for the same session
+The first call for a session needs `rpe` (`pain` defaults to 0). Sharp pain given without it is
+refused, but the day is a [red-flag day](daily-status.md#a-red-flag-day) all the same (1.4.6). Calling it again for the same session
 changes only the values it gives and keeps the others (an argument left out is not given): "the effort was
 8" with `rpe` alone keeps a logged pain, so the weekly review's pain rule still sees it; `pain` 0 also clears
 the location and `sharp` unless they are given. A session after tomorrow is refused. The answer, with the
@@ -2401,8 +2402,10 @@ A8 in detail (v2):
   `metrics.today_level` and `metrics.today_caps`. The cap may come from the morning check-in or from logged
   pain alone: daily rules v5 turn a logged pain of 4 or more, or sharp pain, into a `no_hard` cap too.
 - On a day a red flag was logged ([daily status](daily-status.md#a-red-flag-day), 1.4.6) A8 proposes nothing: an easy
-  session in place of a hard one is training advice too. The answer then has the daily status's `red_flag_note`, to say first (only
-  when the plan has a session A8 looks at today: on other days the review does not read the daily status).
+  session in place of a hard one is training advice too. On every review of such a day, whatever session today has, the
+  answer starts with the `red_flag_note` to say first. The changes for later days stay, without their `advice`; a change that is
+  only advice (`pain_advice`, `threshold_retest`) waits for another day. When the server cannot check it, the answer has
+  `unchecked_note` instead.
 - A `shorten` cap never triggers A8: A8 keeps a quality session's distance, which is not shortening.
 - A red level alone eases a quality session only, as in v1. With a cap, the evidence is
   `{"metric": "daily_cap", "value": "rest" or "no_hard", "threshold": "no_hard"}`, and the reason names the cap.

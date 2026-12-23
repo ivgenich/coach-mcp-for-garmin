@@ -70,7 +70,7 @@
   "ext/tests/test_status_common.py": 1118,
   "ext/tests/test_telemetry.py": 1072,
   "ext/tests/test_text_hygiene.py": 1007,
-  "ext/tests/test_tool_errors.py": 1839,
+  "ext/tests/test_tool_errors.py": 1837,
   "ext/tests/test_weekly_status.py": 2695,
   "ext/tests/test_worker_garmin.py": 849,
   "scripts/ci-unittest.py": 1418,

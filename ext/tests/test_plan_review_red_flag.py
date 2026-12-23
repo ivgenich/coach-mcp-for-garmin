@@ -10,12 +10,15 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import datetime as dt
+import json
 import unittest
 from unittest import mock
 
 import daily_status as ds
 import plan_review as pr
 import plan_review_tools as prt
+import plan_store as ps
+import red_flag_days as rfd
 import test_plan_review as runs
 import test_plan_review_sports as sports
 import test_plan_review_tools as cases
@@ -50,6 +53,90 @@ class RedFlagDay(unittest.TestCase):
         self.assertEqual((out["metrics"]["today_level"], out["metrics"]["today_caps"]), ("red", ["rest"]))
         self.assertEqual(out["rules_version"], before["rules_version"])
         self.assertLess(list(out).index("red_flag_note"), list(out).index("changes"))
+
+
+class EveryReview(unittest.TestCase):
+    """1.4.6, second pass: the marks are read whatever session today has; the daily status is not."""
+
+    def setUp(self):
+        self.flow = flow = cases.Flow("test_review_proposes_and_nothing_changes_until_approved")
+        flow.setUp()  # pain 5 and easy RPE 6 two weeks running: A4 and A6; today has no session A8 looks at
+        self.addCleanup(flow.doCleanups)
+        flow.review_svc._daily_level = self.no_daily
+
+    async def no_daily(self, client, day):
+        self.fail("the daily status is read only for a session A8 can ease")
+
+    def mark(self, source=rfd.SOURCE_CHECKIN, days=0):
+        day = self.flow.today - dt.timedelta(days=days)
+        self.flow.store.mark_red_flag(self.flow.store.account_fp("123456"), source, day, day)
+
+    def test_the_note_comes_first_and_no_advice_beside_it(self):
+        before = self.flow.review()
+        self.assertNotIn("red_flag_note", before)
+        self.assertIn("physiotherapist or doctor", json.dumps(before))
+        self.mark()
+        out = self.flow.review()
+        self.assertEqual((list(out)[1], out["red_flag_note"]), ("red_flag_note", NOTE))
+        self.assertIn(prt.NOTE_RED_FLAG, out["note"])
+        self.assertNotIn("physiotherapist or doctor", json.dumps(out))
+        self.assertEqual([c for c in out["changes"] if "advice" in c], [])
+        self.assertTrue(out["changes"])  # what eases later days stays
+        kept = [c["change_id"] for c in before["changes"] if c["kind"] not in ("pain_advice", "threshold_retest")]
+        self.assertEqual([c["change_id"] for c in out["changes"]], kept)
+
+    def test_symptoms_and_both_are_named(self):
+        self.mark(rfd.SOURCE_SYMPTOMS)
+        self.assertEqual(self.flow.review()["red_flag_note"], ds.RED_FLAG_DAY_EN["symptoms",])
+        self.mark(rfd.SOURCE_DATE)
+        self.assertEqual(self.flow.review()["red_flag_note"], ds.RED_FLAG_DAY_EN["pain", "symptoms"])
+
+    def test_yesterdays_is_over(self):
+        plain = self.flow.review()
+        self.mark(days=1)
+        out = self.flow.review()
+        for answer in (plain, out):
+            answer.pop("apply")  # a new token each time
+        self.assertEqual(out, plain)
+
+    def test_marks_that_cannot_be_read_are_said(self):
+        with (
+            mock.patch.object(self.flow.store, "red_flag_held", side_effect=ps.StoreError("down SECRET")),
+            self.assertLogs("garmin_ext.plans", "WARNING") as logs,
+        ):
+            out = self.flow.review()
+        self.assertEqual((list(out)[1], out["unchecked_note"]), ("unchecked_note", ds.UNCHECKED_NOTE_EN))
+        self.assertIn(prt.NOTE_UNCHECKED, out["note"])
+        self.assertNotIn("SECRET", "".join(logs.output))
+
+    def test_a_change_that_is_only_advice_waits(self):
+        """pain_advice and A5's threshold retest change no session: they are advice, and not for today."""
+        got = []
+        real = pr.review_plan
+
+        def with_advice(*args):
+            review = real(*args)
+            got.append(len(review["changes"]))
+            only = {
+                **review["changes"][0],
+                "change_id": pr.change_id(*args[:1], args[2], "A5", "retest"),
+                "kind": "threshold_retest",
+                "edits": [],
+            }
+            review["changes"].append({**only, "advice": "A 30-minute time trial."})
+            return review
+
+        with mock.patch.object(prt.pr, "review_plan", with_advice):
+            self.assertIn("time trial", json.dumps(self.flow.review()))
+            self.mark()
+            out = self.flow.review()
+        self.assertEqual(len(out["changes"]), got[-1])
+        self.assertNotIn("time trial", json.dumps(out))
+
+    def test_the_description_names_both_notes(self):
+        for text in (prt.DESCRIPTION, prt.DESCRIPTION + prt.DESCRIPTION_APPLY):
+            self.assertIn("Say red_flag_note or unchecked_note first, word for word", text)
+            self.assertLess(len(text), 2048)
 
 
 class Reader(unittest.TestCase):

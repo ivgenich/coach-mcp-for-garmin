@@ -451,13 +451,15 @@ later that day:
 - `pain_cap`, when there is one, keeps the logged pain, with the same sentence as its `advice_en`. There is no `plan_swap`.
 - Every value stays as it was: `flags`, `in_range`, `recovery`, `load`, `today`, `checkin`, `missing`.
 
-`plan_review_week` then proposes no swap of today's session (rule A8) and gives the `red_flag_note` in its place, and
+Values refused because one is missing (sharp pain in `log_feedback` with no `rpe`, say) store nothing, but the red flag told in
+them holds for that day all the same (1.4.6). `plan_review_week` then gives the `red_flag_note`, proposes no swap of today's
+session (rule A8) and shows no advice beside it, and
 `log_checkin`'s `caps` for that date are `["rest"]`. The weekly status reads the stored check-ins and no daily level, so it
 does not change. `rules_version` stays 5 (6 with `RULES_V6=on`): a day without a red flag is decided as before, and
 `level_reason.code` marks the others. A report for an earlier date does not know of the red flag, as before.
 
 **`unchecked_note`**, on today's report when the server could not read whether a red flag was logged today: its database
-did not answer within 3 seconds, or gave an error. `missing` then has `red_flag_marks`. It is no red flag, and Claude says it
+did not answer within 3 seconds, or gave an error, or (1.4.6) Garmin's summary named no account while one is recorded. `missing` then has `red_flag_marks`. It is no red flag, and Claude says it
 word for word:
 
 > It could not be checked whether sharp pain or symptoms that mean rest were logged earlier today. If they were, that
@@ -478,8 +480,8 @@ From 1.4.6 it also comes for three days after sharp pain, logged with `log_check
 later date, or today's, answers `pain` without sharp. The three days count from the date the pain was logged for. With both, the
 symptoms come first. It names no value:
 
-> Sharp pain was logged for 2027-01-10, and no later check-in says it is gone. Today's level does not count it: please
-> check in today, pain included.
+> Sharp pain was logged for 2027-01-10, and no check-in of a later date has answered about pain. Today's level is worked
+> out without it, so it is no all-clear: please check in today, pain included.
 
 The note changes nothing by itself: sharp pain of yesterday's session still caps today's recommendation by the
 [pain cap](#pain-cap). When the earlier check-ins cannot be read there is no note, as nobody then knows of a later one.
@@ -496,7 +498,8 @@ date in `REPORT_TZ`. The sentence:
 > These rules judge training days, not a race: this level and recommendation do not say whether or how to race. A
 > red flag, a symptom or logged pain still comes first.
 
-It gives no pacing advice and no number. When a red flag was logged on race day, `red_flag_note` comes first. Without plan tracking, without an active plan and in key mode the server does not know the
+It gives no pacing advice and no number. When a red flag was logged on race day, `red_flag_note` stands and `race_note` is left
+out (1.4.6). Without plan tracking, without an active plan and in key mode the server does not know the
 race, so there is no note; a race that is only on the Garmin calendar has none either.
 
 ### Rules version 6 (shadow)

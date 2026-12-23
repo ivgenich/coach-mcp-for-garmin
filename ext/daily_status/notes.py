@@ -18,6 +18,8 @@ from daily_status.consts import (
     RACE_NOTE_DAYS,
     RACE_NOTE_EN,
     RED_FLAG_REFERRAL_EN,
+    RED_FLAG_STORED,
+    RED_FLAG_STORED_SYMPTOMS,
     SYMPTOM_NOTE_DAYS,
     SYMPTOM_NOTE_EN,
     SYMPTOMS_ABOVE,
@@ -34,6 +36,14 @@ def red_flag_kinds(record: Optional[Mapping[str, Any]], held: Collection[str]) -
     answers = record or {}
     stored = {"pain": answers.get("sharp") is True, "symptoms": answers.get("symptoms") == SYMPTOMS_BELOW}
     return tuple(kind for kind in ("pain", "symptoms") if kind in held or stored[kind])
+
+
+def red_flag_told(values: Mapping[str, Any]) -> Optional[str]:
+    """The doctor sentence, as an answer's note, for a red flag a log_feedback or log_checkin call itself tells (its
+    values: sharp pain, or the symptoms that mean rest), or None. For a call that stored nothing (1.4.6)."""
+    if values.get("sharp") in (True, "true"):
+        return RED_FLAG_STORED
+    return RED_FLAG_STORED_SYMPTOMS if values.get("symptoms") == SYMPTOMS_BELOW else None
 
 
 def referral_said(status: Mapping[str, Any]) -> bool:

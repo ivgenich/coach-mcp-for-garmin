@@ -179,7 +179,7 @@ class LogCheckin(Case):
             ({"pain": 3, "pain_location": "knee", "sharp": "no"}, checkin.ERR_SHARP),
             ({}, checkin.ERR_NO_FIELD),
             ({"pain": 3}, checkin.ERR_PAIN_PARTS),
-            ({"sharp": True}, checkin.ERR_NEEDS_PAIN),
+            ({"sharp": False}, checkin.ERR_NEEDS_PAIN),
             ({"clear": "yes"}, ct.ERR_FLAG),
         ):
             with self.subTest(kwargs=kwargs):

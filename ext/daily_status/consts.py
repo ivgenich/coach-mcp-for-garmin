@@ -385,6 +385,7 @@ SYMPTOM_NOTE_EN = (
 # 1.4.6: the same key and days after sharp pain, from a check-in or log_feedback. "level", not "advice": yesterday's
 # log_feedback pain still caps today's recommendation. The words are the owner's to approve, as RACE_NOTE_EN's.
 PAIN_NOTE_EN = (
-    "Sharp pain was logged for {date}, and no later check-in says it is gone. Today's level does not count it: "
+    "Sharp pain was logged for {date}, and no check-in of a later date has answered about pain. Today's level is "
+    "worked out without it, so it is no all-clear: "
     "please check in today, pain included."
 )
