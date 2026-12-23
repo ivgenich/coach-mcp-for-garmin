@@ -669,15 +669,6 @@ class SetupScript(unittest.TestCase):
             log,
         )
 
-    def test_full_mode_while_the_server_retries_garmin_asks_for_no_login(self):
-        answers = dict(self.answers, SETUP_AUTH="full")
-        del answers["SETUP_KEY"]
-        for args in ((), ("--check",)):
-            rc, out, log = self.box.run(dict(answers, FAKE_READYZ="503 retrying"), args=args)
-            self.check("Garmin did not answer when the server started" in out and "by itself" in out, out, log)
-            self.assertNotIn("garmin-mcp-auth --token-path", out)
-            self.assertNotIn("garmin-mcp-auth", log)
-
     def test_check_shows_the_last_garmin_calls(self):
         self.check(self.install()[0] == 0, "")
         rc, out, log = self.box.run({}, args=("--check",))

@@ -218,6 +218,7 @@
   "scripts/tests/test_release_image": 20.7,
   "scripts/tests/test_replay_rules_v6": 0.1,
   "scripts/tests/test_script_flags": 6.5,
+  "scripts/tests/test_setup_garmin_retry": 1.5,
   "scripts/tests/test_setup_script": 80.4,
   "scripts/tests/test_split_check": 5.6
  },
@@ -440,6 +441,7 @@
   "scripts/tests/test_release_image": 20.5,
   "scripts/tests/test_replay_rules_v6": 0.1,
   "scripts/tests/test_script_flags": 7.0,
+  "scripts/tests/test_setup_garmin_retry": 1.5,
   "scripts/tests/test_setup_script": 69.9,
   "scripts/tests/test_split_check": 5.2
  },
@@ -662,6 +664,7 @@
   "scripts/tests/test_release_image": 20.2,
   "scripts/tests/test_replay_rules_v6": 0.1,
   "scripts/tests/test_script_flags": 6.3,
+  "scripts/tests/test_setup_garmin_retry": 1.5,
   "scripts/tests/test_setup_script": 84.2,
   "scripts/tests/test_split_check": 3.8
  }
