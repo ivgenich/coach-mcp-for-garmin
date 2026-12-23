@@ -8,6 +8,23 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- Evals: cases S22, S23 and C14 (sharp pain on a green day, in the same chat, in a new one, and the morning after), and the
+  check `server_got`, which fails a trial whose sharp pain never reached the server.
+
+### Changed
+
+- A sharp or worsening pain the athlete asks to log is stored in the same turn, as told, with no read-back or yes first, in
+  every text Claude reads (tool descriptions, the coach Project, the skills). The Project's text asked for a yes, and in 12 of
+  30 paid trials the sharp pain never reached the server. Paste `recipes/coach-project/instructions.md` into your Project again.
+- The coach Project and the skills that pass on the day's recommendation say `red_flag_note` before it.
+
+### Fixed
+
+- `log_feedback` and `log_checkin` say "Nothing was stored." when a call fails, with the doctor sentence when it reported
+  sharp pain or `chest_fever_aches`.
+
 ## [1.4.5] - 2026-12-23
 
 ### Added

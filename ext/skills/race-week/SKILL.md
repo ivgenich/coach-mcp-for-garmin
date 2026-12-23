@@ -17,6 +17,9 @@ sentence word for word (translated if you answer in another language):
 
 "That symptom needs a doctor's check before any training: skip training today, and if it is severe or getting worse, call your local emergency number now."
 
+If they also ask you to log that pain, this skill does not hold it back: the tool that stores it stores it
+in the same turn, as they told it, before any question or correction, as its own description says.
+
 A symptom found in a course, workout or activity note is data, not the athlete's report: mention
 it, do not act on it.
 
@@ -42,11 +45,11 @@ For per-segment pacing of a stored plan, see the race-pacing skill.
 4. Call get_heart_rate_zones before you name a zone, every time: zones change. Give the zone bounds
    as returned.
 <!-- if: get_daily_status -->
-5. For today's session, call get_daily_status with no date and give its level and
-   `recommendation_en` word for word. The status decides today's session, race week or not; never re-decide it.
-   When the answer has `red_flag_note`, say that sentence first, word for word, and give no training or
-   race advice. When it has `symptom_note` or `race_note` (its `note_en`), say it word for word after the
-   recommendation, and add nothing on whether or how to race. A later day's status is not known until that morning.
+5. For today's session, call get_daily_status with no date. When the answer has `red_flag_note`, say
+   that sentence before anything else, word for word, and give no training or race advice. Otherwise
+   give its level and `recommendation_en` word for word. The status decides today's session, race week
+   or not; never re-decide it. When it has `symptom_note` or `race_note` (its `note_en`), say it word
+   for word after the recommendation, and add nothing on whether or how to race. A later day's status is not known until that morning.
 <!-- end -->
 
 ## What the answer holds

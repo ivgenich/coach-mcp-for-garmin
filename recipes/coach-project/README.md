@@ -76,6 +76,7 @@ verdict.
   no advice beyond the tools'. Claude sends nothing. It works without a server plan. Fill in the
   COACH line of "My details" and Claude also offers one at the end of a week in review.
 - **Health:** a red-flag symptom gets one fixed sentence that sends you to a doctor, and no
-  training advice for the day.
+  training advice for the day. A sharp or worsening pain you ask to log is stored in that same
+  turn, without a read-back or a yes first; you can correct it after.
 - **Memory and tone:** preferences only in memory, never health numbers; plain and direct, and
   "data only" on request.

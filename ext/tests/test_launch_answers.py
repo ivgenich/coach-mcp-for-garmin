@@ -15,8 +15,10 @@ import re
 import unittest
 from unittest import mock
 
+import daily_status
 import mcp2_compat
 import server_instructions
+import tool_answers
 import tool_errors
 
 from test_launch_support import (
@@ -31,6 +33,59 @@ from test_launch_support import (
     RATE_TEXT,
     Stubs,
 )
+
+
+class NotStored(unittest.TestCase):
+    """1.4.6: a failed call of log_feedback or log_checkin says that nothing was stored, and gives the doctor sentence
+    when the call reports a red flag. The real server's answers: launch's fixed login text drops what a tool adds."""
+
+    LOGIN = "Error: Garmin login missing or expired: no session"
+    DATABASE = "No data: the plan database did not answer; try again in a few minutes."
+    SHARP = {"pain": 6, "pain_location": "knee", "sharp": True}
+
+    def answer(self, text, arguments, name="log_checkin"):
+        from mcp_types import CallToolResult, TextContent
+
+        failed = text.startswith("Error")
+        given = CallToolResult(
+            content=[TextContent(type="text", text=text)], structured_content={"result": text}, is_error=failed
+        )
+        out = tool_answers.not_stored(name, arguments, given)
+        self.assertEqual(out.structured_content, {"result": out.content[0].text})
+        self.assertEqual(out.is_error, failed)
+        self.assertEqual(given.content[0].text, text)  # a copy: the tool's own result is not changed
+        return out.content[0].text
+
+    @unittest.skipUnless(HAVE_UPSTREAM, "needs mcp 2.x")
+    def test_what_is_added(self):
+        nothing = " " + tool_answers.NOT_STORED
+        sharp = " " + daily_status.RED_FLAG_STORED
+        rest = " " + daily_status.RED_FLAG_STORED_SYMPTOMS
+        said = "No data: the database did not answer; nothing was stored."
+        internal = "Error: Internal server error (ref 0123abcd)."
+        cases = (
+            (self.LOGIN, {"feel": 3}, nothing),
+            (self.LOGIN, self.SHARP, nothing + sharp),
+            (self.LOGIN, {"symptoms": "chest_fever_aches"}, nothing + rest),
+            (self.DATABASE, {"rpe": 6, **self.SHARP}, nothing + sharp),
+            (said, {"feel": 3}, ""),
+            (said, self.SHARP, sharp),
+            (said + sharp, self.SHARP, ""),  # plan_tools' TEXT_NO_OPEN_SESSION_SHARP
+            (internal, self.SHARP, sharp),  # it may have failed after the write
+            ("Error: Invalid input: sharp must be true or false.", self.SHARP, ""),  # corrected and sent again
+            ('{"stored":true}', self.SHARP, ""),
+            (self.LOGIN, {"clear_all": True}, ""),
+            (self.LOGIN, {"date": "2026-12-08", "clear": True}, ""),
+        )
+        for text, arguments, added in cases:
+            with self.subTest(text=text[:40], arguments=arguments):
+                self.assertEqual(self.answer(text, arguments), text + added)
+        self.assertEqual(self.answer(self.LOGIN, self.SHARP, name="get_daily_status"), self.LOGIN)
+
+    @unittest.skipUnless(HAVE_UPSTREAM, "needs mcp 2.x")
+    def test_every_result_shape_passes(self):
+        for odd in (None, object(), mock.Mock(content=[])):
+            self.assertIs(tool_answers.not_stored("log_checkin", self.SHARP, odd), odd)
 
 
 class DescriptionNoteAtRegistration(unittest.TestCase):

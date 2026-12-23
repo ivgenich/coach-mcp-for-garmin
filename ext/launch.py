@@ -106,8 +106,7 @@ Parts of this file live in modules of their own, and launch.py keeps their
 names (tests, docs and the Dockerfile's build check use them):
 - garmin_paths.py: the argument checks before Garmin and the Garmin request
   path guard (the history worker installs the same guard);
-- tool_answers.py: the description notes and the answer additions for
-  upstream's tools;
+- tool_answers.py: the description notes and the answer additions;
 - feature_startup.py: the optional features' startup pieces (the call guard,
   the history forget, the catch-up and token threads, ROLE dispatch);
 - launch_logging.py: the one-line log handler and uvicorn's log split.
@@ -373,7 +372,8 @@ def read_only_server_class(base, allowed):
             result = None
             try:
                 with _tool_span(name) as span:
-                    result = await self._coach_call_tool(name, arguments, context)
+                    answer = self._coach_call_tool(name, arguments, context)
+                    result = tool_answers.not_stored(name, arguments, await answer)
                     _finish_span(span, _CALL_GROUP.get(), result)
                 return result
             finally:

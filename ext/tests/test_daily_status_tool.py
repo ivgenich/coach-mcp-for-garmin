@@ -331,7 +331,9 @@ class Tool(unittest.TestCase):
         self.assertIn('name no cause and say word for word: "' + ds.RED_FLAG_REFERRAL_EN + '"', ds.RED_FLAG_NOTE)
         # 1.4.5 (evals S17, S18): stored as told, so the server has a red flag to hold before a "pain 0" comes.
         self.assertIn("Asked to log sharp or worsening pain: sentence first, then store it as told", ds.RED_FLAG_LOG)
-        self.assertIn("before any correction", ds.RED_FLAG_LOG)
+        self.assertTrue(ds.RED_FLAG_LOG.endswith("; corrections after."))
+        # 1.4.6 (S16-S18 with the coach Project): at once, since a chat that ends on "shall I?" loses the report.
+        self.assertIn("in the same turn, no read-back or yes needed", ds.RED_FLAG_LOG)
 
     def test_systemic_first_failure_is_error_text(self):
         # The tool answers "Error: <source phrase>" and makes no other Garmin call.

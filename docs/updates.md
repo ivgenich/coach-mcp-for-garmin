@@ -5,6 +5,16 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.4.6: a sharp pain is stored when you say it
+
+- **Sharp or worsening pain:** when you ask Claude to log it, it says the doctor sentence and stores the pain in that same turn,
+  as you told it. Before, the coach Project's text asked for your yes first, and when the chat ended there the server never
+  knew. Every other value is still read back first. A pain you mention without asking to log it is not stored.
+- **When logging fails** (no Garmin sign-in, no database), the answer says that nothing was stored, with the doctor sentence
+  if you gave a sharp pain.
+- **Coach Project:** paste [the new instructions](../recipes/coach-project/instructions.md) into your Project; it keeps the old
+  text until you do.
+
 ### 1.4.5: what the daily status says beside its rules
 
 Nothing to set. By default no level, flag, recommendation or rules version of the daily or weekly status changes: the

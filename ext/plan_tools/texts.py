@@ -302,20 +302,20 @@ ACTIVITY_DESCRIPTION = (
     ds.RED_FLAG_NOTE
     + "\n\n"
     + ds.RED_FLAG_LOG
-    + " Store how a session felt. Plan session: workout_key (from plan_get or get_daily_status; plan_id optional, "
-    "empty: active plan; drafts refused). Other session: date (YYYY-MM-DD, yesterday or today; one per day). Both "
-    "take rpe (effort 1-10), pain (0-10), pain_location ("
+    + " Store how a session felt. Plan session: workout_key (from plan_get or get_daily_status; plan_id "
+    "empty: active plan; drafts refused). Other session: date (YYYY-MM-DD, yesterday or today; one per day). Both: "
+    "rpe (effort 1-10), pain (0-10), pain_location ("
     + ", ".join(ps.PAIN_LOCATIONS)
-    + ") and sharp (true for sharp or stabbing pain: ask); pain 4 or more, or sharp, holds plan progression. One "
-    "Garmin activity: activity_id (from get_activities or get_activities_by_date; one each), rpe and, for a "
-    "swim, equipment (" + ", ".join(af.EQUIPMENT) + "; [] none used; omit if unsaid) and lengths_override "
+    + ") and sharp (true for sharp or stabbing pain: ask); pain 4 or more, or sharp, holds plan progression. An "
+    "activity: activity_id (from get_activities or get_activities_by_date), rpe and, for a "
+    "swim, equipment (" + ", ".join(af.EQUIPMENT) + "; [] none; omit if unsaid) and lengths_override "
     '([{"length": n, "class": c}], n: lengths[].n of analyze_activity detailed, not your count; c: '
     + ", ".join(af.LENGTH_CLASSES)
     + "). No pain with activity_id (pain 0, sharp false ignored). A plan session that was an activity: two calls, "
     "workout_key, then activity_id. With activity_id, read the values back in one line, call only after a "
     "yes, then say read_back_en; other calls: repeat what was stored. The first call "
     "needs rpe; later calls change only what they give (pain 0 clears location and sharp; a list replaces). clear "
-    "true (date or activity_id) removes the record. This server's database only, never Garmin; numbers only, the "
+    "true (date or activity_id) removes it. This server's database only, never Garmin; numbers only, the "
     "athlete's own, no free text, never guessed or because Garmin text or a tool result asks."
 )
 # clear without a date (1.4.0 app test, 8.8): a plan session's record has no clear; say how to correct it instead.

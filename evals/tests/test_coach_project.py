@@ -155,7 +155,7 @@ class AfterASession(unittest.TestCase):
         for words in (
             "Store only numbers I gave in this chat.",
             "never pick one for me",
-            "read the fields back and store after I confirm",
+            "read the fields back and store after I confirm; not for a sharp or worsening pain I ask you to log",
             "repeat what it stored in one line",
             "no log_feedback with numbers I did not give",
         ):
@@ -196,6 +196,37 @@ class AfterASession(unittest.TestCase):
         review = next(x for x in self.text.splitlines() if x.startswith("- Weekly plan review"))
         self.assertIn("say once what declining it means", review)
         self.assertIn("never accept or drop a change on your own", review)
+
+
+class SharpPainIsStoredAtOnce(unittest.TestCase):
+    """1.4.6: the text agrees with log_feedback's and log_checkin's own rule (daily_status.RED_FLAG_LOG). Until then it
+    asked for a read-back and a yes for every value, and 12 of 30 paid trials of 22 December 2026 waited for that yes."""
+
+    def setUp(self) -> None:
+        self.text = " ".join(read(PROJECT).split())
+
+    def test_the_rule_and_its_order(self) -> None:
+        self.assertIn("in the same turn, no read-back or yes needed", module_constant(DAILY_STATUS, "RED_FLAG_LOG"))
+        health = " ".join(section(read(PROJECT), "## Health").split())
+        steps = (
+            "say the sentence first, then store the pain in the same turn, exactly as I told it",
+            "My asking is the yes",
+            "ask only for that one",
+            "store what I first told you if it is not stored yet, then the change",
+        )
+        places = [health.index(step) for step in steps]
+        self.assertEqual(places, sorted(places))
+
+    def test_every_line_that_waits_for_a_yes_before_logging_makes_the_exception(self) -> None:
+        waits = re.compile(r"only after my yes|after I confirm|after my yes, then say back")
+        lines = [x for x in read(PROJECT).splitlines() if waits.search(x) and re.search("log_|read the fields", x)]
+        self.assertEqual(len(lines), 3)
+        for line in lines:
+            self.assertRegex(line, r"sharp or worsening pain I ask you to log|Only for a call with activity_id")
+
+    def test_a_red_flag_of_another_chat_comes_before_the_level(self) -> None:
+        level = section(read(PROJECT), "## Today's level")
+        self.assertLess(level.index("`red_flag_note`"), level.index("`recommendation_en`"))
 
 
 class NoteForMyCoach(unittest.TestCase):
