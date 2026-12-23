@@ -40,7 +40,7 @@ from plan_tools.build_queue import (
     build_queue_full, Busy, off_loop, TEXT_BUSY, WHAT_IF_SKIPPED,
 )  # fmt: skip
 from plan_tools.feedback import (
-    feedback_args, feedback_day, feedback_values, NO_SESSION_DETAIL,
+    feedback_args, feedback_day, feedback_values, NO_SESSION_DETAIL, refused_feedback,
 )  # fmt: skip
 
 
@@ -629,7 +629,8 @@ class PlanService:
             try:  # the record this call leaves, checked before the write (the store merges the same way)
                 merged = ps.merge_feedback(old, *values)
             except ps.FeedbackError as exc:
-                return tool_errors.bad_input_text(str(exc))
+                when = _iso_day(session.get("date"))
+                return refused_feedback(exc, store, fp, rfd.SOURCE_SESSION, when, self._today(), pain, sharp)
             created = store.save_feedback(row["plan_id"], key, *values)
         except ps.PlanNotFound:
             return TEXT_NOT_FOUND if pid else TEXT_NO_PLAN
@@ -713,7 +714,7 @@ class PlanService:
             try:  # the record this call leaves, checked before the write (the store merges the same way)
                 merged = ps.merge_feedback(got[0] if got else None, *values)
             except ps.FeedbackError as exc:
-                return tool_errors.bad_input_text(str(exc))
+                return refused_feedback(exc, store, fp, rfd.SOURCE_DATE, day, self._today(), pain, sharp)
             row = store.get_plan(fp)  # the active plan first; its sessions of that day are named, never changed
             on_day = []
             if row is not None and row.get("status") == "active" and row.get("version_row"):

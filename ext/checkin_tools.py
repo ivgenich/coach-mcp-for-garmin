@@ -254,6 +254,12 @@ async def default_confirm(ctx: Any, *, kind: str, message: str, labels: Tuple[st
     )
 
 
+def _told_note(given: Mapping[str, Any]) -> Optional[str]:
+    import daily_status  # here, as in log_description()
+
+    return daily_status.red_flag_told(given)
+
+
 class NoAccount(LookupError):
     """No account is known and Garmin named none (a fixed text)."""
 
@@ -464,12 +470,22 @@ class CheckinService:
             if not (clear_v or all_v):
                 rows = store.checkins(fp, day, day)
                 old = {f: rows[0].get(f) for f in checkin.FIELDS} if rows else None
-                merged = checkin.merge(old, given)
-        except checkin.CheckinError as exc:  # the merge with the stored record (a pain without its parts)
-            return tool_errors.bad_input_text(str(exc))
+                try:
+                    merged = checkin.merge(old, given)
+                except checkin.CheckinError as exc:  # a pain without its parts, say
+                    return self._refused(exc, store, fp, day, given)
         except _STORE_FAILURES as exc:
             return self._failure_text("log_checkin", exc, store)
         return _Prepared(day, given, clear_v, all_v, store, fp, merged)
+
+    def _refused(self, exc: Exception, store: Any, fp: str, day: dt.date, given: Mapping[str, Any]) -> str:
+        """The answer to a save whose fields make no whole record. A red flag told in it holds for today all the
+        same (1.4.6): the day is marked, and the answer gives the doctor sentence."""
+        note = _told_note(given)
+        if note is None:
+            return tool_errors.bad_input_text(str(exc))
+        kept = rfd.hold_refused(store, fp, rfd.SOURCE_CHECKIN, day, self._today(), given, log)
+        return tool_errors.bad_input_text(f"{exc}; {rfd.NOT_STORED_HELD if kept else rfd.NOT_STORED}") + " " + note
 
     def _write(self, prep: "_Prepared") -> str:
         """The write of a _Prepared call: remove, remove all, or save (the store merges again in its own
@@ -549,7 +565,8 @@ class CheckinService:
             out["approved"] = False
             if not all_v:
                 out["date"] = day.isoformat()
-            out["note"] = NOTE_DECLINED if answer == "declined" else NOTE_NO_ANSWER
+            told = _told_note(given)  # the form was opened with a red flag: the sentence, stored or not (1.4.6)
+            out["note"] = (NOTE_DECLINED if answer == "declined" else NOTE_NO_ANSWER) + (f" {told}" if told else "")
             return sc.compact_json(out)
         # What was approved is what is stored: the form's date, not the day it is when the answer comes back.
         return await asyncio.to_thread(self._write, prep)
@@ -645,10 +662,17 @@ class CheckinService:
         return self._read(read, nothing)
 
     def red_flag_held(self, account_hint: Optional[str], day: dt.date) -> Tuple[str, ...]:
-        """checkin.red_flag_held's reader. The account and the failures are record_for's."""
+        """checkin.red_flag_held's reader. The account and the failures are record_for's, but for one: () without an
+        account only when none is recorded either (1.4.6)."""
 
         def read(store: Any) -> Tuple[str, ...]:
-            fp = self.account(store, _profile_id({"userProfileId": account_hint}))
+            try:
+                fp = self.account(store, _profile_id({"userProfileId": account_hint}))
+            except NoAccount:
+                if not store.recorded_account()[0]:
+                    raise
+                # Garmin named no account this time, and a mark can be stored for the recorded one: not checked
+                raise ps.StoreError("the red-flag marks could not be read: no account to check") from None
             found = rfd.holds_for(store, fp, day, log)
             if found is None:
                 raise ps.StoreError("the red-flag marks could not be read")

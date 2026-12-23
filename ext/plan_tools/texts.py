@@ -267,6 +267,9 @@ NOTE_DAY_PAIN = (
     "this date and the next (its pain cap); tell the coach who sets the sessions before the next hard one. If the "
     "pain persists or is sharp, see a physiotherapist or doctor. Training guidance, not medical advice."
 )
+# 1.4.6: sharp pain refused for a missing value (feedback.refused_feedback): how to keep the pain itself.
+NOTE_KEEP_PAIN = "To keep the pain, ask the athlete for the rest"  # part of a detail: short
+NOTE_KEEP_PAIN_CHECKIN = "Store the pain now with log_checkin, then ask the athlete for the rest"
 NOTE_DAY_SHARP = "Feedback for this date stored. " + ds.RED_FLAG_STORED
 NOTE_ACTIVITY_HELD = ds.RED_FLAG_HELD  # after NOTE_ACTIVITY: the activity form stores no pain, the day's red flag stays
 NOTE_DAY_HELD = {kinds: "Feedback for this date stored. " + text for kinds, text in ds.RED_FLAG_HELD.items()}

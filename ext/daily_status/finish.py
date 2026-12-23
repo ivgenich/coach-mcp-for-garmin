@@ -294,6 +294,7 @@ async def finish_status(
         held = red_flag_kinds(record, tuple(kind for found in flags_read for kind in found or ()))
         if held:
             apply_red_flag(status)
+            notes["race_note"] = None  # it speaks of a level and a recommendation for racing: not beside the doctor
             notes["red_flag_note"] = RED_FLAG_DAY_EN[held]
         unread = bool(flags_read) and all(found is None for found in flags_read)  # one table: one answer is enough
         if unread and not held and not referral_said(status):

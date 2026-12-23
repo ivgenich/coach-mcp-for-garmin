@@ -29,8 +29,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
   also after a correction: `level` is `red` (`level_reason.code` `red_flag_logged`), `recommendation` is `rest` with the
   doctor sentence, and no milder cap or `plan_swap` stands beside it. The values and flags stay, and `red_flag_note` now
   comes on every such day. Other days do not change, so `rules_version` stays 5.
-- On such a day `plan_review_week` gives the `red_flag_note` in place of an easier session for today, and `log_checkin`'s
-  `caps` are `["rest"]`.
+- On such a day `plan_review_week` gives the `red_flag_note`, whatever session today has, with no swap for today and no
+  advice beside it; `log_checkin`'s `caps` are `["rest"]`, and `race_note` is left out.
+- Sharp pain told in a `log_feedback` or `log_checkin` call that is refused for a missing value (no effort, say) holds for
+  the day all the same. The refusal gives the doctor sentence, says what was not stored and how to keep the pain. A check-in
+  form that is declined or not answered gives the sentence too.
+- `get_daily_status` says `unchecked_note` when Garmin names no account, where it read as "no red flag".
 - A sharp or worsening pain the athlete asks to log is stored in the same turn, as told, with no read-back or yes first, in
   every text Claude reads (tool descriptions, the coach Project, the skills). The Project's text asked for a yes, and in 12 of
   30 paid trials the sharp pain never reached the server. Paste `recipes/coach-project/instructions.md` into your Project again.

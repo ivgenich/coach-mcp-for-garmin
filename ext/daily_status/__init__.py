@@ -327,6 +327,7 @@ from daily_status.notes import (
     put_notes as put_notes,
     race_note as race_note,
     red_flag_kinds as red_flag_kinds,
+    red_flag_told as red_flag_told,
     symptom_note as symptom_note,
 )
 from daily_status.finish import (

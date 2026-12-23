@@ -14,6 +14,9 @@ never the pain, its place or a word. A check-in has two sources, one per kind of
 a day can hold both and the answer names the right one. No migration: the table is there in every version with a store, and an older
 build never reads these keys.
 
+A call refused because a value is missing marks the day too (hold_refused, 1.4.6): the flag was told, only the
+record could not be made.
+
 red_flag_held(account, day) gives the kinds with a mark reported on `day`, whatever date it is for: sharp pain logged
 this morning for yesterday's session holds today, and the hold ends when the day ends (a session of tomorrow done
 today holds nothing tomorrow). Removing a record (clear, clear_all) removes its own marks and no
@@ -231,6 +234,35 @@ def holds_after(
         except Exception as exc:  # noqa: BLE001 - the record is stored; the answer never fails for the mark
             log.warning("red flag days: the mark could not be written (%s)", type(exc).__name__)
     return _in_order((*holds, *(holds_for(store, account_fp, today, log) or ())))
+
+
+# What a refused log_feedback or log_checkin call that told a red flag says (hold_refused's True and False). "Nothing was
+# stored" is tool_answers.not_stored's word too, so it adds no second one. They are part of the refusal's detail, which has
+# room for 200 characters: the server drops what follows an "Invalid input" text (tool_errors.classify_text).
+NOT_STORED = "nothing was stored"
+NOT_STORED_HELD = "nothing was stored but the red flag, which holds today"
+
+
+def hold_refused(
+    store: Any,
+    account_fp: str,
+    source: str,
+    day: dt.date,
+    today: dt.date,
+    given: Mapping[str, Any],
+    log: logging.Logger,
+) -> bool:
+    """Mark the red flags told in a call that is refused because its values make no whole record (sharp pain with no
+    effort, say), so the day is not green while the model asks for the rest (1.4.6). False when no mark was written:
+    none was told, "pain 0" stands beside it, or the store failed (one log line)."""
+    kinds = [k for k in KINDS if _says(given, k) and not (k == KIND_PAIN and given.get("pain") == 0)]
+    try:
+        for kind in kinds:
+            store.mark_red_flag(account_fp, SOURCE_SYMPTOMS if kind == KIND_SYMPTOMS else source, day, today)
+    except Exception as exc:  # noqa: BLE001 - the refusal is answered all the same, and says what is stored
+        log.warning("red flag days: the mark could not be written (%s)", type(exc).__name__)
+        return False
+    return bool(kinds)
 
 
 def forget(store: Any, account_fp: str, sources: Iterable[str], day: Optional[dt.date] = None) -> None:
