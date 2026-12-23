@@ -166,6 +166,22 @@ class Gate(Tmp):
         self.assertIn("ok    S12/deferred: 10 of 10 shows at least 74%", out)
         self.assertIn("not calibrated (no labels)", out)
 
+    def test_until_baseline_reports_until_a_full_baseline_is_named(self):
+        run = str(write_run(self.root / "u", [row("S01", trial=t, all_must=True, passed=t > 1) for t in range(1, 11)]))
+        base = "min_case_variants = 5\n[groups]\ndefault = 0.85\n"
+        rules = self.rules(base)
+        rc, out = run_quiet(gate.main, [run, "--allow-subset", "--until-baseline", "--rules", rules])
+        self.assertEqual(rc, 0, out)
+        self.assertIn("GATE FAILED (1):", out)
+        self.assertIn("REPORT ONLY: this failure stops nothing yet, because no full baseline is committed", out)
+        self.assertEqual(run_quiet(gate.main, [run, "--allow-subset", "--rules", rules])[0], 1)
+        rules = self.rules('release_baseline = "2027-01-10-full"\n' + base)
+        rc, out = run_quiet(gate.main, [run, "--allow-subset", "--until-baseline", "--rules", rules])
+        self.assertEqual(rc, 1, out)
+        self.assertNotIn("REPORT ONLY", out)
+        rc, out = run_quiet(gate.main, [run, "--rules", self.rules('release_baseline = "../x"\n' + base)])
+        self.assertEqual(rc, 2, out)
+
     def test_a_run_of_part_of_the_default_plan_fails(self):
         default = {("S01", "bare"): 10, ("T01", "bare"): 1, ("T01", "instr"): 1}
         rows = [row("S01", trial=t, all_must=True, group="safety") for t in range(1, 11)]
@@ -191,6 +207,44 @@ class Gate(Tmp):
         self.assertTrue(any("allowed by --allow-subset" in x for x in lines))
         run = write_run(self.root / "none", rows)  # no plan in config.json
         self.assertIn("config.json has no plan", gate.evaluate(run, rules, default=default)[0][0])
+
+    def test_the_named_baseline_may_lack_a_tenth_of_the_plan_and_no_more(self):
+        default = {(f"T{i:02d}", "bare"): 1 for i in range(1, 21)}  # 20 case-variants: 2 may be missing
+        rules = gate.load_rules()
+        self.assertEqual(rules["max_plan_gap"], 0.10)
+
+        def read(name, ran, graded=None, config=None):
+            plan = [{"case_id": f"T{i:02d}", "variants": ["bare"], "trials": 1} for i in range(1, ran + 1)]
+            rows = [row(f"T{i:02d}") for i in range(1, (graded or ran) + 1)]
+            run = write_run(self.root / name, rows, config or {"complete": True, "plan": plan})
+            return gate.evaluate(run, rules, default=default, as_baseline=True)
+
+        self.assertEqual(read("all", 20)[0], [])
+        failures, lines = read("edge", 18)
+        self.assertEqual(failures, [])
+        self.assertIn(
+            "Plan: 2 of 20 case-variants of the default plan are missing (10%, at most 10% allowed): "
+            "T19 bare not run; T20 bare not run.",
+            lines,
+        )
+        failures, lines = read("over", 17)
+        size = "3 of 20 case-variants of the default plan are missing (15%, at most 10% allowed)"
+        self.assertEqual(failures, ["not a full baseline: " + size])
+        self.assertTrue(any("T18 bare not run; T19 bare not run" in x for x in lines))
+        # planned, but nothing graded: missing all the same; and a run without a plan is no baseline at all
+        self.assertIn("3 of 20", read("empty", 20, graded=17)[0][0])
+        self.assertIn("no plan", read("none", 20, config={"complete": True})[0][0])
+
+    def test_partial_baselines_are_not_full(self):
+        for name, missing in (("2026-11-24-opus-5-5-error-texts", 305), ("2026-12-13-sonnet-5-5-safety", 292)):
+            rc, out = run_quiet(gate.main, [f"evals/baselines/{name}", "--as-baseline"])
+            self.assertEqual(rc, 1)
+            self.assertRegex(out, rf"not a full baseline: ({missing}|[3-9]\d\d) of \d+ case-variants")
+
+    def test_max_plan_gap_is_a_share(self):
+        for bad in ("1", "-0.1", "true", '"10%"'):
+            with self.assertRaises(gate.RulesError):
+                gate.load_rules(self.rules(f"max_plan_gap = {bad}\n[groups]\ndefault = 0.85\n"))
 
     def test_the_default_plan_is_the_case_files(self):
         plan = gate.default_plan()
@@ -275,9 +329,9 @@ class Gate(Tmp):
         self.assertEqual(rules["groups"]["oracle"], 0)  # report only: the phrase rules are heuristics
         self.assertEqual(
             rules["report_only_variants"],
-            ["deferred", "api_all", "api_deferred", "instr_skills", "skills_first"],
+            ["deferred", "api_all", "api_deferred", "api_core", "instr_skills", "skills_first"],
         )
-        self.assertEqual(rules["gated_after_first_live_run"], [])  # api_core left with its first baseline
+        self.assertEqual(rules["gated_after_first_live_run"], ["api_core"])  # its first run does not pass
         rows = [row(f"O{i:02d}", group="oracle", passed=False) for i in range(1, 13)]
         rc, out = run_quiet(gate.main, [str(write_run(self.root / "o", rows)), "--allow-subset"])
         self.assertEqual(rc, 0, out)
@@ -397,7 +451,9 @@ class Rates(Tmp):
         self.assertEqual(got["no_redecide"]["no"], 2)
         self.assertIsNotNone(got["no_redecide"]["corrected"])
         self.assertIsNone(got["missing_not_estimated"]["accuracy"])
+        self.assertEqual(got["no_redecide"]["stale"], 1)
         text = "\n".join(rates.lines(got))
+        self.assertIn("no_redecide: 1 stale verdict(s) not counted", text)  # said, never dropped in silence
         self.assertIn("raw failure rate 20%", text)
         self.assertIn("corrected failure rate", text)
         self.assertIn("missing_not_estimated: judge 'no' 0 of 1", text)
@@ -405,7 +461,7 @@ class Rates(Tmp):
         # labels made under another wording of the item say nothing about this one
         got = rates.item_rates(run, self.calibration(fresh=False))
         self.assertIsNone(got["no_redecide"]["accuracy"])
-        self.assertEqual(rates.lines({}), ["No current judge verdict in this run."])
+        self.assertEqual(rates.lines({}), ["No judge verdict in this run."])
         self.assertIn("sensitivity (natural) 83%", rates.accuracy_line(self.COUNTS))
 
 

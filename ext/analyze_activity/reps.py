@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from fractions import Fraction
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import daily_status as ds
@@ -26,7 +27,7 @@ def rep_target(
         if kind == "power":
             if unit == "percent":
                 if ftp is None:
-                    return None, "the target is in % FTP and Garmin gave no FTP"
+                    return None, "the target is in % of threshold power and no threshold power is known"
                 low, high = low * ftp / 100.0, high * ftp / 100.0
             return {"kind": "power", "low": low, "high": high}, None
         if kind == "pace":
@@ -50,16 +51,21 @@ def band(actual: float, low: float, high: float) -> str:
 
 
 def _otsu_split(values: Sequence[float]) -> Optional[float]:
-    """The cut between two groups of values with the largest between-group variance, or None."""
+    """The cut between two groups of values with the largest between-group variance, or None. One pass over the
+    sorted values: the sums are exact (Fraction), so each rounds to what math.fsum of the group gives."""
     xs = sorted(values)
-    if len(xs) < 2:
+    count = len(xs)
+    if count < 2:
         return None
+    total = sum(map(Fraction, xs), Fraction(0))
+    below = Fraction(0)
     best, cut = -1.0, None
-    for i in range(1, len(xs)):
-        lo, hi = xs[:i], xs[i:]
-        m0, m1 = math.fsum(lo) / len(lo), math.fsum(hi) / len(hi)
-        score = len(lo) * len(hi) * (m1 - m0) ** 2
-        if score > best and xs[i] > xs[i - 1]:
+    for i in range(1, count):
+        below += Fraction(xs[i - 1])
+        if xs[i] <= xs[i - 1]:
+            continue
+        score = i * (count - i) * (float(total - below) / (count - i) - float(below) / i) ** 2
+        if score > best:
             best, cut = score, (xs[i - 1] + xs[i]) / 2.0
     return cut
 

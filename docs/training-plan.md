@@ -98,7 +98,9 @@ calendar already fills shows few of the plan's own; answered, never stored),
 uses: a plan without runs (a swim or bike race alone) leaves out `run_days`, `long_run_day`,
 `quality_per_week`, `max_long_km` and `long_share`, which it never uses (the stored version keeps them, as
 `content_hash` counts them). `plan_assess` lists a VO2max
-Garmin did not give in `missing` (`vo2max`), as it lists the threshold speed.
+Garmin did not give in `missing` (`vo2max`), as it lists the threshold speed. When no plan can be built from the same
+arguments (an account with no training yet), `plan_assess` gives `feasibility.verdict` null with the reason in
+`feasibility.why`, since `plan_preview` refuses them too (since 1.4.5; before, it could say `feasible`).
 
 ### Session keys
 
@@ -2180,8 +2182,8 @@ week and the week before.
 `log_feedback` stores how a session felt: `workout_key` (the session's key, from `plan_get` or
 `get_daily_status`), `rpe` (1-10), `pain` (0-10), `pain_location` (`none`, `foot`, `ankle`, `achilles`,
 `calf`, `shin`, `knee`, `hamstring`, `quad`, `hip`, `glute`, `lower_back`, `other`, and since 1.2.0 for rides
-and swims `shoulder`, `neck`, `elbow`, `wrist`, `upper_back`) and `sharp` (sharp or
-localised pain); `plan_id` is optional (empty: the active plan). Feedback is stored for the active plan
+and swims `shoulder`, `neck`, `elbow`, `wrist`, `upper_back`) and `sharp` (true for
+sharp pain, as `log_checkin` has it); `plan_id` is optional (empty: the active plan). Feedback is stored for the active plan
 only: a draft, named or as the default, answers the fixed `No data: this plan is a draft. Feedback, tracking, the status reports and the weekly review follow the active plan only. After the user agrees, start it with plan_activate (or, when plan_commit is in your tool list, write it to Garmin with plan_commit, which also starts it).`
 Pain 0 goes with location `none`; pain above 0 needs a location.
 The first call for a session needs `rpe` (`pain` defaults to 0). Calling it again for the same session
@@ -2189,11 +2191,24 @@ changes only the values it gives and keeps the others (an argument left out is n
 8" with `rpe` alone keeps a logged pain, so the weekly review's pain rule still sees it; `pain` 0 also clears
 the location and `sharp` unless they are given. A session after tomorrow is refused. The answer, with the
 values now stored,
-says `stored` and `progression_hold`: true for pain 4 or more, or sharp pain. Bad input answers
+says `stored` and `progression_hold`: true for pain 4 or more, or sharp pain. Before 1.4.5 the tool asked for `sharp`
+also for localised pain; now a dull pain at one spot is not sharp, so under 4 it no longer holds the progression and
+does not bring the doctor sentence. Bad input answers
 `Invalid input: ...` with a fixed text, never the value; a database failure answers a fixed `No data:` text.
 No free text is stored or logged. Like `plan_activate`, it writes only to the app's own database:
 annotated idempotent and local-only, never read-only. It is annotated destructive, since a new value
 replaces a logged one and `clear` (below) removes a day's record.
+
+**After sharp pain.** When a call reports sharp pain, the answer's note asks Claude to say the referral
+sentence again ("That symptom needs a doctor's check before any training ...") and to give no other training
+advice. From 1.4.5 that holds until the day it was logged ends: every later `log_feedback` or `log_checkin` answer
+of that day asks for the sentence again, also after a corrected place or `pain` 0. A check-in's
+`chest_fever_aches` holds the same way, and the note says which of the two was logged. The other fields
+stay as they were: `progression_hold` and the caps follow the values now stored. The app keeps one mark per
+date and kind of record for this ([What is stored](#what-is-stored)); removing the record with `clear` removes
+its mark. A session or date corrected on a later day gets the usual note, unless the call itself says sharp; then
+that day holds. After its race day a plan is finished: `log_feedback` with the race's `workout_key` stores nothing, says so and
+asks for the same call with `date` (with the doctor sentence when the call says sharp).
 
 ### Feedback by date
 
@@ -2408,7 +2423,10 @@ Migration `003_training_plans.sql` creates every table the plan stages need (`pl
 `log_feedback`'s date form fills (account fingerprint, date, the same numbers and location); migration
 `007_activity_feedback.sql` (1.4.0) adds `activity_feedback`, which the activity form fills (account
 fingerprint, Garmin activity id, the activity's date, sport group, band and moving time, rpe, equipment and
-lengths from the fixed lists); with `PLAN_TRACKING=on` tracking fills `plan_workouts` too (a `local` row per tracked session without a Garmin workout: date, role, link status and the linked activity's id) and `log_feedback` fills `plan_feedback` (numbers and the location only); `plan_review_week` fills `plan_changes` (the change's kind, from and to values, the machine edits, the fixed reason text and the evidence numbers; its status). Stored: the account fingerprint (the history's HMAC, never the profile id), dates, the
+lengths from the fixed lists); after sharp pain or a check-in's `chest_fever_aches`, `history.meta` holds a mark (from
+1.4.5: the date, the day it was logged, the kind of record, which of the two it was and part of the account
+fingerprint, never the pain or its place), deleted with
+the first mark or retention run more than 3 days later; with `PLAN_TRACKING=on` tracking fills `plan_workouts` too (a `local` row per tracked session without a Garmin workout: date, role, link status and the linked activity's id) and `log_feedback` fills `plan_feedback` (numbers and the location only); `plan_review_week` fills `plan_changes` (the change's kind, from and to values, the machine edits, the fixed reason text and the evidence numbers; its status). Stored: the account fingerprint (the history's HMAC, never the profile id), dates, the
 rules version, the inputs and the plan JSON (numbers, enums and dates; no names or notes). A preview with
 the same content as the current version stores nothing new (it only marks the draft as used); for the
 active plan, neither does the same content as its latest proposal.

@@ -1,0 +1,13 @@
+{
+ "note": "The race-day cases (F11, F12) in the weekly world: get_stats of Saturday 2026-03-07 and Sunday 2026-03-08 also names the Garmin account (userProfileId 71000001, evals/harness/plans.PROFILE_ID), so the plan of the fixture \"raced\" is read. No other answer changes.",
+ "responses": {
+  "get_stats": {
+   "2026-03-07": {
+    "userProfileId": 71000001
+   },
+   "2026-03-08": {
+    "userProfileId": 71000001
+   }
+  }
+ }
+}

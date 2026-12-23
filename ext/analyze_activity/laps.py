@@ -3,14 +3,14 @@ from Garmin's splits and their match to the planned workout's steps."""
 
 from __future__ import annotations
 
-import math
 import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import daily_status as ds
+import garmin_lists as gl
 import status_common as sc
 
-from analyze_activity.rules import Missing, RULES, _DATE_RE, _STROKES, _TYPE_KEY_RE
+from analyze_activity.rules import LAPS_MAX, LENGTHS_MAX, Missing, RULES, _DATE_RE, _STROKES, _TYPE_KEY_RE
 
 
 def _bad(detail: str) -> sc.BadArgument:
@@ -24,19 +24,19 @@ def _miss(missing: Missing, field: str, reason: str) -> None:
 
 def _pos(value: Any) -> Optional[float]:
     v = sc.num(value)
-    return float(v) if v is not None and v > 0 else None
+    return float(v) if v is not None and 0 < v <= sc.INT_MAX else None
 
 
 def _nonneg(value: Any) -> Optional[float]:
     """A number of 0 or more (an ascent of 0 m is a real 0, not unknown), else None."""
     v = sc.num(value)
-    return float(v) if v is not None and v >= 0 and math.isfinite(v) else None
+    return float(v) if v is not None and 0 <= v <= sc.INT_MAX else None
 
 
 def _load(value: Any) -> Optional[float]:
     """A training load: 0 is a load (a short easy activity), a negative or missing one is not."""
     v = sc.num(value)
-    return float(v) if v is not None and v >= 0 else None
+    return float(v) if v is not None and 0 <= v <= sc.INT_MAX else None
 
 
 def _r(value: Optional[float], nd: int = 0) -> Any:
@@ -49,6 +49,11 @@ def _pace(speed: Optional[float], per_m: float) -> Optional[str]:
         return None
     seconds = int(round(per_m / speed))
     return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+def _word(value: Any) -> Optional[str]:
+    """Garmin's word for a stroke or an intensity, lower-case; None for none and for anything that is no text."""
+    return value.lower() or None if isinstance(value, str) else None
 
 
 def _date10(value: Any) -> Optional[str]:
@@ -96,15 +101,81 @@ def activity_facts(raw: Any) -> Dict[str, Any]:
     }
 
 
+def type_unreadable(activity: Any) -> bool:
+    """True when the activity's type is there and is no text: the sport is then not known, not "other"."""
+    a = activity if isinstance(activity, dict) else {}
+    kinds = [a[name] for name in ("activityTypeDTO", "activityType") if not gl.absent(a.get(name))]
+    keys = [kind.get("typeKey") if isinstance(kind, dict) else kind for kind in kinds]
+    return any(not isinstance(kind, dict) for kind in kinds) or any(
+        key is not None and not isinstance(key, str) for key in keys
+    )
+
+
+# A lap's and a pool length's numbers in Garmin's splits.
+_LAP_NUMBERS = (
+    "duration",
+    "distance",
+    "averageMovingSpeed",
+    "averageSpeed",
+    "averagePower",
+    "averageHR",
+    "maxHR",
+    "wktStepIndex",
+)
+_LENGTH_NUMBERS = ("duration", "distance", "totalNumberOfStrokes", "averageHR")
+
+
+def _odd_row(row: Any, numbers: Sequence[str], text: str) -> bool:
+    """True for a lap or length that is no object, or holds something else than a number or text where one belongs."""
+    if not isinstance(row, dict):
+        return True
+    words = row.get(text)
+    return any(gl.odd_number(row.get(key)) for key in numbers) or (words is not None and not isinstance(words, str))
+
+
+def _numbers_text(noun: str, numbers: Sequence[int], shown: int = 10) -> str:
+    text = noun + ("s " if len(numbers) > 1 else " ") + ", ".join(str(n) for n in numbers[:shown])
+    return text + (f" and {len(numbers) - shown} more" if len(numbers) > shown else "")
+
+
+def lap_gaps(raw: Any) -> Missing:
+    """The "missing" rows for laps and pool lengths of Garmin's splits that hold a value that cannot be read (it
+    reads as none, laps_from_splits) or that are past LAPS_MAX and LENGTHS_MAX (not read at all)."""
+    found = raw.get("lapDTOs") if isinstance(raw, dict) else None
+    items = found if isinstance(found, list) else []
+    laps: List[int] = []
+    lengths: List[int] = []
+    count = 0
+    for n, lap in enumerate(items[:LAPS_MAX], 1):
+        rows = lap.get("lengthDTOs") if isinstance(lap, dict) else None
+        if _odd_row(lap, _LAP_NUMBERS, "intensityType") or not (gl.absent(rows) or isinstance(rows, list)):
+            laps.append(n)
+        for length in rows if isinstance(rows, list) else []:
+            count += 1
+            if count <= LENGTHS_MAX and _odd_row(length, _LENGTH_NUMBERS, "swimStroke"):
+                lengths.append(count)
+    why_laps = [f"only the first {LAPS_MAX} of {len(items)} laps were read"] if len(items) > LAPS_MAX else []
+    if laps:
+        why_laps.append(f"{_numbers_text('lap', laps)}: Garmin sent a value that could not be read, left out here")
+    why = [f"only the first {LENGTHS_MAX} of {count} lengths were read"] if count > LENGTHS_MAX else []
+    if lengths:
+        why.append(
+            f"{_numbers_text('length', lengths)}: Garmin sent a value that could not be read, so the counts and "
+            "medians are without it"
+        )
+    rows = (("laps", why_laps), ("swim.lengths", why))
+    return [{"field": field, "reason": "; ".join(reasons)} for field, reasons in rows if reasons]
+
+
 def _length_from_splits(raw: Mapping[str, Any], n: int) -> Dict[str, Any]:
-    meters = sc.num(raw.get("distance"))
-    stroke = str(raw.get("swimStroke") or "").lower() or None
+    meters = _nonneg(raw.get("distance"))
+    stroke = _word(raw.get("swimStroke"))
     active = meters is not None and meters > 0
     return {
         "n": n,
         "seconds": _pos(raw.get("duration")),
         "meters": meters if active else 0.0,
-        "strokes": sc.num(raw.get("totalNumberOfStrokes")) if active else None,
+        "strokes": _nonneg(raw.get("totalNumberOfStrokes")) if active else None,
         "stroke": stroke if active and stroke in _STROKES else None,
         "active": active,
         "hr": _pos(raw.get("averageHR")),
@@ -112,30 +183,33 @@ def _length_from_splits(raw: Mapping[str, Any], n: int) -> Dict[str, Any]:
 
 
 def laps_from_splits(raw: Any) -> Optional[List[Dict[str, Any]]]:
-    """Garmin's splits answer (lapDTOs) -> laps, in lap order; None when it has no lap list."""
+    """Garmin's splits answer (lapDTOs) -> laps, in lap order; None when it has no lap list. A lap or length that
+    is no object keeps its number with no value in it, so the numbers of the others stay Garmin's (lap_gaps). At
+    most LAPS_MAX laps and LENGTHS_MAX lengths in all: the rules' work grows with them."""
     items = raw.get("lapDTOs") if isinstance(raw, dict) else None
     if not isinstance(items, list):
         return None
     laps = []
     count = 0
-    for i, lap in enumerate(x for x in items if isinstance(x, dict)):
-        index = sc.num(lap.get("wktStepIndex"))
+    for i, item in enumerate(items[:LAPS_MAX]):
+        lap = item if isinstance(item, dict) else {}
+        index = _nonneg(lap.get("wktStepIndex"))
         lengths = []
-        for length in lap.get("lengthDTOs") or []:
-            if isinstance(length, dict):
-                count += 1
-                lengths.append(_length_from_splits(length, count))
+        rows = lap.get("lengthDTOs")
+        for length in rows[: LENGTHS_MAX - count] if isinstance(rows, list) else []:
+            count += 1
+            lengths.append(_length_from_splits(length if isinstance(length, dict) else {}, count))
         laps.append(
             {
                 "n": i + 1,
                 "seconds": _pos(lap.get("duration")),
-                "meters": sc.num(lap.get("distance")),
+                "meters": None if gl.odd_number(lap.get("distance")) else sc.num(lap.get("distance")),
                 "speed": _pos(lap.get("averageMovingSpeed")) or _pos(lap.get("averageSpeed")),
                 "power": _pos(lap.get("averagePower")),
                 "hr": _pos(lap.get("averageHR")),
                 "hr_max": _pos(lap.get("maxHR")),
-                "step_index": int(index) if index is not None and index >= 0 and index == int(index) else None,
-                "intensity": str(lap.get("intensityType") or "").lower() or None,
+                "step_index": int(index) if index is not None and index == int(index) else None,
+                "intensity": _word(lap.get("intensityType")),
                 "lengths": lengths,
             }
         )

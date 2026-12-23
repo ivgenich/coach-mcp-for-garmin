@@ -113,6 +113,8 @@ TRAINING_BALANCE_EN = {
 GEAR_EN = {"shoes": "shoes", "bike": "bike"}
 
 NO_DATA = "no data"
+# The fixed sentence of "week_in_progress" (1.4.5): the report's last day is today or later.
+IN_PROGRESS_EN = "This week is not over: its totals, averages and changes are of the days so far, so its changes do not compare like with like."
 
 
 # --- small helpers ------------------------------------------------------------
@@ -127,7 +129,7 @@ def _first_num(obj: Any, *keys: str) -> Optional[float]:
         return None
     for key in keys:
         value = sc.num(obj.get(key))
-        if value is not None:
+        if value is not None and abs(value) <= sc.INT_MAX:
             return value
     return None
 

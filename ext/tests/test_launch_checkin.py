@@ -110,6 +110,8 @@ class Startup(unittest.TestCase):
         with (
             mock.patch.object(self.launch, "_start_checkin_setup") as setup,
             mock.patch.object(self.launch, "_start_checkin_retention") as self.retention,
+            # A real thread here connects to a made-up database host: a slow name lookup outlives the test.
+            mock.patch.object(self.launch, "_start_analysis_retention"),
             mock.patch.object(self.launch, "_start_token_cleanup") as cleanup,
             mock.patch.object(self.launch, "_start_catch_up"),
             mock.patch.object(self.launch, "_build_guard"),
@@ -171,9 +173,13 @@ class Telemetry(unittest.TestCase):
         fake = FakeTelemetry()
         fake_modules(self, telemetry=fake)
         env = checkin_env(TRACING="on", OTEL_EXPORTER_OTLP_ENDPOINT="https://otlp.example.com/otlp")
-        with mock.patch.object(launch, "_start_checkin_setup"), mock.patch.object(launch, "_start_token_cleanup"):
-            with captured_records():
-                launch._setup_features(feature_config.load(env), dict(env), frozenset({"get_stats"} | CHECKIN_TOOLS))
+        with (
+            mock.patch.object(launch, "_start_checkin_setup"),
+            mock.patch.object(launch, "_start_token_cleanup"),
+            mock.patch.object(launch, "_start_analysis_retention"),
+            captured_records(),
+        ):
+            launch._setup_features(feature_config.load(env), dict(env), frozenset({"get_stats"} | CHECKIN_TOOLS))
         self.assertIn(("register_tools", ("get_checkins", "get_stats", "log_checkin")), fake.calls)
 
     def test_a_log_checkin_span_keeps_only_allowed_keys(self):
@@ -443,7 +449,13 @@ class Served(RealServerCase):
         for name in env:
             self.addCleanup(os.environ.pop, name, None)
         self.addCleanup(checkin.configure, None)
-        with mock.patch.object(feature_startup, "start_checkin_setup") as setup:
+        # No real thread: each connects to a made-up database host, and a slow name lookup outlives the test.
+        with (
+            mock.patch.object(feature_startup, "start_checkin_setup") as setup,
+            mock.patch.object(feature_startup, "start_checkin_retention"),
+            mock.patch.object(feature_startup, "start_analysis_retention"),
+            mock.patch.object(feature_startup, "start_token_cleanup"),
+        ):
             server = self.serve()
         return server, setup
 

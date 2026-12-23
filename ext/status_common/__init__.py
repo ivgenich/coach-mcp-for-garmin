@@ -123,6 +123,18 @@ from status_common.garmin import (
     step_distance_m as step_distance_m,
 )
 
+from status_common.completion import (
+    DONE_BY_SIZE_ENV as DONE_BY_SIZE_ENV,
+    DONE_BY_SIZE_INFO_ON as DONE_BY_SIZE_INFO_ON,
+    DONE_BY_SIZE_LOG as DONE_BY_SIZE_LOG,
+    DONE_BY_SIZE_WARN_BAD as DONE_BY_SIZE_WARN_BAD,
+    DONE_SHARE as DONE_SHARE,
+    done_by_size as done_by_size,
+    log_size_difference as log_size_difference,
+    match_sized_completions as match_sized_completions,
+    size_misfit as size_misfit,
+)
+
 from status_common.fetch import (
     ACTIVITIES_PATH as ACTIVITIES_PATH,
     Call as Call,

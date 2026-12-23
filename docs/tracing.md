@@ -137,9 +137,13 @@ below, evaluated every 5 minutes, sent to the email contact point):
 | Alert | Query | Fires when |
 |---|---|---|
 | Garmin rate limited | `sum(increase(coach_garmin_requests_total{coach_error_group="rate_limited"}[1h])) or sum(increase(coach_tool_calls_total{coach_error_group="rate_limited"}[1h]))` | above 0 |
-| Garmin login expired | `sum(increase(coach_garmin_requests_total{coach_error_group="login"}[1h])) or sum(increase(coach_tool_calls_total{coach_error_group="login"}[1h]))` | above 0 |
+| Garmin login expired | `max(max_over_time(coach_garmin_cooldown_active{coach_error_group="login"}[15m])) or sum(increase(coach_garmin_requests_total{coach_error_group="login"}[1h])) or sum(increase(coach_tool_calls_total{coach_error_group="login"}[1h]))` | above 0 |
 | Tool error rate | `(sum(increase(coach_tool_calls_total{coach_outcome="error", coach_error_group!="bad_input"}[1h])) or vector(0)) / sum(increase(coach_tool_calls_total[1h]))` | above 0.2 for 30 minutes |
 | History lag | `max(coach_history_lag_days)` | above 3 (only with history search on) |
+
+The login alert looks first at the cooldown a refused login starts (from 1.4.5; the history worker sends it every
+minute too, so the alert can come before you ask anything). The counters after it stay for a server without that
+series, but miss the first failure after a start: a counter that begins at 1 has not increased.
 
 The tool error rate leaves out refused inputs (`bad_input`, the client's mistakes, not the server's): they
 made the alert fire during testing.
@@ -169,6 +173,7 @@ suffix):
 | `coach.status.sources` | `coach_status_sources_total` | `coach_source_name`, `coach_outcome` |
 | `coach.history.lag_days` | `coach_history_lag_days` | none |
 | `coach.history.searches` | `coach_history_searches_total` | `coach_tool`, `coach_outcome`, `coach_history_channels` |
+| `coach.skills.loaded` | `coach_skills_loaded_total` | `coach_skill_name` (since 1.4.5: how often a client loaded each skill with `skills/get`; one read as a resource is not counted) |
 | `coach.jobs` | `coach_jobs_total` | `coach_job_kind`, `coach_job_status` |
 | `coach.queue.depth` | `coach_queue_depth` | `coach_job_status` |
 | `coach.queue.oldest_age` | `coach_queue_oldest_age_seconds` | none |

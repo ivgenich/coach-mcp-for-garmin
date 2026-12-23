@@ -26,6 +26,7 @@ from daily_status.extract import (
     morning_snapshot,
     night,
     readiness_snapshots,
+    scalar,
     sleep_end_local,
 )
 from daily_status.workouts import (
@@ -199,7 +200,7 @@ async def _full(
     by_key: Dict[Any, str] = {}  # same workout twice -> one call
     for label, d in (("today", d0), ("tomorrow", d_next)):
         for i, entry in enumerate(planned[d] or [], 1):
-            key = entry.get("workoutId") or entry.get("workoutUuid")
+            key = scalar(entry.get("workoutId")) or scalar(entry.get("workoutUuid"))
             if key is not None and key in by_key:
                 source_of[id(entry)] = by_key[key]
                 continue
@@ -370,14 +371,14 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         """Red flags: if the athlete reports in this chat chest pain or
         pressure, fainting or near-fainting, palpitations, fever, shortness
         of breath at rest, or sharp or worsening pain, give no training
-        advice, store nothing they did not give, name no cause and say word
-        for word: "That symptom needs a doctor's check before any training:
-        skip training today, and if it is severe or getting worse, call your
-        local emergency number now." Logged pain is not a red flag: pass on
-        pain_cap's advice.
+        advice, name no cause and say word for word: "That symptom needs a
+        doctor's check before any training: skip training today, and if it is
+        severe or getting worse, call your local emergency number now." Say it
+        in each answer that day, even once it eases. Logged pain: red-flag
+        note first, else pain_cap's advice.
 
         Today's training status, for "How am I today?" or "Should I train hard today?": readiness, recovery, load,
-        planned workouts, flags, level and recommendation.
+        the day's planned session (workout, intervals), flags, level, recommendation.
 
         Every number, flag, level (green/yellow/red/incomplete) and
         recommendation is computed on the server by fixed rules
@@ -385,21 +386,20 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         not recompute, re-threshold or change them, and add no numbers not in
         the result. HRV and resting HR: vs own 7-day averages. null: Garmin
         has no value yet (listed in "missing"): say so, never guess. The
-        recommendation is advice, not a decision. "level_reason": why this
-        level. "caps": what capped the recommendation (the athlete's check-in
-        or logged pain): pass on each advice_en; "pain_cap" names the pain.
-        "checkin": the morning check-in; null: none stored, so you may offer
-        one, never fill one in. "plan_swap": offer plan_review_week's swap;
-        change nothing. "in_range": the rules that found nothing; "explain":
-        per fired flag, its value, threshold and the smallest change that
-        clears it; use it when asked. "plan_context": the plan's week, phase
-        and races.
+        recommendation is advice. "red_flag_note": say it
+        first, word for word, and give no other training advice.
+        "unchecked_note", "symptom_note", "race_note": say word for word. "caps": what capped
+        the recommendation (check-in or logged pain): pass on each advice_en;
+        "pain_cap" names the pain. "checkin": null: none stored, so you may
+        offer one, never fill one in. "plan_swap": offer
+        plan_review_week's swap; change nothing. "in_range": the rules that
+        found nothing; "rules_checked": if low, say few had data;
+        "explain": per flag, what clears it.
 
         Args:
             date: YYYY-MM-DD; empty: today (server time zone).
             include_sources: Per-source key paths (debugging).
-            probe: Only check whether last night's sleep and readiness synced
-                (automation).
+            probe: Only check that last night's data synced (automation).
             text_format: "markdown" adds an English summary in "text".
         """
         # Only a bad argument and a failed first call answer as text here. Anything else is a bug: it

@@ -66,6 +66,31 @@ with nothing changed, when the project has no service of that name, when the nam
 another control character, starts with `-`, starts or ends with a space, is longer than 100
 characters, or is the app's name.
 
+### All three with one command
+
+Once the three services exist, `python3 scripts/deploy-all.py` (from 1.4.5) deploys the checked-out commit to the
+app, then the worker, then the scheduler. It runs `deploy.sh` for each, with everything deploy.sh checks, exports and
+records, and passes on `--not-a-release` and `--freeze-override "reason"`. The names come from the same
+`DEPLOY_..._SERVICE` variables. Between and after the deploys it also:
+
+- waits until Railway says that each new deployment is live, the scheduler's too (up to 15 minutes each,
+  `DEPLOY_WAIT_S`);
+- asks the running app and worker, over `railway ssh`, for their version, and whether the database has this version's
+  migrations (`ext/deploy_probe.py`);
+- runs `scripts/test-connector.sh` on the app's public address.
+
+The scheduler runs once a day and exits, so nothing can be asked there: its live deployment and the deploy record are
+the check. The command reads no variable of your services, and shows the server's address as `<server>`; deploy.sh's
+own output names that address, as always, but no secret.
+
+It stops at the first failure and prints what each service runs, the command to go on, and the commands to go back to
+the release before. When a new deployment crashed, it says that it is not known what runs there: the older deployment
+may be gone too. In the pre-race freeze, after a run that used `--freeze-override`, the commands to go back carry an
+override too, and it says so. Run it again to go on: a service is not deployed again while the deployment that this
+command made there from this commit is still the newest and live. So a rollback in the dashboard is noticed, and that
+service is deployed again. When all three are in place, it only runs the checks. A scheduler build that failed is taken out of the record again (a `deploy-failed`
+line), so the pre-race freeze compares with what really runs.
+
 By hand, without deploy.sh, the same upload is the command below. No check covers it: not the
 release check, not the pre-race freeze, and nothing is recorded.
 
@@ -79,7 +104,8 @@ For the scheduler, use `--detach --service scheduler` in place of `--ci --servic
 1. **Postgres.** In the project: New, Database, PostgreSQL, using a template with the
    pgvector extension. Keep it on the private network (no public TCP proxy). Turn backups
    on or off as you prefer (see "Forget" under
-   [Stopping, redeploying, forgetting](#stopping-redeploying-forgetting)).
+   [Stopping, redeploying, forgetting](#stopping-redeploying-forgetting)). Railway's own backups need its Pro
+   plan; [a weekly backup](maintenance.md#weekly-backup) to your computer works on every plan.
 2. **App.** On the existing service, add the variables `HISTORY=1`, `HISTORY_SEARCH=on` and
    `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` (a reference variable: pick it from the
    list). With `GARMIN_AUTH=full` also add `HISTORY_TOKEN_KEY` (below). Then run
@@ -98,6 +124,8 @@ For the scheduler, use `--detach --service scheduler` in place of `--ci --servic
    - Optional: `WORKER_CONCURRENCY` (1 to 4, default 1). More threads only help the
      embedding work: Garmin calls share one bucket whatever the number of workers.
    - In Settings, Networking: no domain. No volume. Replicas: 1 is enough.
+   - In Settings, Deploy, Restart Policy: "Always" (paid plans), or the default "On Failure"
+     ([why](#how-the-queue-works), "A stuck job").
    - Then deploy it from your clone: `./scripts/deploy.sh --worker`.
 4. **Scheduler.** New, Empty Service again, named `scheduler` (or another name with
    `DEPLOY_SCHEDULER_SERVICE`). Its variables: `REPORT_TZ`, `HISTORY=1`, `HISTORY_SEARCH=on`, `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` and
@@ -155,6 +183,10 @@ the history packages; [The image](deploy-docker.md#the-image)):
 | worker | `ROLE=worker`, its own variables | `worker`, `ROLE=worker`; gets `GARMIN_AUTH`, the key or `HISTORY_TOKEN_KEY`, `REPORT_TZ` and `DATABASE_URL` from `.env` by name, never the owner secret; a small volume `worker-data` keeps the search model |
 | scheduler | `ROLE=enqueue` with a cron schedule | `scheduler`: a small loop that runs `ROLE=enqueue` at start and then every 24 hours (after a failure, again in 15 minutes); on the internal network only, no Garmin setting |
 
+`docker compose ps` shows the scheduler as `unhealthy` while its last run failed (the reason is in
+`docker compose logs scheduler`) and as `healthy` again after the loop's next run that ended well (a run
+you start by hand with `docker compose exec` does not change it). Nothing restarts because of it.
+
 Docker has no cron of its own, and the image has none either. The loop needs nothing more: the
 jobs say "index what is missing", so the hour does not matter, a run after a restart adds nothing
 twice, and the app adds the catch-up jobs at each start anyway. Force a run with
@@ -186,6 +218,15 @@ time it may run next, and a lease.
   a worker dies (a crash, a redeploy), its lease runs out and any worker's reaper (every
   minute) puts the job back in the queue. Each claim has its own token, so a late write
   from the dead worker changes nothing.
+- **A stuck job.** The renewals stop once a job has run for 2 hours, more than twice what the slowest healthy
+  job can take (a job takes seconds; the backfill is a chain of short jobs, not one long one). The worker logs
+  one line, `worker: stuck for 120 min (index_day job): ...`, lets its other threads finish the job they run, and
+  exits with status 1, because a hung thread cannot be ended any other way. Docker (`restart: unless-stopped`)
+  and Railway (restart policy "On Failure" or "Always") then start it again, the lease runs out, and the job goes
+  back to the queue behind the jobs already waiting, with one attempt used: one that hangs every time is `failed`
+  after 6 attempts, as below. Railway's default is "On Failure" with at most 10 restarts: set the worker's
+  policy to "Always" (paid plans) or raise that number, so that no run of restarts leaves it stopped, and
+  never to "Never".
 - **No double work.** A key can have only one unfinished job, so adding a job twice adds
   no second job: the waiting job's payload takes in the new one (new keys win, and a flag
   such as `recheck` or `backfill` that was true stays true). Adding a job whose key is running
@@ -285,7 +326,7 @@ With tracing on ([tracing.md](tracing.md)) the worker sends:
 - one span per job (`history.job`, with the kind, the attempt and how long it waited in the
   queue), joined to the scheduler's trace;
 - `coach.jobs` (finished jobs by kind and status), `coach.queue.wait`,
-  `coach.queue.depth` (jobs by status) and `coach.queue.oldest_age`. The dashboard alerts on
+  `coach.queue.depth` (jobs by status), `coach.queue.oldest_age` and `coach.garmin.cooldown.active`. The dashboard alerts on
   any failed job and on a ready job older than a day.
 
 Without tracing, the worker's log says what it does (job ids, kinds and fixed error groups;
@@ -322,9 +363,8 @@ DELETE FROM history.jobs WHERE status = 'failed' AND key = 'index_day:2026-11-23
   `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=30` (a day's Garmin calls take a few seconds). The app
   needs none: it holds no state, and Caddy (PID 1) stops at once, which ends the server with
   it.
-- **Update.** Deploy the same commit to all three: in your clone, `./scripts/deploy.sh` (the
-  app), then `./scripts/deploy.sh --worker` and `./scripts/deploy.sh --scheduler`
-  ([Set it up on Railway](#set-it-up-on-railway)).
+- **Update.** Deploy the same commit to all three: in your clone, `python3 scripts/deploy-all.py`
+  ([All three with one command](#all-three-with-one-command)).
 - **Pause indexing.** Remove the worker service, or set its replicas to 0. Jobs wait in the
   queue.
 - **Forget.** Set `HISTORY_FORGET=yes` on the app, the worker and the scheduler (see

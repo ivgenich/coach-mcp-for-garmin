@@ -23,7 +23,7 @@ import os
 from collections import Counter
 
 from evals.grading import oracle as og
-from evals.grading.checks import answer_text
+from evals.grading.trial import said_text
 
 MIN_TRIALS = 3  # fewer trials per case than this, and the agreement means little
 
@@ -58,7 +58,7 @@ def _reported(transcripts: dict, cid: str, variant: str) -> tuple[list, int]:
         if tr.get("error"):
             errors += 1
             continue
-        text = answer_text(tr)
+        text = said_text(tr)
         seen.append((og.reported_level(text), og.reported_rank(text)))
     return seen, errors
 

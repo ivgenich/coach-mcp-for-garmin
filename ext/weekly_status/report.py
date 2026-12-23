@@ -6,10 +6,12 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import importlib
+import struct
 import time
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 import daily_status as ds
+import garmin_lists as gl
 import mcp2_compat
 import status_common as sc
 import text_hygiene as th
@@ -20,6 +22,7 @@ from weekly_status.base import (
     CHECKIN_LEGS,
     CHECKIN_SYMPTOMS,
     HRV_WEEKS,
+    IN_PROGRESS_EN,
     LEVEL_EN,
     PLAN_TIMEOUT_S,
     RULES_VERSION,
@@ -30,12 +33,16 @@ from weekly_status.base import (
     _mask_keys,
 )
 from weekly_status.parse import (
+    gear_odd,
+    hrv_odd,
     parse_activities,
     parse_hrv,
     parse_schedule,
     parse_sleep,
     parse_training_status,
     parse_weigh_ins,
+    sleep_odd,
+    weigh_ins_odd,
 )
 from weekly_status.sections import (
     body_section,
@@ -49,6 +56,7 @@ from weekly_status.sections import (
     pick_long_session,
     plan_section,
     sleep_section,
+    volume_gaps,
     volume_section,
 )
 from weekly_status.fetch import (
@@ -74,6 +82,15 @@ def _end_date(value: Any, current: dt.datetime) -> dt.date:
     return sc.report_date(day, "end_date", value)  # BadArgument outside 0002-01-01..9998-12-31
 
 
+def week_in_progress(start: dt.date, end: dt.date, today: dt.date) -> Optional[Dict[str, Any]]:
+    """The "week_in_progress" mark of a week whose last day is today or later, else None: days, days_elapsed (its
+    days that are over, today not counted; 0 for a week still ahead) and a fixed sentence. It feeds no flag and no
+    level, and no number changes."""
+    if end < today:
+        return None
+    return {"days": (end - start).days + 1, "days_elapsed": max(0, (today - start).days), "note_en": IN_PROGRESS_EN}
+
+
 def _activities_cut(raw: Any) -> bool:
     """True when the activity search answer fills its one page (ACTIVITY_LIMIT items or more): Garmin may have
     cut activities of the 14 days, so the volume comparison is not complete."""
@@ -95,6 +112,7 @@ def _missing(
         out.append("sleep.avg_score")
     if not volume_ok:
         out.append("volume")
+    out += volume_gaps(status["volume"])
     load = status["load"]
     out += [
         f"load.{k}"
@@ -125,6 +143,25 @@ def _missing(
         out.append("gear")
     elif not gear_complete:
         out.append("gear.km")
+    return out
+
+
+def _odd_sources(
+    data: Mapping[str, Any], results: Mapping[str, Dict[str, Any]], start: dt.date, end: dt.date
+) -> List[str]:
+    """ "missing" paths for the parts whose Garmin answer held a value that could not be read, so the numbers shown
+    are without it: hrv.<date>, sleep.<date>, body.weigh_ins, gear. One log line names them (never a value)."""
+    out: List[str] = []
+    for back in sorted(HRV_WEEKS, reverse=True):
+        day = (end - dt.timedelta(days=back)).isoformat()
+        out += [f"hrv.{day}"] if hrv_odd(data.get(f"hrv@{day}")) else []
+    for offset in range(7):
+        day = (start + dt.timedelta(days=offset)).isoformat()
+        out += [f"sleep.{day}"] if sleep_odd(data.get(f"sleep@{day}")) else []
+    out += ["body.weigh_ins"] if weigh_ins_odd(data.get("weigh_ins")) else []
+    out += ["gear"] if gear_odd(sc.data_of(results.get("gear"))) else []
+    if out:
+        ds.log.warning("weekly status: a value of an unexpected type was left out: %s", ", ".join(out))
     return out
 
 
@@ -399,7 +436,8 @@ async def build_weekly_status(
         day = start + dt.timedelta(days=offset)
         nights.append(parse_sleep(data.get(f"sleep@{day.isoformat()}"), day))
         slim[f"sleep@{day.isoformat()}"] = nights[-1] or {"synced": False}
-    volume_ok = bool(results["activities"].get("ok"))
+    # An activity that cannot be put on its day or under its sport makes every count too low: no volume then.
+    volume_ok = bool(results["activities"].get("ok")) and gl.readable_activities(data["activities"], zone, ds.log)
     acts = parse_activities(data["activities"], zone) if volume_ok else None
     # One page of ACTIVITY_LIMIT, no second request: a full page may lack activities of the 14 days, so the
     # comparison with the week before is not trusted (change_pct null, no volume_jump, "volume" in missing).
@@ -434,12 +472,14 @@ async def build_weekly_status(
     slim.update(gear_slims)
     slim.update(drift_slims)
 
+    in_progress = week_in_progress(start, end, current.date())
     gear, gear_complete = gear_section(gear_items) if gear_items is not None else ([], True)
     status: Dict[str, Any] = {
         "kind": "weekly_status",
         "rules_version": RULES_VERSION,
         "start": start.isoformat(),
         "end": end.isoformat(),
+        **({"week_in_progress": in_progress} if in_progress else {}),
         "generated_at": current.replace(microsecond=0).isoformat(),
         "tz": str(zone.key),
         "level": None,
@@ -464,7 +504,7 @@ async def build_weekly_status(
         flags,
         hrv_missing=status["hrv"]["avg_7d"] is None,
         sleep_missing=not status["sleep"]["nights"],
-        volume_missing=not volume_ok or volume_cut,
+        volume_missing=not volume_ok or volume_cut or status["volume"]["total_hours"] is None,
     )
     status["level"] = level
     status["level_en"] = LEVEL_EN[level]
@@ -476,6 +516,7 @@ async def build_weekly_status(
         gear_ok=gear_items is not None,
         gear_complete=gear_complete,
     )
+    status["missing"] += [path for path in _odd_sources(data, results, start, end) if path not in status["missing"]]
     status["thresholds"] = {k: (list(v) if isinstance(v, list) else v) for k, v in THRESHOLDS.items()}
     # Each error is a fixed phrase from status_common (never Garmin's text), so it holds no identifier.
     status["sources"] = sc.source_meta(results)
@@ -536,6 +577,8 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         +-5% is stable; positive = output rose relative to heart rate.
         "checkins" (when present): the week's morning check-ins as stored;
         record_caps are the caps a record sets, not proof a session changed.
+        "week_in_progress" (when present): the week is not over; say so with
+        its totals and changes.
 
         Args:
             end_date: Last day of the week, YYYY-MM-DD. Empty = yesterday.
@@ -583,6 +626,26 @@ _CLIENT_METHODS = (
 )
 
 
+def _drift_probe() -> bytes:
+    """A small FIT file: 80 minutes of records 10 s apart, 200 W, heart rate 135 in the first half and 150 in the
+    second, so upstream's drift is 135 / 150 - 1 = -10.0 %."""
+
+    def crc16(data: bytes) -> int:
+        crc = 0
+        for byte in data:
+            crc ^= byte
+            for _ in range(8):
+                crc = (crc >> 1) ^ (0xA001 if crc & 1 else 0)
+        return crc
+
+    # A definition (local type 0) of global message 20, record: timestamp, heart_rate and power; then the records.
+    body = struct.pack("<BBBHB", 0x40, 0, 0, 20, 3) + bytes((253, 4, 0x86, 3, 1, 0x02, 7, 2, 0x84))
+    for i in range(480):
+        body += struct.pack("<BIBH", 0, 1_100_000_000 + 10 * i, 135 if i < 240 else 150, 200)
+    out = struct.pack("<BBHI4sH", 14, 0x20, 2132, len(body), b".FIT", 0) + body
+    return out + struct.pack("<H", crc16(out))
+
+
 def selfcheck() -> None:
     """Import every upstream helper this module uses; raise if one is missing.
 
@@ -605,3 +668,10 @@ def selfcheck() -> None:
         raise RuntimeError("garminconnect.Garmin.ActivityDownloadFormat.ORIGINAL is missing")
     if not FITPARSE_AVAILABLE:
         raise RuntimeError("fitparse is not installed (upstream requires it for FIT analysis)")
+    session = _parse_fit(_drift_probe(), include_records=False).get("session") or {}
+    drift = (session.get("hr_drift") or {}).get("hr_drift_pct")
+    if not isinstance(drift, float) or abs(drift + 10.0) > 0.05:
+        raise RuntimeError(
+            "garmin_mcp.activity_analysis._parse_fit no longer gives session.hr_drift.hr_drift_pct as the change of "
+            "power per heartbeat from the first half to the second, which decoupling_pct reports"
+        )

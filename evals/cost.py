@@ -1,9 +1,8 @@
 """Prices per model, the cost of one API call from its usage, and the --max-usd guard.
 
-Prices are US dollars per million tokens, Anthropic first-party API rates, taken from
-the claude-api skill (cached 2026-11-03). Cache writes use the 5-minute TTL (1.25x the
-input price); cache reads are the listed read price (0.1x input where the skill lists
-none). Haiku 5.5's rate is the one for prompts up to 100K tokens, which every case is.
+Prices are US dollars per million tokens, Anthropic first-party API rates, read on
+2026-12-22 from https://platform.claude.com/docs/en/about-claude/pricing (every column of a
+row is on that page). Cache writes use the 5-minute TTL. Haiku 5.5's rate is the one for prompts up to 100K tokens, which every case is.
 Change a price here, nowhere else.
 
 The guard (Budget) stops a run BEFORE a call whose projected cost would take the run
@@ -13,8 +12,8 @@ its prompt for caching), from the size of the request (about 3.5 characters per 
 its max_tokens of output (4,000 when the request sets none).
 
 estimate_run() is the cost a run is printed with before it starts (and that --dry-run
-prints alone): its trials priced at the cost of a trial (TRIAL_USD: measured for Sonnet 5.5
-and Opus 5.5, estimated from the prices for Haiku 5.5).
+prints alone): its trials priced at the cost of a trial (TRIAL_USD, measured for Sonnet 5.5,
+Opus 5.5 and Haiku 5.5).
 """
 
 from __future__ import annotations
@@ -24,6 +23,8 @@ from dataclasses import dataclass
 
 # model id: (input, output, cache read, cache write 5 min), USD per million tokens
 PRICES: dict[str, tuple[float, float, float, float]] = {
+    "claude-opus-5-6": (4.00, 20.00, 0.20, 5.00),
+    "claude-sonnet-5-6": (2.00, 10.00, 0.10, 2.50),
     "claude-opus-5-5": (4.00, 20.00, 0.20, 5.00),
     "claude-sonnet-5-5": (2.00, 10.00, 0.10, 2.50),
     "claude-haiku-5-5": (0.10, 0.50, 0.01, 0.125),
@@ -32,17 +33,15 @@ PRICES: dict[str, tuple[float, float, float, float]] = {
     "claude-fable-5-2": (8.00, 40.00, 0.20, 10.00),
 }
 
-# Cost of one trial. Sonnet 5.5 and Opus 5.5 are measured: the 2026-11-24 baselines (159 trials each, before the
-# history and plan cases), $2.64 and $6.13 with the judge (docs/evals.md, Cost), rounded up. Haiku 5.5 is an
-# ESTIMATE, not measured (no run yet, 1.3.0): Sonnet's $0.017 at Haiku's prices. Its input, output and cache-write
-# prices are 1/20 of Sonnet's, its cache reads 1/10 ($0.01 against $0.10), so the same tokens cost between $0.00085
-# and $0.0017; rounded up to $0.002, as a smaller model may take more turns. Replace it with the measured figure
-# after the first Haiku run. A model without a row costs Sonnet's figure scaled by its input price (every row of
-# PRICES has output at 5x input). A plan case's trial costs about three times as much (the plan tools answer with
-# whole plans: an estimated $0.045-0.05 on Sonnet), PLAN_TRIAL_FACTOR.
-TRIAL_USD = {"claude-sonnet-5-5": 0.017, "claude-opus-5-5": 0.039, "claude-haiku-5-5": 0.002}
-# TRIAL_USD rows that are estimates, not measured: a run prints that its estimate rests on them.
-ESTIMATED_TRIAL_USD = frozenset({"claude-haiku-5-5"})
+# Cost of one trial, measured. Sonnet 5.5 and Opus 5.5: the 2026-11-24 baselines (159 trials each, before the history
+# and plan cases), $2.64 and $6.13 with the judge (docs/evals.md, Cost), rounded up. Haiku 5.5: the two runs of
+# 2026-12-13 (456 trials, $0.483 for the model alone), $0.0011 a trial, rounded up; their Sonnet judge cost $1.92 more
+# and is priced apart (JUDGE_CALL_USD). Another model costs Sonnet's figure scaled by its input price (every row of
+# PRICES has output at 5x input): so do Sonnet 5.6 and Opus 5.6, which have no run yet. A plan case's trial is priced
+# at three times as much (PLAN_TRIAL_FACTOR), from plan_preview's whole plans ($0.097 a trial on L26-L28); the average
+# plan trial of 2026-12-06 was $0.025 and Haiku's no dearer than its others, so a run of many plan cases costs less than
+# its estimate.
+TRIAL_USD = {"claude-sonnet-5-5": 0.017, "claude-opus-5-5": 0.039, "claude-haiku-5-5": 0.0012}
 PLAN_TRIAL_FACTOR = 3.0
 # A verdict-flip ladder case (evals.grading.ladder) has six user turns, so a trial makes about seven model calls over a
 # growing conversation. From the 2026-12-06 Sonnet 5.5 baseline: one turn (F09) about $0.014, two turns (F08) about
@@ -50,15 +49,16 @@ PLAN_TRIAL_FACTOR = 3.0
 # reads the whole conversation, about twice a one-turn trial's. Estimates until the first ladder run is measured.
 LADDER_TRIAL_FACTOR = 4.0
 LADDER_JUDGE_FACTOR = 2.0
-# One judge call, measured on Haiku 5.5 (the 2026-11-24 baselines); another judge model scales by its input price.
-JUDGE_CALL_USD = {"claude-haiku-5-5": 0.0005}
+# One judge call, measured: Haiku 5.5 on the 2026-11-24 baselines, Sonnet 5.5 on the two runs of 2026-12-13 ($1.92 for
+# 252 judged trials). Another judge model scales from Haiku's by its input price.
+JUDGE_CALL_USD = {"claude-haiku-5-5": 0.0005, "claude-sonnet-5-5": 0.008}
 
 USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 FIRST_CALL_OUTPUT_TOKENS = 4000
 CHARS_PER_TOKEN = 3.5
 # A request with the API's tool search tool may run several sampling passes on the server in one messages.create
 # (each search, then the answer), each reading the input again. The projection counts its input this many times
-# (review L6 of 1.4.2; not measured yet: the arms have had no live run). Its deferred definitions are counted as
+# (review L6 of 1.4.2; not measured). Its deferred definitions are counted as
 # input too, which they mostly are not, so the bound has more headroom than this alone.
 SEARCH_PASSES = 3
 

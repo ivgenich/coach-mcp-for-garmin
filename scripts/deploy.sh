@@ -460,13 +460,13 @@ on_freeze_list() {
 }
 
 # Sets LAST_TIME, LAST_COMMIT and LAST_TAG from the last deploy of service $2
-# in project $1 that this computer recorded (all empty: none).
+# in project $1 that this computer recorded (all empty: none), less one that never went live (deploy-all.py).
 last_deploy() {
   local out
   LAST_TIME="" LAST_COMMIT="" LAST_TAG=""
   [[ -f $RECORD_FILE ]] || return 0
-  out="$(awk -F '\t' -v p="$1" -v s="$2" '$2 == "deployed" && $3 == p && $4 == s { t = $1; c = $5; g = $6 }
-    END { print t; print c; print g }' "$RECORD_FILE" 2>/dev/null)" || return 0
+  out="$(awk -F '\t' -v p="$1" -v s="$2" '$3 == p && $4 == s { if ($2 == "deployed") { T = t; C = c; G = g; t = $1; c = $5; g = $6 }
+    else if ($2 == "deploy-failed" && $5 == c) { t = T; c = C; g = G } } END { print t; print c; print g }' "$RECORD_FILE" 2>/dev/null)" || return 0
   LAST_COMMIT="$(sed -n 2p < <(printf '%s\n' "$out"))"
   if [[ $LAST_COMMIT =~ ^[0-9a-f]{40}$ ]]; then
     LAST_TIME="$(sed -n 1p < <(printf '%s\n' "$out"))"
@@ -1098,7 +1098,7 @@ fi
 
 # --- Plan export before the upload (1.2.5) ------------------------------------
 # With history search on, the server's database holds the training plans,
-# their feedback and the feedback by date. Before any variable changes, the
+# their feedback, the feedback by date and the check-ins. Before any variable changes, the
 # running server writes them as one JSON line (launch.py --export-plans -)
 # over `railway ssh`, and this computer keeps the file, mode 600, in
 # DEPLOY_EXPORT_DIR (default ~/.local/state/coach-mcp/exports; never inside
@@ -1179,10 +1179,10 @@ for line in lines:
 if len(found) != 1:
     sys.exit(1)
 line, doc = found[0]
-fd = os.open(final, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-with os.fdopen(fd, "w", encoding="utf-8") as f:
-    f.write(line + "\n")
-counts = ", ".join("%d %s" % (len(doc.get(t) or []), t) for t in ("plans", "plan_feedback", "day_feedback") if t in doc)
+with open(part, "w", encoding="utf-8") as f:  # mode 600; it gets its final name only when it is whole
+    print(line, file=f, flush=True), os.fsync(f.fileno())
+os.rename(part, final)
+counts = ", ".join("%d %s" % (len(doc.get(t) or []), t) for t in ("plans", "plan_feedback", "day_feedback", "checkins") if t in doc)
 print("Saved the plan export (%s) to %s" % (counts, final))
 ' "$EXPORT_PART" "$file"; then
     saved=true

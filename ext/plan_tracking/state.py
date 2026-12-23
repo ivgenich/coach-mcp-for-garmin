@@ -333,7 +333,7 @@ def recent_pain(
     """The plan feedback behind get_daily_status' pain cap (daily status rules v3 and v4): of the plan's sessions
     planned or done (a day early or late, by its link) on `day` or the day before, the one whose feedback has pain
     of PAIN_CAP or more or sharp pain, the highest pain first (then sharp, then the latest date). {workout_key,
-    date, role, sport, pain, pain_location, sharp, hard_left}: hard_left is True when a session of `day` that
+    date, role, sport, pain, pain_location, sharp, hard_left, created_at}: hard_left is True when a session of `day` that
     is hard or long (main_session's test) is not done or partly done yet. None without such feedback, without
     a plan, or on a failure. state: as for today_plan. recent_day_pain() reads the feedback by date."""
     try:
@@ -363,6 +363,7 @@ def recent_pain(
             "pain_location": row.get("pain_location"),
             "sharp": sharp,
             "hard_left": _hard_left(got, day),
+            "created_at": row.get("created_at"),  # when it was first logged; never in the answer
         }
     except Exception as exc:  # noqa: BLE001 - never fails the report; a bug is logged as an error
         _soft("plans: the plan's feedback could not be read", exc)

@@ -9,6 +9,7 @@ import secrets
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import pg_store
+import red_flag_days
 
 from plan_store.base import (
     ACTIVITY_LOCK_CLASS, CLEANUP_STATES, DRAFT_DAYS, ENDED_DAYS, LIVE_STATES, LOG, META_ACCOUNT, META_INSTALL_TAG,
@@ -36,7 +37,7 @@ def _psycopg() -> Tuple[Any, Any]:
     return psycopg, Jsonb
 
 
-class PgPlanStore(pg_store.PgStore):
+class PgPlanStore(red_flag_days.PgMarks, pg_store.PgStore):
     """PlanStore on Postgres (psycopg 3); the tables come from history_store's migrations (003). The connection,
     _rows and _meta_setdefault are pg_store.PgStore's."""
 
@@ -282,6 +283,7 @@ class PgPlanStore(pg_store.PgStore):
                 f"DELETE FROM {SCHEMA}.activity_feedback WHERE coalesce(day, created_at::date) < %s RETURNING 1",
                 (_activity_cutoff(now),),
             )
+            self._prune_red_flags(c, now.date())
         if plans or tokens or days or acts:
             LOG.info(
                 "plans: retention removed %d plan(s), %d token(s), %d day(s) of feedback by date and %d activity "

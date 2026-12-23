@@ -784,7 +784,7 @@ class Feedback(unittest.TestCase):
         empty = pt.PlanService(lambda: None, lambda: fresh, lambda: self.today)
         self.assertEqual(empty.feedback("20261202-run", 3, 0, "none", False), pt.TEXT_NO_ACCOUNT)
         fresh.meta[ps.META_ACCOUNT] = fresh.account_fp("123456")
-        self.assertEqual(empty.feedback("20261202-run", 3, 0, "none", False), pt.TEXT_NO_PLAN)
+        self.assertEqual(empty.feedback("20261202-run", 3, 0, "none", False), pt.TEXT_NO_OPEN_SESSION)
         # Another account's plan is never touched, not even by its plan_id.
         other = self.store.account_fp("999")
         foreign, _ = make_plan(self.store, other, "foreign")
@@ -794,7 +794,7 @@ class Feedback(unittest.TestCase):
         del self.store.meta[ps.META_MISMATCH]
         self.assertEqual(self.log(plan_id="a" * 32), pt.TEXT_NOT_FOUND)
         self.store.set_status(self.pid, "cancelled")
-        self.assertEqual(self.log(plan_id=self.pid), pt.TEXT_NOT_FOUND)
+        self.assertEqual(self.log(plan_id=self.pid), pt.TEXT_NO_OPEN_SESSION)
 
         class Down:
             def ready(self):

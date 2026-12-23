@@ -5,9 +5,10 @@ from __future__ import annotations
 
 import datetime as dt
 import importlib
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 from zoneinfo import ZoneInfo
 
+import garmin_lists as gl
 import status_common as sc
 import text_hygiene as th
 
@@ -25,6 +26,11 @@ def _text(value: Any) -> Optional[str]:
     if isinstance(value, str) and value.strip():
         return value.strip()
     return None
+
+
+def scalar(value: Any) -> Any:
+    """value, or None for a list or an object where Garmin sends one value (an id, a code): it cannot be looked up."""
+    return None if isinstance(value, (list, dict)) else value
 
 
 def _status_code(value: Any) -> Optional[str]:
@@ -51,6 +57,12 @@ def _minutes(seconds: Any) -> Optional[int]:
 def _km(meters: Any) -> Optional[float]:
     v = sc.num(meters)
     return round(v / 1000, 1) if v is not None and v >= 0 else None
+
+
+def _effect(value: Any) -> Optional[float]:
+    """A training effect, one decimal."""
+    v = sc.num(value)
+    return round(v, 1) if v is not None and v >= 0 else None
 
 
 def _first_positive(*values: Any) -> Optional[float]:
@@ -93,7 +105,7 @@ def _hours_from_minutes_fallback(minutes: Any, phrase: Any = None) -> Optional[f
 
 def _hours_from_recovery_minutes(minutes: Any, phrase: Any) -> Optional[float]:
     fn = _upstream("health_wellness", "_hours_from_recovery_minutes") or _hours_from_minutes_fallback
-    return fn(minutes, phrase)
+    return fn(minutes if sc.num(minutes) is not None else None, phrase)
 
 
 def _lt_speed_fallback(value: Any) -> Optional[float]:
@@ -403,7 +415,7 @@ def extract_readiness(
         out["readiness"] = _nonneg_int(morning.get("score"))
         out["readiness_level"] = _status_code(morning.get("level"))
         out["readiness_at"] = _snapshot_clock(morning, zone)
-        out["readiness_context"] = READINESS_CONTEXTS.get(morning.get("inputContext"))
+        out["readiness_context"] = READINESS_CONTEXTS.get(scalar(morning.get("inputContext")))
         latest = _nonneg_int(newest.get("score"))
         if newest is not morning and latest != out["readiness"]:
             out["readiness_latest"] = latest
@@ -462,6 +474,66 @@ def extract_load(payload: Any) -> Dict[str, Any]:
     }
 
 
+# One finished activity's fields: (our name, Garmin's, the reader, the most one activity can have). Past the most the
+# number is absurd and counts as none: 31 days, 20,000 km, 300 bpm, a load of 10,000, a training effect of 10 (its scale
+# ends at 5).
+_SESSION_FIELDS: Tuple[Tuple[str, str, Callable[[Any], Optional[float]], float], ...] = (
+    ("minutes", "duration", _minutes, 31 * 24 * 60),
+    ("km", "distance", _km, 20_000),
+    ("avg_hr", "averageHR", _pos_int, 300),
+    ("max_hr", "maxHR", _pos_int, 300),
+    ("load", "activityTrainingLoad", _nonneg_int, 10_000),
+    ("aerobic_te", "aerobicTrainingEffect", _effect, 10),
+    ("anaerobic_te", "anaerobicTrainingEffect", _effect, 10),
+)
+
+
+def _session_values(activity: Dict[str, Any]) -> Dict[str, Optional[float]]:
+    out = {}
+    for name, field, read, most in _SESSION_FIELDS:
+        value = read(activity.get(field))
+        out[name] = value if value is not None and value <= most else None
+    return out
+
+
+def _by_start(payload: Sequence[Any]) -> List[Dict[str, Any]]:
+    """The activities, oldest first; one listed twice (a repeated page) once, as the weekly status and compare_periods
+    count it."""
+    seen: Set[Any] = set()
+    out = []
+    for item in payload:
+        aid = gl.list_id(item.get("activityId")) if isinstance(item, dict) else None
+        if not isinstance(item, dict) or aid in seen:
+            continue
+        if aid is not None:
+            seen.add(aid)
+        out.append(item)
+    return sorted(out, key=lambda x: str(x.get("startTimeLocal") or ""))
+
+
+def _sent_nothing(value: Any, read: Callable[[Any], Optional[float]]) -> bool:
+    """True when Garmin sent no value: null, 0, an empty or blank text, or (for a heart rate, where Garmin sends a
+    negative for "no value") a negative number."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return True
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    return value == 0 or (read is _pos_int and value < 0)
+
+
+def unread_sessions(payload: Any, path: str) -> List[str]:
+    """`path`[i].<field> for every value of extract_sessions(payload) that Garmin sent and that is none here: another type
+    than expected, or an absurd number. A field Garmin left out, null, 0 or an empty text is not named, nor is a negative
+    heart rate: it has no value."""
+    out = []
+    for i, a in enumerate(_by_start(payload) if isinstance(payload, list) else []):
+        values = _session_values(a)
+        for name, field, read, _ in _SESSION_FIELDS:
+            if values[name] is None and not _sent_nothing(a.get(field), read):
+                out.append(f"{path}[{i}].{name}")
+    return out
+
+
 def extract_sessions(payload: Any, *, start: bool = False) -> Optional[List[Dict[str, Any]]]:
     """Completed activities from the activity-list search, oldest first.
 
@@ -473,10 +545,8 @@ def extract_sessions(payload: Any, *, start: bool = False) -> Optional[List[Dict
     if not isinstance(payload, list):
         return []  # 204 No Content arrives as {}
     sessions = []
-    for a in sorted((x for x in payload if isinstance(x, dict)), key=lambda x: str(x.get("startTimeLocal") or "")):
+    for a in _by_start(payload):
         type_key = _text(sc.dig(a, "activityType", "typeKey"))
-        aerobic = sc.num(a.get("aerobicTrainingEffect"))
-        anaerobic = sc.num(a.get("anaerobicTrainingEffect"))
         session = {
             "sport": sc.sport_group(type_key),
             "type": type_key,
@@ -485,17 +555,7 @@ def extract_sessions(payload: Any, *, start: bool = False) -> Optional[List[Dict
         if start:
             started = sc.parse_garmin_time(a.get("startTimeLocal"))
             session["start_local"] = started.strftime("%H:%M") if started is not None else None
-        session.update(
-            {
-                "minutes": _minutes(a.get("duration")),
-                "km": _km(a.get("distance")),
-                "avg_hr": _pos_int(a.get("averageHR")),
-                "max_hr": _pos_int(a.get("maxHR")),
-                "load": _nonneg_int(a.get("activityTrainingLoad")),
-                "aerobic_te": round(aerobic, 1) if aerobic is not None else None,
-                "anaerobic_te": round(anaerobic, 1) if anaerobic is not None else None,
-            }
-        )
+        session.update(_session_values(a))
         sessions.append(session)
     return sessions
 
@@ -508,22 +568,25 @@ def completion_activities(
     The date comes from status_common.activity_times: startTimeLocal, else
     (day given, the local date the list was asked for) that day, else
     startTimeGMT read in zone. The activity ids only pair activities with
-    workouts; they never reach the status.
+    workouts; they never reach the status. An activity listed twice counts once.
     """
     if not isinstance(payload, list):
         return []
     tz: dt.tzinfo = zone if zone is not None else dt.timezone.utc
-    timed = [(sc.activity_times(a, tz, day), a) for a in payload if isinstance(a, dict)]
+    timed = [(sc.activity_times(a, tz, day), a) for a in _by_start(payload)]
     timed.sort(key=lambda t: (t[0][0] or dt.date.min, t[0][1] or dt.datetime.min))
     out = []
     for i, ((start_day, _), a) in enumerate(timed):
-        activity_id = a.get("activityId")
+        activity_id = scalar(a.get("activityId"))
         out.append(
             {
                 "date": start_day.isoformat() if start_day is not None else None,
                 "sport": sc.completion_sport(sc.dig(a, "activityType", "typeKey")),
                 # Without an id each activity still pairs with one workout only.
                 "id": activity_id if activity_id is not None else f"#{i}",
+                # Read only by the size rule (DONE_BY_SIZE=on, status_common.completion).
+                "seconds": _first_positive(a.get("duration")),
+                "meters": _first_positive(a.get("distance")),
             }
         )
     return out

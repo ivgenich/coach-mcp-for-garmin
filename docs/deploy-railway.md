@@ -12,8 +12,8 @@ and a [VPS or Coolify](deploy-vps.md).
 
 Not published yet: use [deploy.sh](#deploy-with-deploysh) until a later release adds the buttons.
 
-The template runs the image each release publishes, with a volume at `/data`, the health check
-`/healthz`, a generated owner secret and a `*.up.railway.app` domain. It asks only for your time
+The template will run the image each release publishes, with a volume at `/data`, the health check
+`/healthz`, a generated owner secret and a `*.up.railway.app` domain. It will ask only for your time
 zone.
 
 - **Coach MCP for Garmin**
@@ -21,12 +21,12 @@ zone.
   and Postgres with pgvector, for [History search](history-search.md) and the
   [training plans](training-plan.md))
 
-The two templates are not published yet: their buttons come in a later release. Until then use
-[deploy.sh](#deploy-with-deploysh). `deploy/railway/TEMPLATES.md` is the templates' spec.
+`deploy/railway/TEMPLATES.md` is the templates' spec. The two templates are not published yet, so there is no link or
+button to open: the steps below are for the day they are published.
 
 1. Read the plan and 2FA notes in [Before you start](#before-you-start): they apply here too
    (the CLI, bash and python3 do not).
-2. Open the template link, sign in to Railway, and type your time zone in `REPORT_TZ`, as an IANA
+2. Press the template's button (there is none yet), sign in to Railway, and type your time zone in `REPORT_TZ`, as an IANA
    name such as `Europe/London`. Keep `GARMIN_AUTH` at `full`, or change it to `key` in the basic
    template to paste a Garmin Personal API key on the setup page later.
 3. Press **Deploy**. The first deploy takes a minute or two and is done when the service shows
@@ -92,10 +92,10 @@ Get the files, in a terminal:
 ```
 git clone https://github.com/ivgenich/coach-mcp-for-garmin.git
 cd coach-mcp-for-garmin
-git checkout v1.4.4
+git checkout v1.4.5
 ```
 
-Use the newest release tag from the repository's **Releases** page in place of `v1.4.4`.
+Use the newest release tag from the repository's **Releases** page in place of `v1.4.5`.
 
 ```bash
 GARMIN_AUTH=full REPORT_TZ=Area/City ./scripts/deploy.sh    # your IANA zone, e.g. REPORT_TZ=Europe/London
@@ -142,7 +142,7 @@ with `git stash push`, and run it again. It needs git and a Railway CLI that has
 A release only. It stops, before it calls Railway, unless the checked-out commit is the commit of
 an annotated `vX.Y.Z` tag (every release has one; a lightweight tag made by hand does not count)
 that is on `origin/main` in your clone; it prints the tag it deploys
-(`Release v1.4.4 (on origin/main).`). A clone checked out at a release tag passes. If it says the
+(`Release v1.4.5 (on origin/main).`). A clone checked out at a release tag passes. If it says the
 tag is not on `origin/main` here, run `git fetch --tags origin` first. To deploy a commit that is
 not a release (your own change, say), add `--not-a-release`.
 
@@ -152,7 +152,9 @@ the commit and its release tag (or `not-a-release`). The record is `~/.local/sta
 [pre-race freeze](maintenance.md#the-pre-race-freeze) compares with it.
 
 The history worker and scheduler ([History worker](history-worker.md)) are deployed the same way,
-with the same checks: `./scripts/deploy.sh --worker` and `./scripts/deploy.sh --scheduler`.
+with the same checks: `./scripts/deploy.sh --worker` and `./scripts/deploy.sh --scheduler`. With all three
+services, one command deploys and checks them: `python3 scripts/deploy-all.py`
+([All three with one command](history-worker.md#all-three-with-one-command)).
 
 The project and service are named `coach-mcp-for-garmin`; for another service name, put
 `DEPLOY_SERVICE=<name>` in front of every run, not only the first. In the same way the history
@@ -222,7 +224,8 @@ could forge it and get past the sign-in rate limits.
 
 The optional features are off until you set their switch; see
 [Optional: tracing and history search](#optional-tracing-and-history-search). A wrong value
-stops the server at startup with a `launch: config error:` line, like the settings above.
+stops the server at startup with a `launch: config error:` line, like the settings above; `RULES_V6` and
+`DONE_BY_SIZE` are the exceptions (their rows say what happens).
 
 | Variable | Needed | What it does |
 |---|---|---|
@@ -232,7 +235,8 @@ stops the server at startup with a `launch: config error:` line, like the settin
 | `HISTORY_SEARCH` | no, default `off` | `on` adds the history tools `find_similar_weeks` and `search_history` ([History search](history-search.md)). Needs an image built with `HISTORY=1`, a Postgres service and a worker service. |
 | `CHECKIN` | no, default `off` | `on` adds the morning check-in tools `log_checkin` and `get_checkins` ([Morning check-in](tools.md#morning-check-in)). Needs an image built with `HISTORY=1` and `DATABASE_URL` (a Postgres service); pgvector, the worker and the cron service are not needed. Set it on the app service only. |
 | `CHECKIN_FORM` | no, default `on` | With `CHECKIN=on`: where the Claude app shows forms, `log_checkin` asks in a confirm form before it stores or removes anything. `off` never shows it (every call takes the read-back path), for an app that says it shows forms but cannot show this one ([Morning check-in](tools.md#morning-check-in)). Set it on the app service only. |
-| `RULES_V6` | no, default `shadow` | With `CHECKIN=on`: `shadow` logs one line per report date when daily rules version 6 would carry a check-in's cap over (`same` or `differs`); the advice stays version 5. `off` stops it; `on` is not available in this version and runs as `shadow` ([Rules version 6](daily-status.md#rules-version-6-shadow)). Set it on the app service only. |
+| `RULES_V6` | no, default `shadow` | With `CHECKIN=on`: `shadow` logs one line per report date when daily rules version 6 would carry a check-in's cap over (`same` or `differs`); the advice stays version 5. `on` applies rules v6 (`rules_version` 6); `off` stops only the shadow log line ([Rules version 6](daily-status.md#rules-version-6-shadow)). A wrong value does not stop the start: it runs as `shadow` with one warning line at the first status. Set it on the app service only. |
+| `DONE_BY_SIZE` | no, default `off` | `on`: an activity completes a planned workout only when it reaches half of the planned time or distance, in `get_daily_status` and `get_weekly_status` ([Done by size](daily-status.md#done-by-size)). A wrong value does not stop the start: it runs as `off` with one warning line. Set it on the app service only. |
 | `SKILLS` | no, default `on` (from 1.4.2; `off` before) | Serves workflow guides for Claude as `skill://` resources, only for the tools that are on ([Skills](skills.md)); `off` turns them off. No database needed. Set it on the app service only. |
 | `PLAN_TOOLS`, `PLAN_WRITES`, `PLAN_TRACKING`, `ACTIVITY_FEEDBACK` | no, default `off` | Training plans ([Turning it on](training-plan.md#turning-it-on)): `PLAN_WRITES` and `PLAN_TRACKING` need `PLAN_TOOLS=on`, and `ACTIVITY_FEEDBACK` needs `PLAN_TRACKING=on`. They need `HISTORY_SEARCH=on` and `GARMIN_AUTH=full`. Set them on the app service only: the worker does not start with them. |
 | `ANALYSIS_STORE` | no, default `off` | `on` keeps `analyze_activity`'s results (numbers only) in the app's database and adds the read-only `get_metric_trend` ([Stored activity analyses](tools.md#stored-activity-analyses)). Needs an image built with `HISTORY=1` and `DATABASE_URL`. Set it on the app; with history search on, also on the worker and the cron service for the paced 6-month backfill. |

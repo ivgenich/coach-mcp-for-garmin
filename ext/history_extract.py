@@ -327,8 +327,15 @@ def day_numbers(day: dt.date, payloads: Mapping[str, Any], tz: Any, mode: str) -
         if "activities" not in missing:
             missing.append("activities")
         items = None
+    acts: Optional[List[Dict[str, Any]]] = None
     if items is not None:
         acts = [a for a in ws.parse_activities(items, tz) if a["date"] == day]
+        if any(name in (a.get("odd") or ()) for a in acts for name in ("seconds", "meters")):
+            # a duration or distance that cannot be read: the day's totals are not known, never stored as 0
+            if "activities" not in missing:
+                missing.append("activities")
+            acts = None
+    if acts is not None:
         out["sessions"] = len(acts)
         for sport in SPORTS:
             mine = [a for a in acts if a["sport"] == sport]

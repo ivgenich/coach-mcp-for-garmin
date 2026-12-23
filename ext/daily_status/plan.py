@@ -10,9 +10,11 @@ import threading
 from typing import Any, Callable, Collection, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple, TypeVar, cast
 from zoneinfo import ZoneInfo
 
+import red_flag_days
 import status_common as sc
 
 from daily_status.consts import (
+    PAIN_FROM_PLAN,
     PLAN_TIMEOUT_S,
     log,
 )
@@ -102,9 +104,9 @@ _LOOKUP_LOGS = {
         "checkin: the check-in lookup failed",
         "checkin: the check-in lookup took longer than %ss; the report has no check-in",
     ),
-    "shadow": (
-        "rules v6 shadow: the earlier check-ins lookup failed",
-        "rules v6 shadow: the earlier check-ins lookup took longer than %ss; no shadow for this report",
+    "earlier": (
+        "checkin: the earlier check-ins lookup failed",
+        "checkin: the earlier check-ins lookup took longer than %ss; no note from them and no rules v6 shadow",
     ),
 }
 
@@ -115,7 +117,7 @@ async def plan_call(
     """work() in a daemon thread, awaited at most timeout_s: its result, or None when it raised or was slower.
 
     A daemon thread, not the loop's executor: a stuck database call must hold up neither the answer nor the
-    process shutdown. what ("plan", "checkin" or "shadow") picks the log lines and names the thread; an
+    process shutdown. what ("plan", "checkin" or "earlier") picks the log lines and names the thread; an
     `expected` failure (the check-in store did not answer) is a warning, anything else an error
     (sc.log_soft_failure)."""
     failed, slow = _LOOKUP_LOGS[what]
@@ -223,6 +225,7 @@ def _daily_plan_lookup(
         List[Dict[str, Any]],
         Optional[Dict[str, Any]],
         Optional[Dict[str, Any]],
+        Optional[Tuple[str, ...]],
     ]
 ]:
     pid = profile_id(payloads)
@@ -241,13 +244,31 @@ def _daily_plan_lookup(
                 ours[workout_id] = {"workout_key": row.get("workout_key"), "role": row.get("role")}
     reader = getattr(module, "day_sessions", None)
     sessions = reader(store, account, day, state=state) if reader is not None else []
-    pain = pain_cap_out(module.recent_pain(store, account, day, state=state))
+    from_plan = module.recent_pain(store, account, day, state=state)
+    pain = pain_cap_out(from_plan)
     by_date = getattr(module, "recent_day_pain", None)  # rules v4: with or without a plan (state None)
     if by_date is not None:
         pain = stronger_pain(pain, day_pain_out(by_date(store, account, day, state=state)))
     where = getattr(module, "plan_context", None)
     context = plan_context_out(where(store, account, day, state=state)) if where is not None else None
-    return session, ours, [s for s in sessions or [] if isinstance(s, dict)], pain, context
+    held = _red_flags(store, account, today, zone, from_plan, pain) if day == today else ()
+    return session, ours, [s for s in sessions or [] if isinstance(s, dict)], pain, context, held
+
+
+def _red_flags(
+    store: Any, account: str, today: dt.date, zone: ZoneInfo, from_plan: Any, pain: Optional[Mapping[str, Any]]
+) -> Optional[Tuple[str, ...]]:
+    """The kinds of red flag logged today (None: the marks could not be read): the marks', and sharp pain when the
+    stored pain behind the cap was itself logged today (no mark from before 1.4.5, or one that failed). A plan
+    session's date does not say when it was logged; a record by date is never stored before its date."""
+    held = red_flag_days.holds_for(store, account, today, log)
+    if pain is None or pain.get("sharp") is not True:
+        return held
+    if pain.get("source") == PAIN_FROM_PLAN:
+        logged = red_flag_days.logged_today(from_plan, today, zone)
+    else:
+        logged = str(pain.get("date")) == today.isoformat()
+    return tuple({red_flag_days.KIND_PAIN: None, **dict.fromkeys(held or ())}) if logged else held
 
 
 def plan_planned(
@@ -280,12 +301,16 @@ class PlanFacts(NamedTuple):
     """What add_plan hands the cap stage (apply_caps): the logged pain (plan feedback and feedback by date,
     merged), today's planned workouts as the recommendation read them (None: the calendar's), whether the plan's
     own hard or long session is still to do today, and the workout_key of today's session the weekly review's A8
-    can ease (the A8 pointer; None on another day's report)."""
+    can ease (the A8 pointer; None on another day's report). races: the active plan's races from the report's
+    date on (plan_context's, also on a day without a session), which only race_note reads. red_flag: on today's report the kinds of
+    red flag logged today (_red_flags; None: not known), which only the notes read."""
 
     pain: Optional[Dict[str, Any]]
     planned: Optional[List[Dict[str, Any]]]
     hard_left: bool
     swap_key: Optional[str]
+    races: Sequence[Mapping[str, Any]] = ()
+    red_flag: Optional[Tuple[str, ...]] = ()
 
 
 def plan_hard_key(
@@ -340,7 +365,7 @@ async def add_plan(
 ) -> Optional[PlanFacts]:
     """Add "plan" and today[i].plan to a full daily status when the plan switch is on (see above); the pain and
     the plan's hard session go back to the cap stage (rules v5: apply_caps, run once in finish_status). None
-    when there is no plan section."""
+    with the switch off; without an answer from the store facts that say so (red_flag None)."""
     module, store = plan_tracking_store()
     if store is None:
         return None
@@ -351,8 +376,8 @@ async def add_plan(
         lambda: _daily_plan_lookup(module, store, day, zone, payloads, entries, wanted, today), PLAN_TIMEOUT_S
     )
     if found is None:
-        return None
-    session, ours, sessions, pain, context = found
+        return PlanFacts(None, None, False, None, red_flag=None)  # not known
+    session, ours, sessions, pain, context, held = found
     status["plan"] = session
     if session is not None and context is not None:
         # 1.2.4: where today sits in the plan, and whether the pain cap applies today; never read by the rules
@@ -376,4 +401,5 @@ async def add_plan(
     hard = plan_hard_key(sessions, frozenset(getattr(module, "FIRST_ROLES", ())), done)
     # the A8 pointer: only a session the review's A8 can ease, and only on today's report (A8 acts on today only)
     swap = plan_swap_key(sessions, done, a8_swappable()) if day == today else None
-    return PlanFacts(pain, planned, hard is not None, swap)
+    races = context["races"] if context is not None else ()
+    return PlanFacts(pain, planned, hard is not None, swap, races, held)

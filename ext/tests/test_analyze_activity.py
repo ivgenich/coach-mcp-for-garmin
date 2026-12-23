@@ -249,7 +249,7 @@ class Ride(unittest.TestCase):
         out, _ = run("ride_zwift_linked", client=sup.FakeClient(data))
         self.assertTrue(all(s["target"] is None for s in out["sets"]))
         reason = next(m["reason"] for m in out["missing"] if m["field"] == "reps.target")
-        self.assertIn("% FTP", reason)
+        self.assertIn("the target is in % of threshold power and no threshold power is known", reason)
         self.assertTrue(reason.startswith("laps 3, 5, 7"), reason)
         self.assertIn("thresholds.ftp_w", fields(out))
 

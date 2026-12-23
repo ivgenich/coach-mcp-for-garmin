@@ -145,6 +145,7 @@ from analyze_activity.laps import (
     _pos as _pos,
     _r as _r,
     activity_facts as activity_facts,
+    lap_gaps as lap_gaps,
     laps_from_splits as laps_from_splits,
     match_steps as match_steps,
 )
@@ -262,13 +263,14 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         """One activity's intervals, sets and swim lengths, computed on the server: use it for "how was my
         swim/ride/run?" or "did I hit my intervals?" instead of reading splits.
 
-        Reps against the planned workout's own targets (% of the target's middle, in range / near / off), sets
-        (mean, spread, fade, HR drift); for a pool swim, lengths classed normal, drill, rest or fins_suspected
-        (the server's guess from speed and strokes: say fins may have been used), with times, strokes and SWOLF
-        per 25 m. Also the threshold used and the context Garmin shares (last night's sleep, readiness, the day
-        before's activities). With the athlete's log_feedback record for it, a "feedback" block: rpe, sRPE and
-        felt_harder_than_usual (rated harder than their usual for such sessions; an effort note, nothing more).
-        Explain its numbers; do not recompute them. A value in "missing" is missing: say so.
+        Reps against the planned workout's own targets (% of the target's middle, in range / near / off), sets (mean,
+        spread, fade, HR drift); for a pool swim, lengths classed normal, drill, rest or fins_suspected (the server's
+        guess from speed and strokes: say fins may have been used), with times, strokes and SWOLF per 25 m. Also the
+        threshold used and the context Garmin shares (last night's sleep, readiness, the day before's activities).
+        With the athlete's log_feedback record for it, a "feedback" block: rpe, sRPE and felt_harder_than_usual
+        (harder than their usual for such sessions; an effort note only). Explain its numbers; never recompute them. A
+        value in "missing" is missing: say so. Unlinked, a run or ride set of nearly all laps is likely auto-laps, not
+        intervals.
 
         A set's pct is its mean as a % of the middle of the target range (100 = the middle), not a distance from
         the range; fade_pct is the first rep minus the last, in % of the first (positive: the last was lower or

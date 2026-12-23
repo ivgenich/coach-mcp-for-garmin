@@ -5,6 +5,12 @@ days before: HRV 7-day against 28-day average, average sleep and nights under 6 
 per sport, load (acute, chronic, ACWR), plan completion, the week's long session (aerobic
 decoupling), VO2max and training status, weight, and gear mileage.
 
+From 1.4.5 the answer says when the week is not over, that is when `end_date` is today or later: `week_in_progress`, after
+`end`, with `days` (7), `days_elapsed` (the days that are over: 6 when the week ends today, 0 when it is still ahead)
+and a fixed `note_en`. The text has one line for it under the level. The totals, averages and `change_pct` are as
+before, of the days so far against a full week; no flag and no level reads the mark. The default week ended yesterday
+and has none.
+
 Planned sessions often move a day or two, so a planned workout is done when Garmin linked
 an activity to it, or an activity of the same sport was recorded on the planned day, up to
 1 day earlier or up to 2 days later (as many workouts as possible and, among those ways, as
@@ -22,7 +28,9 @@ the due workouts were done and how many of those on the planned day; in the JSON
 holds `scheduled`, `due` (dated up to today), `completed`, `on_planned_day`, `moved` (done
 on another day), `upcoming` (dated after today), `done_early` (upcoming, already linked by
 Garmin), `linked` (Garmin's own links) and `completion_pct` (completed of due; null when
-nothing is due yet). The daily status keeps the same-day rule.
+nothing is due yet). The daily status keeps the same-day rule. With `DONE_BY_SIZE=on` (off by default,
+[Done by size](daily-status.md#done-by-size)) an activity must also reach half of the workout's planned time or
+distance; as many workouts as possible still count.
 
 With plan tracking on (`PLAN_TRACKING=on`, see [Training plans](training-plan.md)), the
 answer also has `training_plan`, right after `plan`: the stored training plan's sessions of
@@ -61,6 +69,9 @@ one. When the drift comes from the activity's chart instead of the FIT file, onl
 climbing in its elevation samples is checked. Since 1.4.4 the FIT file's halves are equal in recorded time
 (before: in number of records, which differs when the watch records at uneven intervals); the chart's are equal in
 samples. No flag or level reads the drift, so `RULES_VERSION` stays the same.
+
+For a leg of a triathlon or a brick whose FIT file holds every leg, the FIT file's value counts only when the leg it
+was computed for has this activity's sport and duration (since 1.4.5); else the details chart gives it, or it is missing.
 
 With the [morning report recipe](../recipes/claude-ai-morning-report/README.md), the cloud
 routine adds the weekly report to the page's weekly tab on Sundays.
@@ -133,6 +144,26 @@ The 14 days of activities come in one request of at most 100. When Garmin's answ
 listed in `missing`, `volume.change_pct` is null and `volume_jump` does not fire. The other
 volume numbers are those of the activities received, the text answer adds a line saying last
 week may be incomplete, and for the `incomplete` level volume then counts as missing.
+
+## When a value cannot be read
+
+Garmin changes the shape of its answers without notice. A value that is there but has the wrong type (a text where a
+number belongs, a list for a date) is left out, never read as 0, and the report says so (since 1.4.5). An empty value is
+ordinary and reads as absent: an empty text, a planned workout's link to activity 0, and an empty answer (Garmin's way to
+say "no activities").
+
+- an activity's duration or distance: the hours or km it belongs to are null and listed (`volume.run.hours`,
+  `volume.total_hours`), and with an unreadable duration of a run or ride there is no long session. The other sports keep
+  their numbers, in the text too, where a line names the ones that are not known;
+- an activity whose day or sport cannot be read: no volume at all, as when the activity search failed;
+- a night, an HRV week, a weigh-in or a gear item: listed as `sleep.<date>`, `hrv.<date>`, `body.weigh_ins` or `gear`;
+  the averages are over the others;
+- a planned workout's day, type or link: no `plan` numbers; a training device's record: no `load` (never another
+  device's).
+
+The server log gets one line with the names of the parts, never a value. `compare_periods` follows the same rule.
+A number is only checked for its size: one past 2^53 counts as unreadable, and a smaller one is shown as Garmin gives it,
+however unlikely.
 
 ## In key mode
 

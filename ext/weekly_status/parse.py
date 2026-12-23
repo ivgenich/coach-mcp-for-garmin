@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any, Dict, List, Optional, Tuple
 
+import garmin_lists as gl
 import status_common as sc
 import text_hygiene as th
 
@@ -22,7 +23,12 @@ from weekly_status.base import (
 def _pos(value: Any) -> Optional[float]:
     """A number above 0, else None: Garmin sends 0 or a negative for "no value" (daily_status._pos_int)."""
     v = sc.num(value)
-    return v if v is not None and v > 0 else None
+    return v if v is not None and 0 < v <= sc.INT_MAX else None
+
+
+def _measured(value: Any) -> Optional[float]:
+    """A number a sensor or a person could have given, else None (gl.odd_number: 1e308 is no reading)."""
+    return None if gl.odd_number(value) else sc.num(value)
 
 
 def parse_hrv(raw: Any) -> Dict[str, Any]:
@@ -45,16 +51,17 @@ def parse_sleep(raw: Any, day: dt.date) -> Optional[Dict[str, Any]]:
     dto = sc.dig(raw, "dailySleepDTO")
     if not isinstance(dto, dict) or dto.get("calendarDate") != day.isoformat():
         return None
-    seconds = sc.num(dto.get("sleepTimeSeconds"))
-    if seconds is None or seconds <= 0:
+    seconds = _pos(dto.get("sleepTimeSeconds"))
+    if seconds is None:
         return None
-    return {"hours": seconds / 3600.0, "score": sc.num(sc.dig(dto, "sleepScores", "overall", "value"))}
+    return {"hours": seconds / 3600.0, "score": _measured(sc.dig(dto, "sleepScores", "overall", "value"))}
 
 
 def parse_activities(raw: Any, tz: Any) -> List[Dict[str, Any]]:
     """The activity search list -> [{id, date, start_local, type, sport, name, seconds, meters}].
 
-    "id" is kept for the decoupling call only; it never reaches the result.
+    "id" is kept for the decoupling call only; it never reaches the result. An item whose duration or distance is
+    there but cannot be read holds 0.0 for it and names it in "odd": a total it belongs to is not known.
     """
     if isinstance(raw, dict):
         raw = raw.get("activityList") or raw.get("activities") or []
@@ -64,7 +71,7 @@ def parse_activities(raw: Any, tz: Any) -> List[Dict[str, Any]]:
     for activity in items:
         if not isinstance(activity, dict):
             continue
-        aid = activity.get("activityId")
+        aid = gl.list_id(activity.get("activityId"))
         if aid is not None:
             if aid in seen:
                 continue
@@ -74,18 +81,22 @@ def parse_activities(raw: Any, tz: Any) -> List[Dict[str, Any]]:
             continue
         start_local = started.strftime("%Y-%m-%d %H:%M:%S") if started is not None else None
         type_key = sc.dig(activity, "activityType", "typeKey")
-        out.append(
-            {
-                "id": aid,
-                "date": day,
-                "start_local": start_local,
-                "type": type_key,
-                "sport": sc.sport_group(type_key),
-                "name": th.name_or_none(activity.get("activityName")),
-                "seconds": max(0.0, float(sc.num(activity.get("duration")) or 0.0)),
-                "meters": max(0.0, float(sc.num(activity.get("distance")) or 0.0)),
-            }
-        )
+        item = {
+            "id": aid,
+            "date": day,
+            "start_local": start_local,
+            "type": type_key,
+            "sport": sc.sport_group(type_key),
+            "name": th.name_or_none(activity.get("activityName")),
+            "seconds": gl.amount(activity.get("duration"))[0],
+            "meters": gl.amount(activity.get("distance"))[0],
+        }
+        odd = gl.odd_amounts(activity, {"seconds": "duration", "meters": "distance"})
+        if gl.odd_id(activity.get("activityId")):
+            odd += ("id",)  # Garmin's link from a planned workout cannot be followed to it
+        if odd:
+            item["odd"] = odd
+        out.append(item)
     return out
 
 
@@ -108,6 +119,12 @@ def _select_device(latest: Any, devices: Any) -> Tuple[Dict[str, Any], Optional[
     device. Without upstream (stdlib tests) the marker / first-entry part runs.
     """
     latest = latest if isinstance(latest, dict) else {}
+    # With a record or its marker unreadable, another device's load could be taken for the athlete's: none then.
+    for record in latest.values():
+        marker = record.get("primaryTrainingDevice") if isinstance(record, dict) else None
+        no_marker = gl.absent(marker) or isinstance(marker, (int, float)) and marker == 0
+        if not (gl.absent(record) or isinstance(record, dict)) or not (no_marker or isinstance(marker, bool)):
+            return {}, None, None
     try:
         from garmin_mcp.training import _select_training_device
     except ImportError:
@@ -141,8 +158,8 @@ def parse_training_status(raw: Any, devices: Any = None) -> Dict[str, Any]:
         sc.dig(raw, "mostRecentTrainingLoadBalance", "metricsTrainingLoadBalanceDTOMap"), reporting_id
     )
     return {
-        "acute": sc.num(dto.get("dailyTrainingLoadAcute")),
-        "chronic": sc.num(dto.get("dailyTrainingLoadChronic")),
+        "acute": _measured(dto.get("dailyTrainingLoadAcute")),
+        "chronic": _measured(dto.get("dailyTrainingLoadChronic")),
         "acwr": sc.acwr_ratio(
             dto.get("dailyTrainingLoadAcute"),
             dto.get("dailyTrainingLoadChronic"),
@@ -151,8 +168,8 @@ def parse_training_status(raw: Any, devices: Any = None) -> Dict[str, Any]:
         "acwr_status": _str(dto.get("acwrStatus")),
         # Despite the field names, Garmin's optimal band for the ACUTE load: about
         # 0.8x and 1.5x the chronic load (the edges of the optimal ACWR range).
-        "optimal_min": sc.num(dto.get("minTrainingLoadChronic")),
-        "optimal_max": sc.num(dto.get("maxTrainingLoadChronic")),
+        "optimal_min": _measured(dto.get("minTrainingLoadChronic")),
+        "optimal_max": _measured(dto.get("maxTrainingLoadChronic")),
         "training_status": _str(record.get("trainingStatusFeedbackPhrase")),
         "vo2max_run": _first_num(sc.dig(raw, "mostRecentVO2Max", "generic"), "vo2MaxPreciseValue", "vo2MaxValue"),
         "vo2max_bike": _first_num(sc.dig(raw, "mostRecentVO2Max", "cycling"), "vo2MaxPreciseValue", "vo2MaxValue"),
@@ -161,32 +178,50 @@ def parse_training_status(raw: Any, devices: Any = None) -> Dict[str, Any]:
     }
 
 
-def parse_schedule(raw: Any, start: dt.date, end: dt.date) -> Optional[List[Dict[str, Any]]]:
-    """Scheduled workouts dated start..end (rest days excluded) -> [{date, sport, type, activity_id}].
+def _odd_entry(item: Any) -> bool:
+    """True for a calendar entry with a field that is there and is not what it should be (absent, null and "" are
+    normal, and so are a text that is no date and a link to 0)."""
+    if not isinstance(item, dict):
+        return True
+    kinds = {"isRestDay": (bool, int), "scheduleDate": (str,), "workoutType": (str,)}
+    if any(not gl.absent(item.get(key)) and not isinstance(item[key], kind) for key, kind in kinds.items()):
+        return True
+    return gl.odd_id(item.get("associatedActivityId"))
 
-    None for an unusable answer. type is workoutType and sport its
+
+def parse_schedule(raw: Any, start: dt.date, end: dt.date) -> Optional[List[Dict[str, Any]]]:
+    """Scheduled workouts dated start..end (rest days excluded) -> [{date, sport, type, activity_id, seconds, meters}].
+
+    None for an unusable answer, and for one with an entry whose day, type or
+    link cannot be read: a count without it would be wrong. type is workoutType and sport its
     sport_group(), as upstream reads it; activity_id (associatedActivityId)
-    stays inside the module.
+    stays inside the module. seconds and meters are the calendar's estimates (None without one), read only by
+    the size rule (DONE_BY_SIZE=on).
     """
     if not isinstance(raw, dict) or raw.get("errors") or not isinstance(raw.get("data"), dict):
         return None
-    items = raw["data"].get("workoutScheduleSummariesScalar") or []
+    items = raw["data"].get("workoutScheduleSummariesScalar")
+    items = [] if gl.absent(items) else items
     if not isinstance(items, list):
         return None
     out = []
     for item in items:
-        if not isinstance(item, dict) or item.get("isRestDay"):
+        if _odd_entry(item):
+            return None
+        if item.get("isRestDay"):
             continue
         day = _iso_day(item.get("scheduleDate"))
         if day is None or not start <= day <= end:
             continue
-        linked = item.get("associatedActivityId")
+        linked = sc.path_int_id(item.get("associatedActivityId"))
         out.append(
             {
                 "date": day,
                 "sport": sc.sport_group(item.get("workoutType")),
                 "type": item.get("workoutType"),
                 "activity_id": str(linked) if linked is not None else None,
+                "seconds": _pos(item.get("estimatedDurationInSecs")),
+                "meters": _pos(item.get("estimatedDistanceInMeters")),
             }
         )
     return out
@@ -194,17 +229,19 @@ def parse_schedule(raw: Any, start: dt.date, end: dt.date) -> Optional[List[Dict
 
 def parse_weigh_ins(raw: Any) -> List[Dict[str, Any]]:
     """dailyWeightSummaries[].allWeightMetrics[] -> [{date, order, kg, fat}] (weight is in grams)."""
-    out = []
-    for day in sc.dig(raw, "dailyWeightSummaries", default=[]) or []:
-        for metric in (day.get("allWeightMetrics") or []) if isinstance(day, dict) else []:
+    out: List[Dict[str, Any]] = []
+    days = sc.dig(raw, "dailyWeightSummaries")
+    for day in days if isinstance(days, list) else []:
+        metrics = day.get("allWeightMetrics") if isinstance(day, dict) else None
+        for metric in metrics if isinstance(metrics, list) else []:
             if not isinstance(metric, dict):
                 continue
-            grams = sc.num(metric.get("weight"))
+            grams = _pos(metric.get("weight"))
             date = _iso_day(metric.get("calendarDate")) or _iso_day(day.get("summaryDate"))
-            if grams is None or grams <= 0 or date is None:
+            if grams is None or date is None:
                 continue
             order = _first_num(metric, "timestampGMT", "date", "samplePk") or 0
-            out.append({"date": date, "order": order, "kg": grams / 1000.0, "fat": sc.num(metric.get("bodyFat"))})
+            out.append({"date": date, "order": order, "kg": grams / 1000.0, "fat": _measured(metric.get("bodyFat"))})
     return out
 
 
@@ -243,16 +280,74 @@ def parse_gear(raw: Any) -> List[Dict[str, Any]]:
             or make_model
             or GEAR_EN[kind]
         )
-        max_m = sc.num(gear.get("maximumMeters"))
+        max_m = _pos(gear.get("maximumMeters"))
         out.append(
             {
                 "uuid": uuid,
                 "name": name,
                 "type": kind,
-                "max_m": max_m if max_m and max_m > 0 else None,
+                "max_m": max_m,
                 "begin": str(gear.get("dateBegin") or ""),
             }
         )
     out.sort(key=lambda g: g["begin"], reverse=True)
     out.sort(key=lambda g: g["max_m"] is None)
     return out
+
+
+# --- what could not be read -----------------------------------------------------
+#
+# Absent, null and "" are normal and need no word: a night without a sync, a weigh-in without body fat. A value that is
+# there and is something else than it should be is left out above; these say so, for the report's "missing".
+
+
+def _off(value: Any, kind: Any) -> bool:
+    """True for a value that is there and is not of its kind (a type, or "number")."""
+    if gl.absent(value):
+        return False
+    return gl.odd_number(value) if kind == "number" else not isinstance(value, kind)
+
+
+def _off_path(raw: Any, path: Tuple[str, ...], kind: Any) -> bool:
+    """True when the value at `path`, or an object on the way to it, is there and is not of its kind."""
+    node = raw
+    for key in path:
+        if _off(node, dict):
+            return True
+        node = (node or {}).get(key)
+    return _off(node, kind)
+
+
+def hrv_odd(raw: Any) -> bool:
+    paths = (("hrvSummary", "weeklyAvg"), ("hrvSummary", "baseline", "balancedLow"))
+    return any(_off_path(raw, path, "number") for path in paths)
+
+
+def sleep_odd(raw: Any) -> bool:
+    checks = (
+        (("dailySleepDTO", "calendarDate"), str),
+        (("dailySleepDTO", "sleepTimeSeconds"), "number"),
+        (("dailySleepDTO", "sleepScores", "overall", "value"), "number"),
+    )
+    return any(_off_path(raw, path, kind) for path, kind in checks)
+
+
+def weigh_ins_odd(raw: Any) -> bool:
+    if _off_path(raw, ("dailyWeightSummaries",), list):
+        return True
+    for day in sc.dig(raw, "dailyWeightSummaries") or []:
+        if not isinstance(day, dict) or _off(day.get("allWeightMetrics"), list):
+            return True
+        if any(not isinstance(m, dict) or _off(m.get("weight"), "number") for m in day.get("allWeightMetrics") or []):
+            return True
+    return False
+
+
+def gear_odd(raw: Any) -> bool:
+    words = ("gearStatusName", "gearTypeName", "uuid")
+    return isinstance(raw, list) and any(
+        not isinstance(gear, dict)
+        or any(_off(gear.get(key), str) for key in words)
+        or _off(gear.get("maximumMeters"), "number")
+        for gear in raw
+    )

@@ -8,7 +8,8 @@ Pure and standard library only (the swim and set numbers come from analyze_activ
   (a swim stroke, a best effort). A metric that does not apply or cannot be computed has a reason, never a value.
 - trend(points) and build_trend(rows, ...): the series, n, the least-squares slope per week, the change over the
   range (in the metric's unit, and as a % except for decoupling) and which way is better, from stored rows of one
-  rules version only; every row left out is listed with its reason.
+  rules version only; every row left out is listed with its reason. A series of fewer than TREND_MIN_SESSIONS
+  sessions or TREND_MIN_DAYS days keeps its numbers and is marked too_little_data.
 
 The definitions (docs/tools.md#get_metric_trend says the same):
 
@@ -140,6 +141,10 @@ BETTER = {
 }
 EFFORT_BETTER = {"power": "higher", "distance": "lower"}
 NO_CHANGE_PCT = frozenset({"decoupling"})
+# Below either, the line's numbers are given but marked "too_little_data": any two points lie exactly on a line, and
+# over less than a week slope_per_week is a guess at days nobody measured.
+TREND_MIN_SESSIONS = 3
+TREND_MIN_DAYS = 7
 MISSING_MAX = 60
 
 
@@ -405,6 +410,24 @@ def trend(points: Sequence[Tuple[dt.date, float]]) -> Dict[str, Optional[float]]
     return {"slope_per_week": round(slope * 7.0, 4), "change": round(end - start, 4), "change_pct": pct}
 
 
+def too_little_data(days: Sequence[dt.date]) -> Optional[Dict[str, Any]]:
+    """The mark of a series too small to call a trend, else None: fewer than TREND_MIN_SESSIONS sessions, or fewer than
+    TREND_MIN_DAYS days from the first to the last. It changes no number. None for an empty series: n is 0."""
+    span = (max(days) - min(days)).days if days else 0
+    if not days or (len(days) >= TREND_MIN_SESSIONS and span >= TREND_MIN_DAYS):
+        return None
+    return {
+        "sessions": len(days),
+        "span_days": span,
+        "min_sessions": TREND_MIN_SESSIONS,
+        "min_span_days": TREND_MIN_DAYS,
+        "note_en": (
+            f"Too little data to call it a trend: it takes {TREND_MIN_SESSIONS} sessions or more, the first and the last "
+            f"{TREND_MIN_DAYS} days or more apart."
+        ),
+    }
+
+
 def unit(metric: str, sport: str, filt: str) -> str:
     if metric == "ef":
         return EF_UNITS[sport]
@@ -450,7 +473,9 @@ def build_trend(
             missing.append({**ref, "reason": reason if reason in REASONS else R_NOT_COMPUTED})
             continue
         series.append({**ref, "value": value})
-    line = trend([(dt.date.fromisoformat(p["date"]), p["value"]) for p in series])
+    points = [(dt.date.fromisoformat(p["date"]), p["value"]) for p in series]
+    line = trend(points)
+    little = too_little_data([day for day, _value in points])
     out: Dict[str, Any] = {
         "metric": metric,
         "sport": sport,
@@ -467,6 +492,7 @@ def build_trend(
         "slope_per_week": line["slope_per_week"],
         "change": line["change"],
         "change_pct": None if metric in NO_CHANGE_PCT else line["change_pct"],
+        **({"too_little_data": little} if little else {}),
         "better": better(metric, sport, filt),
         "series": series,
         "missing": missing[:MISSING_MAX],

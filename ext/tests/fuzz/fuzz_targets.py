@@ -21,6 +21,7 @@ import ipaddress
 import json
 import logging
 import re
+import unicodedata
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
@@ -39,6 +40,20 @@ DROPPED = re.compile(
 )
 # A markdown inline link or image opener: "[text](". clean_free_text leaves none.
 LINK_OPENER = re.compile(r"\[[^\[\]]*\]\(")
+# An autolink: "<", a scheme of 2 to 32 characters, ":" and no space before the ">" (CommonMark 6.5; a "<" too,
+# for "<HR:<150>"). Only workout notation, a word and a training target, may keep that shape. Written apart from text_hygiene's patterns.
+AUTOLINK = re.compile(r"<([A-Za-z][A-Za-z0-9+.\-]{1,31}):([^\s>]*)>")
+NOTATION_WORD = re.compile(
+    r"(?:max|lt)?(?:hr|hrr|hrmax|ftp|cp|css|rpe|pace|power|watts?|cadence|spm|rpm|swolf|sets?|reps?|rest|zone|z\d)"
+    r"|tempo|easy|laps?|if|tss|np|lt[12]?|vo2(?:max)?|km|threshold|steady|interval|recovery|warm-?up|cool-?down"
+)
+# What such a value may be made of: a number or a zone in it, and "/" only before a unit. No "//", "@", "?" or "#".
+NOTATION_VALUE = re.compile(r"[<>]?(?=[^/]*[0-9])[0-9a-z.,:;%()x*+\-_~=]{1,40}(?:/[0-9]{0,4}[a-z]{1,4})?")
+# Schemes a phone or a computer opens, whatever the value: never notation.
+OPENED = frozenset(
+    "tel sms smsto mms mailto whatsapp facetime skype callto sip sips geo maps tg viber slack vscode intent market "
+    "shortcuts file data javascript vbscript zoommtg spotify".split()
+)
 DEFAULT_PORTS = {"http": 80, "https": 443}
 # JSON nesting well inside what json.loads and json.dumps take on Python 3.10 and 3.12.
 DEEP = 400
@@ -94,11 +109,26 @@ def check_origin_header(data: bytes) -> None:
 # --- free_text ------------------------------------------------------------------------------------------
 
 
+def _is_notation(word: str, value: str) -> bool:
+    """A training word with a target or nothing after it, or another word with a short target that is no bare number. A
+    full-width character of the value reads as its plain one, as in clean_free_text."""
+    value = unicodedata.normalize("NFKC", value)
+    if NOTATION_WORD.fullmatch(word):
+        return not value or NOTATION_VALUE.fullmatch(value) is not None
+    clear = len(value) <= 16 and re.search(r"[0-9][a-z%/]|z[0-9]", value) is not None
+    return clear and word.isalnum() and word not in OPENED and NOTATION_VALUE.fullmatch(value) is not None
+
+
+def _autolinks(text: str) -> List[str]:
+    """The autolinks a markdown client would make of `text`, workout notation left out."""
+    return [m.group() for m in AUTOLINK.finditer(text) if not _is_notation(m.group(1).lower(), m.group(2).lower())]
+
+
 def check_free_text(data: bytes) -> None:
     """text_hygiene's text functions on the bytes after the first, read as UTF-8 (a bad byte becomes a lone
     surrogate, which must be dropped too). The first byte is the cap (0 to 255). None raises; what they give
     holds no character of DROPPED; clean_text leaves no run of spaces and no space at either end; a capped
-    value is at most the cap; clean_free_text leaves no link opener; each one is idempotent."""
+    value is at most the cap; clean_free_text leaves no link opener and no autolink; each one is idempotent."""
     cap = data[0] if data else th.NAME_MAX
     text = data[1:].decode("utf-8", "surrogateescape")
     clean = th.clean_text(text)
@@ -116,6 +146,7 @@ def check_free_text(data: bytes) -> None:
         assert "  " not in got and got == got.strip(" "), ascii(got)
     assert len(capped) <= cap and len(free) <= cap, (cap, ascii(capped), ascii(free))
     assert LINK_OPENER.search(free) is None, ascii(free)
+    assert not _autolinks(free) and not _autolinks(linkless), (ascii(free), ascii(linkless))
     assert th.clean_text(clean) == clean, ascii(clean)
     assert th.clean_text(capped, cap) == capped, ascii(capped)
     assert th.clean_free_text(free, cap) == free, ascii(free)
@@ -149,7 +180,7 @@ def _same_tree(old: Any, new: Any, dumped: bool = True) -> None:
     """`new` is `old` with only its strings cleaned: the same types, keys in the same order (when `new` was dumped
     and read back, each as a JSON dump and reload give it back: _dumped_key), the same list lengths and other values; a string under a free-text
     key is clean_free_text() of the old one with that key's cap, any other string neutralize_markup() of its
-    strip_invisible() (a list item counts under its list's key), and no cleaned string holds "](" (full-width
+    strip_invisible(), cut at VALUE_MAX when it holds a space (a list item counts under its list's key), and no cleaned string holds "](" (full-width
     too). Walked with a stack: a deep tree never hits the recursion limit."""
     stack: List[Tuple[Any, Any, Optional[str]]] = [(old, new, None)]
     while stack:
@@ -167,9 +198,12 @@ def _same_tree(old: Any, new: Any, dumped: bool = True) -> None:
             if th.is_free_text_key(key):
                 assert b == th.clean_free_text(a, th.free_text_cap(key)), (key, ascii(a), ascii(b))
             else:
-                assert b == th.neutralize_markup(th.strip_invisible(a)), (key, ascii(a), ascii(b))
+                whole = th.neutralize_markup(th.strip_invisible(a))
+                long = len(whole) > th.VALUE_MAX and " " in whole
+                assert b == (th.cap(whole, th.VALUE_MAX) if long else whole), (key, ascii(a), ascii(b))
             if dumped:  # a cleaned string holds no inline-link opener: no markdown link or image is left
                 assert "](" not in b.translate(th._FULLWIDTH), (key, ascii(b))
+                assert not _autolinks(b), (key, ascii(b))
         else:
             assert a == b or (a != a and b != b), (a, b)  # NaN is not equal to itself
 
@@ -214,7 +248,8 @@ def check_log_redact(data: bytes) -> None:
     (bits 5-7, LIMITS); bytes 1-2 are the position in the text and byte 3 where the secret is split. The log
     record gets the text in two arguments, split inside the secret, so only the formatted message holds it.
     Neither raises; no registered secret is left in the line or in the record's message; the line is at
-    most the limit, on one line, and holds no character of DROPPED."""
+    most the limit, on one line, and holds no character of DROPPED. A second record holds the same arguments
+    under a format that does not fit them: its message is log_privacy's fixed line."""
     head, body = data[:4].ljust(4, b"\0"), data[4:]
     secret = FUZZ_SECRETS[head[0] & 1]
     splitter = SPLITTERS[((head[0] >> 1) & 0xF) % len(SPLITTERS)]
@@ -229,6 +264,10 @@ def check_log_redact(data: bytes) -> None:
         record = logging.LogRecord("garmin_ext.fuzz", logging.ERROR, __file__, 1, "%s%s", (before, after), None)
         log_privacy.SecretFilter().filter(record)
         message = record.getMessage()
+        # The same two arguments under a format that does not fit them: the record becomes one fixed line.
+        bad = logging.LogRecord("garmin_ext.fuzz", logging.ERROR, __file__, 1, "%d", (before, after), None)
+        log_privacy.SecretFilter().filter(bad)
+        unreadable = bad.getMessage()
     assert isinstance(line, str) and len(line) <= limit, (limit, ascii(line))
     assert DROPPED.search(line) is None, ascii(line)
     assert isinstance(internal, str) and len(internal) <= limit and DROPPED.search(internal) is None, ascii(internal)
@@ -236,6 +275,7 @@ def check_log_redact(data: bytes) -> None:
         assert known not in line, ascii(line)
         assert known not in internal, ascii(internal)
         assert known not in message, ascii(message)
+    assert unreadable == log_privacy.UNREADABLE_LINE % ("ERROR", "garmin_ext.fuzz", "TypeError"), ascii(unreadable)
 
 
 TARGETS: Dict[str, Callable[[bytes], None]] = {

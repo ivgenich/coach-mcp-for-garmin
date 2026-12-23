@@ -89,6 +89,7 @@ from plan_tools.texts import (
     NOTE_ACCEPT as NOTE_ACCEPT,
     NOTE_ACTIVITY as NOTE_ACTIVITY,
     NOTE_ACTIVITY_CLEARED as NOTE_ACTIVITY_CLEARED,
+    NOTE_ACTIVITY_HELD as NOTE_ACTIVITY_HELD,
     NOTE_ACTIVITY_NOTHING as NOTE_ACTIVITY_NOTHING,
     NOTE_CARRIED as NOTE_CARRIED,
     NOTE_CARRIED_NO_CHANGE as NOTE_CARRIED_NO_CHANGE,
@@ -98,11 +99,13 @@ from plan_tools.texts import (
     NOTE_DAY_NOTHING as NOTE_DAY_NOTHING,
     NOTE_DAY_PAIN as NOTE_DAY_PAIN,
     NOTE_DAY_PLAN as NOTE_DAY_PLAN,
+    NOTE_DAY_HELD as NOTE_DAY_HELD,
     NOTE_DAY_SHARP as NOTE_DAY_SHARP,
     NOTE_DRAFT as NOTE_DRAFT,
     NOTE_EDITS_STAY as NOTE_EDITS_STAY,
     NOTE_FEEDBACK as NOTE_FEEDBACK,
     NOTE_HOLD as NOTE_HOLD,
+    NOTE_HELD as NOTE_HELD,
     NOTE_HOLD_SHARP as NOTE_HOLD_SHARP,
     NOTE_LINKS as NOTE_LINKS,
     NOTE_NEWER as NOTE_NEWER,
@@ -121,6 +124,8 @@ from plan_tools.texts import (
     TEXT_GOAL_CHANGED as TEXT_GOAL_CHANGED,
     TEXT_NO_ACCOUNT as TEXT_NO_ACCOUNT,
     TEXT_NO_ACCOUNT_LOCAL as TEXT_NO_ACCOUNT_LOCAL,
+    TEXT_NO_OPEN_SESSION as TEXT_NO_OPEN_SESSION,
+    TEXT_NO_OPEN_SESSION_SHARP as TEXT_NO_OPEN_SESSION_SHARP,
     TEXT_NO_PLAN as TEXT_NO_PLAN,
     TEXT_NOT_FOUND as TEXT_NOT_FOUND,
     TEXT_STARTING as TEXT_STARTING,
@@ -295,6 +300,13 @@ def _given(scope: Mapping[str, Any]) -> Dict[str, Any]:
     return {k: v for k, v in scope.items() if k in _TOOL_ARGS}
 
 
+def _consent_first(description: str, *notes: str) -> str:
+    """`description` with `notes`, the texts that hold a consent rule, right after its first paragraph (which holds
+    the first one): a client that cuts a long description keeps its start (Claude Code: 4,096 characters)."""
+    first, _, rest = description.partition("\n\n")
+    return "\n\n".join((first, *notes, rest))
+
+
 def register(
     adder: Callable[..., Any],
     cfg: Any,
@@ -448,10 +460,10 @@ def register(
         adder(
             plan_preview_w,
             name="plan_preview",
-            description=PREVIEW_DESCRIPTION + "\n\n" + ACCEPT_NOTE + "\n\n" + plan_writes.PREVIEW_COMMIT_NOTE,
+            description=_consent_first(PREVIEW_DESCRIPTION, plan_writes.PREVIEW_COMMIT_NOTE, ACCEPT_NOTE),
         )
     else:
-        adder(plan_preview, name="plan_preview", description=PREVIEW_DESCRIPTION + "\n\n" + ACCEPT_NOTE)
+        adder(plan_preview, name="plan_preview", description=_consent_first(PREVIEW_DESCRIPTION, ACCEPT_NOTE))
     adder(plan_get, name="plan_get", description=GET_DESCRIPTION)
     if writes:
         plan_writes.register(adder, get_client, svc._store, svc._today, apply=tracking, **(write_options or {}))

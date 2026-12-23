@@ -3,8 +3,15 @@
 ## Garmin login expired (full mode)
 
 The Garmin login tokens last about 6 months. When they expire, tool calls answer `Error: Garmin login missing or
-expired. ...`, while `/readyz` can still say 200. To catch it early, look at **Garmin calls** on the setup page or
-run `launch.py --garmin-status` ([Is Garmin still working?](garmin-login.md#is-garmin-still-working)).
+expired. ...`, while `/readyz` still answers 200, so that no platform restarts the server for it. To catch it early:
+
+- `/readyz` says `{"status":"ready","garmin_login":"expired"}` while the last recorded Garmin call was a refused
+  login (the history worker's calls count too). Another failure after it, such as a rate limit, hides the word until the
+  next refused call. An uptime monitor that looks for the word `expired` in
+  `https://<your-host>/readyz` can email you. Anyone can read that address, so it says nothing more.
+- With tracing on, the alert **Garmin login expired** ([Tracing](tracing.md#create-the-four-alerts)).
+- **Garmin calls** on the setup page, or `launch.py --garmin-status`
+  ([Is Garmin still working?](garmin-login.md#is-garmin-still-working)).
 
 On the setup page: open `https://<your-host>/setup`, type the owner secret, and under **Garmin
 login** type your Garmin email and password. Because a login is already stored, the form asks for
@@ -158,8 +165,7 @@ each session, the feedback by date and (from 1.4.0, `ACTIVITY_FEEDBACK=on`) the 
   answers it with its old secrets, and when it stops there no secret or token has changed. Ctrl-C during
   the export leaves no part of the file behind. The server you deploy over must have the export: the
   first deploy of 1.2.5 over 1.2.4 has none, so answer yes once. That deploy only adds a table (migration 005)
-  and changes no plan or feedback row; for a copy of the database first, use the Postgres service's
-  backups on Railway ([History worker](history-worker.md#set-it-up-on-railway) says where to turn them on).
+  and changes no plan or feedback row.
 - **The Garmin login and the sign-ins** (on the `/data` volume, not in the database). Before a deploy that
   changes the login or the sign-in, copy them on the volume: run `railway ssh`, then
 
@@ -177,37 +183,91 @@ database has it; importing it needs a server of 1.4.0 or later. The stored activ
 [Tools](tools.md#stored-activity-analyses)) are not: the worker computes them from Garmin again, as the history
 days.
 
-The morning check-ins (`CHECKIN=on`, [Tools](tools.md#morning-check-in)) are in the same database but not in
-the export: they are kept 90 days and a deploy changes none of them. A Postgres backup holds the check-ins
-as they were when it was taken, up to 90 days old then, and keeps them for as long as your backup settings
-keep the backup.
+The morning check-ins (`CHECKIN=on`, [Tools](tools.md#morning-check-in)) are in the export from 1.4.5, as the
+table `checkins`. The server keeps them 90 days, and neither the export nor the import takes an older one. The
+short marks that keep the doctor's sentence for the rest of a day are not in it.
 
-The file holds health numbers (effort, pain and where it hurts) and the salt of your account's
+The file holds health numbers (effort, pain and where it hurts, and how you felt in each check-in) and the salt of your account's
 fingerprint: keep it like a password manager export. Never put it in the repository, an issue or a chat. It
 holds no token, no history days or vectors (the worker fetches those from Garmin again), no sign-in and no
 Garmin login.
 
-By hand, from your computer (the export is what deploy.sh runs; use your service's name):
+To save one or put one back by hand, use the next section's command. Files of older versions still import; one
+without check-ins just adds none.
+
+### Weekly backup
+
+`deploy.sh` saves an export only when you deploy. Between two deploys, new plans, feedback and check-ins exist only
+in the database. Railway's own volume backups need its Pro plan; without it, these files are the only copy. So save
+one each week, from your linked clone (Python 3.10 or newer):
 
 ```bash
-(umask 077; railway ssh --service coach-mcp-for-garmin -- python /opt/garmin-ext/launch.py --export-plans - > plans.json)
-railway ssh --service coach-mcp-for-garmin -- python /opt/garmin-ext/launch.py --import-plans - < plans.json
+python3 scripts/backup.py
 ```
 
-The export is one line of JSON; a terminal on the server can add a line of counts next to it, which the
-import skips. On the server itself, `--export-plans FILE` writes a file with mode 600.
+It asks the running server for the export over `railway ssh`, checks it as the import would, and saves it beside
+deploy.sh's: mode 600, in `~/.local/state/coach-mcp/exports/` (`DEPLOY_EXPORT_DIR` or `save --dir` picks another
+folder). It prints the counts, never the content, and changes nothing on the server. Another service name:
+`--service` or `DEPLOY_SERVICE`.
 
-**Not yet tried on Railway.** The export and the import were tested with a stand-in for the Railway CLI
-only. Three things about `railway ssh` have not been checked on a real service:
+To put a backup back:
 
-1. that `railway ssh ... --export-plans - > plans.json` passes what the server prints through to the file
-   on your computer (deploy.sh's export relies on it too);
-2. that `railway ssh ... --import-plans - < plans.json` passes the file to the server; a terminal on the
-   server may cut a long line, and then the import says `plans file: not JSON` and changes nothing;
-3. that a command run over `railway ssh` sees the service's `DATABASE_URL`; if not, both say
-   `DATABASE_URL is not set` and change nothing.
+```bash
+python3 scripts/backup.py restore ~/.local/state/coach-mcp/exports/plans-<time>.json
+```
 
-The [restore drill](#restore-drill-about-45-minutes) below checks all three.
+**On the way.** A real export is one line of about 10 MB, and a terminal between the two computers may cut a line
+that long. So `backup.py` uses the packed form (`launch.py --export-plans - --packed`): the same file compressed, in
+lines of 76 characters, with a line count and a SHA-256. A copy that lost or changed anything is refused, and then
+nothing is saved or restored. A server older than 1.4.5 has no packed form: `backup.py` then saves its plain export,
+without check-ins, and cannot restore to it.
+
+**Old files.** They hold check-ins for as long as you keep them, also those the server has deleted after 90 days or
+that you cleared. List the files older than 90 days with
+`find ~/.local/state/coach-mcp/exports -name 'plans-*.json' -mtime +90`, and delete the ones you no longer want.
+Keep the newest, and a copy of it on an encrypted disk besides this computer.
+
+**On a schedule (macOS).** Save this as `~/Library/LaunchAgents/coach-backup.plist`, with your clone's folder. A schedule
+does not read your shell's settings, so `PATH` must name the folders of `python3` and `railway`
+(`command -v python3 railway` prints them). The first `python3` on that `PATH` must be 3.10 or newer (macOS's own
+`/usr/bin/python3` is older, and `backup.py` then stops with one line that says so); safest is the full path that
+`command -v python3` prints in place of `python3` in the `exec` line:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>coach-backup</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>exec python3 "$HOME/coach-mcp-for-garmin/scripts/backup.py" &gt;&gt;"$HOME/Library/Logs/coach-backup.log" 2&gt;&amp;1</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin</string></dict>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Weekday</key><integer>0</integer>
+    <key>Hour</key><integer>20</integer>
+    <key>Minute</key><integer>0</integer>
+  </dict>
+</dict>
+</plist>
+```
+
+Turn it on with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/coach-backup.plist`, try it once with
+`launchctl kickstart gui/$(id -u)/coach-backup`, and read the log. Turn it off with
+`launchctl bootout gui/$(id -u)/coach-backup`. A Mac that was asleep at that time runs it when it wakes. A failed
+run (an expired `railway login`, say) only writes to the log, so look now and then whether the newest file is recent.
+
+**What was tried.** The export over `railway ssh` has run before each deploy to a real service since 1.3.1. The packed
+form and the import were tried on a real Postgres with a file of 10.8 MB, through a terminal that cuts long lines and
+does not pass the end of the input on, but not yet on Railway. The [restore drill](#restore-drill-about-45-minutes)
+checks that.
+
+### What the import does
 
 The import adds only the rows the database does not have, so running it twice adds nothing the second time
 and never overwrites a newer row. It first creates the tables when the database is empty. Import the newest
@@ -238,8 +298,8 @@ history worker has indexed its first day.
 
 ### Restore drill (about 45 minutes)
 
-Do it once, outside a race freeze, on a server with `HISTORY_SEARCH=on` and at least one stored plan. It
-answers the three questions above and proves that an export restores into an empty database. It uses a
+Do it once, outside a race freeze, on a server of 1.4.5 or later with `HISTORY_SEARCH=on` and at least one stored
+plan. It proves that a backup of the real server restores into an empty database. It uses a
 throwaway Postgres in the same Railway project; the live database only gets read, and the app's variables
 do not change, so nothing redeploys. Work in your clone, linked to the project (`railway status` names it).
 
@@ -247,41 +307,36 @@ do not change, so nothing redeploys. Work in your clone, linked to the project (
    template as your history database (the Postgres step of
    [History worker](history-worker.md#set-it-up-on-railway)).
    Name the service `restore-drill`, keep it private (no TCP proxy), and wait until it is green.
-2. **Export from the live server.** Run the export command above (`plans.json`), then
-   `grep -c '"format":"coach-mcp-plans"' plans.json`. It must print 1: questions 1 and 3 are answered.
-   It prints 0, or the command said `DATABASE_URL is not set`: stop here and go to **Write down the
-   result** below.
-3. **Import into the throwaway database.** Read its private address into a shell variable, so it lands in
-   no file and no shell history, check that it is set, and run the import on the app with that address for
-   this one command:
+2. **Back up the live server.** `python3 scripts/backup.py save --dir ~/coach-drill`. It must say `Saved:` with
+   your numbers of plans and check-ins.
+3. **Restore into the throwaway database.** Read its private address into a shell variable, so it lands in no file
+   and no shell history, check that it is set, and run the restore with it. The app's server does the work, on that
+   database instead of its own:
 
    ```bash
    DRILL_URL="$(railway variables --service restore-drill --kv | sed -n 's/^DATABASE_URL=//p')"
    test -n "$DRILL_URL" && echo set
-   railway ssh --service coach-mcp-for-garmin -- env "DATABASE_URL=$DRILL_URL" python /opt/garmin-ext/launch.py --import-plans - < plans.json
+   test -n "$DRILL_URL" && BACKUP_DATABASE_URL="$DRILL_URL" python3 scripts/backup.py restore ~/coach-drill/plans-*.json
    ```
 
    It must print `plans import: added plans N of N, ...` with every table's two numbers equal: the empty
-   database took every row, and question 2 is answered. `plans file: not JSON` means the long line was cut.
-   If the check printed nothing, `DRILL_URL` is empty: check the service's name, since an empty address
-   only gets `DATABASE_URL is not set` and changes nothing.
-4. **Run the same import again.** It must print 0 added in every table: a second import adds nothing.
-5. **Export the throwaway database and compare.**
+   database took every row. The address, which holds that database's password, goes to the server on stdin
+   (`--database-url-stdin`), so no list of running commands shows it. If the check printed nothing, the service has another name: stop, since without the
+   address the restore would go to the live database.
+4. **Run the same restore again.** It must print 0 added in every table: a second import adds nothing.
+5. **Back up the throwaway database and compare.**
 
    ```bash
-   (umask 077; railway ssh --service coach-mcp-for-garmin -- env "DATABASE_URL=$DRILL_URL" python /opt/garmin-ext/launch.py --export-plans - > drill.json)
-   python3 -c 'import json,sys; a,b=(json.loads(next(l for l in open(f) if l.startswith("{"))) for f in sys.argv[1:]); m=["meta "+k for k in ("fp_salt","plan_install_tag") if a["meta"][k]!=b["meta"][k]]; t=[k for k in a if k not in ("exported_at","server_version","meta") and a[k]!=b.get(k)]; print("same" if not m+t else "differ: "+", ".join(m+t))' plans.json drill.json
+   test -n "$DRILL_URL" && BACKUP_DATABASE_URL="$DRILL_URL" python3 scripts/backup.py save --dir ~/coach-drill/copy
+   python3 -c 'import json,sys; a,b=(json.load(open(f)) for f in sys.argv[1:]); m=["meta "+k for k in ("fp_salt","plan_install_tag") if a["meta"][k]!=b["meta"][k]]; t=[k for k in a if k not in ("exported_at","server_version","meta") and a[k]!=b.get(k)]; print("same" if not m+t else "differ: "+", ".join(m+t))' ~/coach-drill/plans-*.json ~/coach-drill/copy/plans-*.json
    ```
 
-   It must print `same`; otherwise it names the tables (never a value) that differ. It reads only each
-   file's JSON line, so a line of counts next to it does no harm. The throwaway file has no `account_fp`
-   (only the history worker writes it), so the comparison leaves it out.
+   It must print `same`; otherwise it names the tables (never a value) that differ. The throwaway file has no
+   `account_fp` (only the history worker writes it), so the comparison leaves it out.
 6. **Clean up.** Delete the `restore-drill` service and its volume on the project canvas, run
-   `unset DRILL_URL`, and delete `drill.json`. Keep `plans.json` only in a private folder, as any export.
-7. **Write down the result** with the date and the server version, here in place of "Not yet tried on
-   Railway" (and close the matching issue, if any). If a step failed, the transport does not work: deploy
-   with `DEPLOY_EXPORT=off`, back the database up another way (the Postgres service's backups), and open an
-   issue with the message only, never the file.
+   `unset DRILL_URL`, and delete `~/coach-drill` (it holds health numbers).
+7. **Write down the result** with the date and the server version, in place of **What was tried** above (and close
+   the matching issue, if any). If a step failed, open an issue with the message only, never the file.
 
 ## Uninstall and revoke
 
@@ -393,13 +448,15 @@ the course module's `register_tools` (where this repo's tools join), the pending
 `patch()` turns it into the identity, so every tool stays on `mcp2_compat`'s tool loop, one call at a
 time, as the Garmin call guard and the rate-limit cooldown expect. The build fails when
 `_ToolFilter.tool()` no longer calls it or upstream's `__init__.py` hands work to a thread pool
-anywhere else (`_check_off_event_loop_hook()`): look at what changed before you adopt worker threads,
+anywhere else (`_check_off_event_loop_hook()`). It also fails when the walks through upstream's client
+wrappers no longer reach garminconnect's own client (`feature_startup.check_client_walks()`: the token
+refresh and the plan's writes), and when a small made-up FIT file no longer reads as -10 % drift
+(`weekly_status.selfcheck()`). For the thread pool, look at what changed before you adopt worker threads,
 which needs its own review of the call guard and the rate-limit handling. Also check with each bump:
 that upstream's new write tools are in its `ADDITIVE_TOOLS` or `DESTRUCTIVE_TOOLS` and not in
 `config/enabled-tools.txt`; that a new upstream setting cannot widen the tool list or change the
 sign-in (`GARMIN_TOOL_PROFILE` and `GARMIN_MCP_HTTP_TOKEN` are refused at start,
-`REFUSED_UPSTREAM_SETTINGS` in `ext/launch.py`); that the plan's writes still reach
-garminconnect's own client (`plan_writes.raw_client()`); and that `tool_errors` still reads
+`REFUSED_UPSTREAM_SETTINGS` in `ext/launch.py`); and that `tool_errors` still reads
 upstream's failure texts (`test_tool_errors.UpstreamTexts`).
 Keep the `garminconnect` pin as it is when you do: it is pinned apart from upstream (next section).
 Keep the `mcp==2.3.0` pin and its 2.x dependencies when you regenerate: upstream's
@@ -447,7 +504,7 @@ proposes it. To move it:
    image build runs the same checks. Two of them read the library's source: a function of
    `garminconnect.client` or `garminconnect.api` that reaches the API session outside
    `Client._run_request` fails the build (`check_path_guard_hook`; if the new function is a
-   legitimate second transport, guard it and add it to `SESSION_USERS` in `ext/garmin_paths.py`),
+   legitimate second transport, guard it and add it to `SESSION_USERS` in `ext/garmin_transport.py`),
    and so does a retry loop that moved (`check_retry_hooks`: the `retry_attempts` switch, the
    three tries of a profile load, the re-send after a 401).
 4. Do the live login test below on the release candidate, before the release.
@@ -555,6 +612,9 @@ is, why the risk is acceptable here, and what removes the entry. After the date 
 until someone reviews the entry; an entry that matches no fixable High or Critical finding any
 more fails too, so it gets removed.
 
+In its last 7 days an entry warns: a yellow annotation and a line in the job summary of CI's smoke job and
+of the release's scan, which still pass.
+
 While an entry stands, review it once a month, before its date: the Monday scheduled run fails on
 the first Monday after the date even when no code changed. Look for a release that carries the fix
 (for Caddy, its releases page); if there is one, bump and remove the entry; if not, move the date
@@ -581,7 +641,8 @@ then run
 commit (the same bytes on every build) and writes its SHA-256 into `server.json`'s `fileSha256`; commit
 that too (a later change to a bundled file, such as `ext/`, `pyproject.toml` or `uv.lock`, needs the
 step again). Then run `scripts/release-check.py` before tagging (its header lists the checks; R14 builds
-the bundle again and compares). Commit and tag
+the bundle again and compares; R15 runs the eval gate on the baseline that `release_baseline` in
+`evals/gate.toml` names, as the Evals workflow's last step does, and only reports while it names none). Commit and tag
 with `TZ=UTC` and your GitHub noreply address: the check refuses local time zone offsets on
 commits made after the previous release tag (before the first tag, after the baseline commit
 named in the script; `--since COMMIT` overrides it), and on the tag itself. Add a
@@ -783,6 +844,8 @@ that is the reminder):
 4. Try it as a user on a machine with no registry login:
    `docker pull ghcr.io/ivgenich/coach-mcp-for-garmin:X.Y.Z`, then the commands in
    [Verify the image](deploy-docker.md#verify-the-image).
+5. Approve the `MCP Registry` run that the published release started
+   ([The MCP Registry entry](#the-mcp-registry-entry)).
 
 If a job fails after the push, run the failed jobs again; the tag stays where it is. The `merge`
 job first publishes the index under `X.Y.Z` alone, attests and signs its digest, verifies both, and
@@ -829,17 +892,27 @@ publish the entry: clients check the hash when they download it). It lists no `r
 there is no shared hosted server, each person deploys their own (the README's Quickstart). The registry lists the image only if the image carries the label
 `io.modelcontextprotocol.server.name` with that same name; the release workflow sets it on both images.
 So publish an entry only after the release's images are out (images of 1.2.3 and older have no label).
-Publishing is the owner's step, with the registry's
-[mcp-publisher](https://github.com/modelcontextprotocol/registry) tool, from a checkout of the release
-tag:
 
-```sh
-mcp-publisher login github
-mcp-publisher publish
-```
+From 1.4.5, `.github/workflows/registry.yml` publishes it. Publishing the GitHub Release starts it, and it waits
+for your approval in the `release` environment, as the images do. Then it:
 
-The GitHub login proves the `io.github.ivgenich/` namespace. A published version cannot be changed:
-fix forward with the next release.
+1. checks that the tag is `server.json`'s version, and that the release's `coach-mcp-for-garmin.mcpb` has the
+   SHA-256 written in `server.json` (`scripts/registry-entry.py check`);
+2. asks the registry whether the version is listed. If it is, nothing more happens, so a second run is safe. If it
+   is listed with another bundle, the run fails;
+3. installs [mcp-publisher](https://github.com/modelcontextprotocol/registry), pinned by version and SHA-256, signs
+   in with the job's own OIDC token (no secret is stored; the token proves the `io.github.ivgenich/` namespace),
+   publishes, and waits until the registry lists the version.
+
+Create the release with your own login, as above: a release made with a workflow's `GITHUB_TOKEN` starts no
+workflow. For a run that was missed or failed: **Actions**, **MCP Registry**, **Run workflow**, and choose the
+release's **tag**, not a branch (on a branch the job is skipped). To move to a newer mcp-publisher, set
+`PUBLISHER_VERSION` and `PUBLISHER_SHA256` in the workflow, the hash from the `checksums.txt` of its release.
+
+A tag before 1.4.5 does not hold the workflow. Publish such a version by hand, from a checkout of its tag:
+`mcp-publisher login github`, then `mcp-publisher publish`.
+
+A published version cannot be changed: fix forward with the next release.
 
 ### OpenSSF Scorecard
 

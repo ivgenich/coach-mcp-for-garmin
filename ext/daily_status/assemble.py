@@ -29,6 +29,7 @@ from daily_status.extract import (
     extract_load,
     extract_readiness,
     extract_sessions,
+    unread_sessions,
     extract_sleep,
     extract_stats,
     hrv_trend_point,
@@ -42,6 +43,7 @@ from daily_status.rules import (
     level_and_reason,
     recommend,
     recommendation_en,
+    rules_checked,
 )
 from daily_status.explain import (
     explain_rules,
@@ -164,6 +166,8 @@ def daily_status_from(
         # 1.3.2: each fired flag's value, threshold, margin and smallest change to clear it (explain_rules), [] with no
         # flag; never read by the rules.
         "explain": explain,
+        # 1.4.5: how many rules had their values, so a green on one night of sleep does not read as nine checks.
+        "rules_checked": rules_checked(flags, in_range, today),
         "missing": [],
         "thresholds": copy.deepcopy(thresholds),
         "thresholds_athlete": athlete_out(athlete),
@@ -179,6 +183,8 @@ def daily_status_from(
         if key in athlete_needed and (athlete or {}).get(key) is None:
             missing.append(f"thresholds_athlete.{field}")
     missing += [p for p in missing_paths(status, key_mode=key_mode) if p not in missing]
+    missing += unread_sessions(payloads.get("activities_prev"), "load.yesterday")
+    missing += unread_sessions(payloads.get("activities_today"), "today_done")
     status["missing"] = missing
     return status
 

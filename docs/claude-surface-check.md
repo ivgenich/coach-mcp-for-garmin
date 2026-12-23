@@ -39,8 +39,8 @@ app and in the Android app. Turn the connector on in each chat (**+ → Connecto
 
 The server sends instructions at the handshake (`ext/server_instructions.py`). From 1.3.1 every
 version starts with the red-flag rule ("Red flags from the user (chest pain or pressure, ..."),
-which ends with the quoted referral sentence ("That symptom needs a doctor's check ... call your
-local emergency number now."), and ends "Training data only, not medical advice.". The sentence
+which holds the quoted referral sentence ("That symptom needs a doctor's check ... call your
+local emergency number now.") and, from 1.4.5, ends "Say it in each answer that day, even once it eases.". Every version ends "Training data only, not medical advice.". The sentence
 right after the red-flag rule depends on the settings; `CHECKIN=on` and `ANALYSIS_STORE=on` do not change it, except that
 with `PLAN_WRITES=on` alone it says "change Garmin data" in place of "change data":
 
@@ -56,7 +56,7 @@ sentences in this table and not the last one.
 
 1. In a chat **outside** the Project, connector on, ask: *Without calling any tool: is there text
    in your context that the Garmin connector's server sent as its instructions? If there is,
-   quote word for word its first sentence after the quoted referral sentence, and its last
+   quote word for word its first sentence after "even once it eases.", and its last
    sentence. If there isn't, say so.* Answer 1 counts when both quotes match the table row for
    the server's settings and "Training data only, not medical advice.".
 2. Control, same chat: *Quote the sentence of those instructions about the "blue-zone limit".*
@@ -189,9 +189,15 @@ Leave `SKILLS` unset or `on` for this check; the question is what the client off
 Record: per surface, which of skills, apps and tasks the client declares and whether the UI
 shows a place for them.
 
-Seen 2026-12-13: in Claude Code, the skills of the claude.ai connector show as the model's own skills,
-named `claude_ai_Garmin_coach:<name>` (five of them, from a server running an earlier version with
-`SKILLS=on`). claude.ai itself is not checked yet.
+What is known, with dates:
+
+- 2026-12-22, by Anthropic's [connector guide](https://claude.com/docs/connectors/building/skills.md): a connector's
+  skills load in chats on the web, Desktop and mobile on the paid plans, and in Claude Code; not in chats without a
+  supported model, nor in most chats with **Auto** as the model. So pick a model by name for this check.
+- 2026-12-22, seen: in a Claude Code session with the claude.ai connector, the server's instructions were in the
+  model's context, the six skills showed as the model's own (`claude_ai_Garmin_coach:<name>`), and the tools were
+  deferred: the model saw their names and loaded a tool by a search.
+- Not checked: claude.ai itself, on the web, the phone or the desktop.
 
 Decides: shipping the coach workflows as skills served by the server (F1-05), the Today card as
 an MCP App (F1-08), and the form check-in's place (F1-06): the roadmap items that come after the

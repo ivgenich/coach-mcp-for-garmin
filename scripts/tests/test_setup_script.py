@@ -1435,11 +1435,10 @@ class SetupScript(unittest.TestCase):
         rc, out, log = self.box.run(
             {"FAKE_DB": "exited", "FAKE_WORKER": "restarting", "FAKE_SCHEDULER": "none"}, args=("--check",)
         )
-        self.check(
-            rc == 1 and "db: exited." in out and "worker: restarting." in out and "scheduler: no container." in out,
-            out,
-            log,
-        )
+        want = ("db: exited.", "worker: restarting.", "scheduler: no container.")
+        self.check(rc == 1 and all(w in out for w in want), out, log)
+        rc, out, log = self.box.run({**self.HISTORY_UP, "FAKE_SCHEDULER": "running unhealthy"}, args=("--check",))
+        self.check(rc == 1 and "scheduler: running unhealthy." in out, out, log)
         for verb in ("compose up", "compose stop", "pg_dump"):
             self.assertNotIn(verb, log)
 

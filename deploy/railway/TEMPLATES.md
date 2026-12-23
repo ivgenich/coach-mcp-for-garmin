@@ -12,7 +12,7 @@ Guide for the person deploying: [Deploy on Railway](../../docs/deploy-railway.md
 
 One service, `app`.
 
-- **Source:** Docker image `ghcr.io/ivgenich/coach-mcp-for-garmin:1.4.4`. A bare `X.Y.Z` tag, which
+- **Source:** Docker image `ghcr.io/ivgenich/coach-mcp-for-garmin:1.4.5`. A bare `X.Y.Z` tag, which
   the person deploying moves by hand.
 - **Networking:** public HTTP on, with a generated `*.up.railway.app` domain, target port 8080.
 - **Healthcheck path:** `/healthz` (never `/readyz`: it stays 503 until the Garmin login).
@@ -44,7 +44,7 @@ reads the app's Garmin login from Postgres with `HISTORY_TOKEN_KEY`.
 
 ### `app`
 
-As in template 1, from `ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.4.4`, with its volume at
+As in template 1, from `ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.4.5`, with its volume at
 `/data`, public networking and the healthcheck `/healthz`.
 
 | Variable | Value | Notes |
@@ -60,7 +60,8 @@ As in template 1, from `ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.4.4`, wi
 ### `worker`
 
 From the same history image. No volume, no public domain, no healthcheck path (it serves no
-HTTP).
+HTTP). Restart policy on failure, never "Never": the worker exits with status 1 to be rid of a stuck
+job (`docs/history-worker.md#how-the-queue-works`).
 
 | Variable | Value | Notes |
 |---|---|---|

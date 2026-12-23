@@ -33,6 +33,7 @@ import plan_tracking as tr
 import status_common as sc
 import test_weekly_status as tws
 import weekly_status as ws
+from test_daily_status_support import without_unchecked
 
 UTC = dt.timezone.utc
 TZ_NAME = "Asia/Jerusalem"
@@ -463,8 +464,8 @@ class DailyPlan(Quiet):
         spy = Spy(self.store)
         self.use(spy)
         build_daily(daily_data(day(1), acts_today=[run(1, day(1))], entries=[entry(7001, day(1))]))
-        # rules v4: one more read, the feedback by date of yesterday and today (it needs no plan)
-        self.assertEqual(spy.calls, ["account_fp", "tracked_plan", "links", "save_links", "feedback", "day_feedback"])
+        calls = "account_fp tracked_plan links save_links feedback day_feedback red_flag_held"
+        self.assertEqual(" ".join(spy.calls), calls)  # rules v4: the feedback by date; 1.4.5: today's red-flag marks
 
     def test_profile_id_from_sleep_or_hrv(self):
         for source in ("sleep", "hrv"):
@@ -478,7 +479,7 @@ class DailyPlan(Quiet):
         self.use(spy)
         out = build_daily(data, text_format="markdown")
         self.assertNotIn("plan", out)
-        self.assertEqual(stable(out), stable(golden_daily(data, text_format="markdown")))
+        self.assertEqual(stable(without_unchecked(out)), stable(golden_daily(data, text_format="markdown")))
         self.assertEqual(spy.calls, [])
 
     def test_another_account_has_no_plan(self):
@@ -506,7 +507,7 @@ class DailyStoreFailures(Quiet):
         self.use(Spy(self.store, raise_in=("account_fp",)))
         with self.assertLogs("garmin_ext.plans", "WARNING") as logs:
             out = build_daily(self.data)
-        self.assertEqual(stable(out), self.golden)
+        self.assertEqual(stable(without_unchecked(out)), self.golden)
         self.assertEqual(logs.output, ["WARNING:garmin_ext.plans:plans: no account for tracking (StoreError)"])
 
     def test_plan_read_failing_is_null(self):
@@ -544,7 +545,7 @@ class DailyStoreFailures(Quiet):
             started = time.monotonic()
             out = build_daily(self.data)
         self.assertLess(time.monotonic() - started, 5.0)
-        self.assertEqual(stable(out), self.golden)
+        self.assertEqual(stable(without_unchecked(out)), self.golden)
         self.assertIn("longer than 0.2s", logs.output[-1])
         join_plan_threads(gate)
         # The held lookup finished after the answer: its links are stored, the answer stayed without them.
@@ -708,7 +709,7 @@ class DailyPainCap(Quiet):
         self.use(Spy(self.store, block_in=("feedback",), gate=gate))
         with mock.patch("daily_status.plan.PLAN_TIMEOUT_S", 0.2), self.assertLogs(ds.log, "WARNING"):
             out = build_daily(data, when=day(2), text_format="markdown")
-        self.assertEqual(stable(out), golden)
+        self.assertEqual(stable(without_unchecked(out)), golden)
         join_plan_threads(gate)
 
     def test_feedback_failing_leaves_the_plan_without_a_cap(self):
@@ -955,10 +956,9 @@ class DailyPainByDate(Quiet):
         spy = Spy(self.store)
         self.use(spy)
         nobody = daily_data(day(2), entries=[entry(7002, day(2), "Threshold intervals")], profile=None)
-        self.assertEqual(
-            stable(build_daily(nobody, when=day(2), text_format="markdown")),
-            stable(golden_daily(nobody, when=day(2), text_format="markdown")),
-        )
+        out = build_daily(nobody, when=day(2), text_format="markdown")
+        golden = stable(golden_daily(nobody, when=day(2), text_format="markdown"))
+        self.assertEqual(stable(without_unchecked(out)), golden)
         self.assertEqual(spy.calls, [])
         other = self.hard_day(day(2))
         other[f"stats:{day(2).isoformat()}"] = {"userProfileId": PROFILE + 1}
@@ -985,7 +985,7 @@ class DailyPainByDate(Quiet):
         golden = stable(golden_daily(data, when=day(2), text_format="markdown"))
         with mock.patch("daily_status.plan.PLAN_TIMEOUT_S", 0.2), self.assertLogs(ds.log, "WARNING"):
             out = build_daily(data, when=day(2), text_format="markdown")
-        self.assertEqual(stable(out), golden)
+        self.assertEqual(stable(without_unchecked(out)), golden)
         join_plan_threads(gate)
 
     def test_key_mode_has_no_cap(self):

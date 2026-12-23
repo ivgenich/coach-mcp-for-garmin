@@ -20,6 +20,9 @@ analyze_activity(activity_id, response_format="concise")
 Every answer carries `rules_version` (`ANALYSIS_RULES_VERSION`, its own number, 1 in 1.4.0),
 `thresholds_used` (every rule value it applied) and `missing`: each value Garmin did not give, with a
 reason. A missing value is never estimated.
+A value Garmin sent with the wrong type counts as missing too: `laps` or `swim.lengths` then names the laps or lengths
+it was in, and every other lap and length keeps its number (since 1.4.5).
+At most 1,000 laps and 5,000 pool lengths are read; in `full` mode `missing` says when there were more.
 
 ## What it answers
 
@@ -80,7 +83,9 @@ bands are this server's own, not TrainingPeaks' colours.
 **No planned workout.** Laps of at least 10 s split into work and easy by power (a ride with power) or speed
 at the largest gap, when the work laps average at least 1.25 times the easy ones; otherwise every lap is work.
 Similar laps still form sets with mean, spread and fade, but every target is null and `missing` says so. A
-target is never made up.
+target is never made up. So a steady run with auto-laps can be one set of nearly every lap, and so can real reps with the
+watch paused in the rests: the server cannot tell them apart. The tool's description and the workout-review skill tell
+the model to call these laps, most likely a steady session, and not intervals unless you say they were.
 
 **Sets.** Consecutive reps with the same target and a duration (a run or swim: or distance) within 10% of
 the first rep's, two or more. Fade is first minus last as a percent of the first (positive: the last rep was

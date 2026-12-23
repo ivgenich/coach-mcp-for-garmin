@@ -433,6 +433,7 @@ client() {
 plan_leg() {
 	local label=$1 mode=$2 app="$PR-$1" tools writes="" instr=INSTRUCTIONS want health i code ok n errs hits
 	local base_tools=$FULL_TOOLS ready=503 garmin_error="Garmin login missing or expired"
+	local no_write="No tool changes Garmin data; plan_preview stores its draft in this server's database."
 	local env=("${SECRETS[@]}" -e DATABASE_URL -e PUBLIC_URL=http://127.0.0.1:8080 -e REPORT_TZ=UTC -e ROLE=app)
 	tools="$PLAN_HISTORY_TOOLS $PLAN_READ_TOOLS"
 	if [ "$mode" = checkin ]; then
@@ -457,14 +458,16 @@ plan_leg() {
 		want="launch: config OK ($((FULL_N + $(nwords $tools))) read-only tools; history search on, plan tools on)"
 	fi
 	# The expected tools (test-protocol.py adds --write-tools itself) and instructions, from this checkout:
-	# with log_checkin on, server_instructions.with_checkin() of the mode's text, as launch.main() sends it.
+	# with log_checkin on, server_instructions.with_checkin() of the mode's text, and with the plan tools on and no
+	# writes server_instructions.choose()'s text for the listed tools, as launch.main() sends it.
 	# shellcheck disable=SC2086
 	{
 		tool_names "$base_tools"
 		printf '%s\n' $tools
 	} >"$CLIENT/$label-tools.txt"
 	"$PY" -B -c 'import sys; sys.path.insert(0, "ext"); import server_instructions as s; t = getattr(s, sys.argv[1])
-sys.stdout.write(s.with_checkin(t) if sys.argv[2] == "checkin" else t)' "$instr" "$mode" >"$CLIENT/$label-instructions.txt"
+t = s.with_checkin(t) if sys.argv[2] == "checkin" else t
+sys.stdout.write(s.choose(frozenset(open(sys.argv[3]).read().split())) if sys.argv[2] == "read" else t)' "$instr" "$mode" "$CLIENT/$label-tools.txt" >"$CLIENT/$label-instructions.txt"
 	chmod 644 "$CLIENT/$label-tools.txt" "$CLIENT/$label-instructions.txt"
 
 	# --check-config alone, with no network at all: exit 0 and the line that names the tools and the writes.
@@ -555,9 +558,9 @@ sys.stdout.write(s.with_checkin(t) if sys.argv[2] == "checkin" else t)' "$instr"
 	indent "$WORK/$label-probe.txt"
 	if [ "$mode" = read ]; then
 		ok=no
-		grep -qF "No tool changes any data." "$CLIENT/$label-instructions.txt" &&
+		grep -qF "$no_write" "$CLIENT/$label-instructions.txt" &&
 			grep -q '^PASS  probe/instructions:' "$WORK/$label-probe.txt" && ok=yes
-		check "$label/no-write-text" "$ok" "the server's instructions (server_instructions.$instr) say: No tool changes any data."
+		check "$label/no-write-text" "$ok" "the server's instructions (server_instructions.choose) say: $no_write"
 	fi
 
 	check "$label/caddy-env" "$(yes_if test "$(pid1_secrets "$app")" = 0)" "Caddy (PID 1) holds no secret variable"

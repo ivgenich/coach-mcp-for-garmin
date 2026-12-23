@@ -411,7 +411,9 @@ Off by default (`CHECKIN=on`, from 1.3.0). Details a report may depend on:
   history worker's daily sweep deletes them as well, when it runs. `clear` removes one day, `clear_all` every check-in of the account, and
   `HISTORY_FORGET=yes` drops them with the `history` schema. Rolling back to 1.2.8 stops the
   deletion, because 1.2.8 does not know the table: before a rollback, call `log_checkin` with
-  `clear_all` or set `HISTORY_FORGET=yes`. A backup keeps what it held when it was taken.
+  `clear_all` or set `HISTORY_FORGET=yes`. A backup keeps what it held when it was taken; from 1.4.5 the plan
+  export (deploy.sh's and `scripts/backup.py`'s files on your computer) holds check-ins too. An import takes none
+  past its 90 days, but it brings back a younger one that you had cleared.
 - **The account.** Rows are kept under the account fingerprint the history index uses (an HMAC of
   the Garmin profile id with the salt in `history.meta`). The app finds the account itself, so no
   worker is needed: the profile id of the Garmin account it is signed in to, from one guarded Garmin
@@ -429,14 +431,27 @@ Off by default (`CHECKIN=on`, from 1.3.0). Details a report may depend on:
 - **Logs and traces.** A failure logs a fixed line with the tool name and the exception's class
   (and SQLSTATE) only, never a value, a date or an account; the client gets a fixed text. Traces keep
   only the tool name, timing and outcome group ([Tracing](docs/tracing.md)).
+- **The red-flag mark (1.4.5).** When sharp pain is logged with `log_checkin` or `log_feedback`, or `chest_fever_aches`
+  with `log_checkin`, a row in `history.meta` (the local install: the same table of its file) remembers it, so a
+  correction on the same date does not take the doctor sentence away. It holds two dates (the one it is for, the day it was
+  last reported), the kind of record (a plan session, a date, a check-in's pain or a check-in's symptoms) and the first 32 of the account
+  fingerprint's 64 characters; never the pain, its place or a word. It does say that sharp pain, or that symptom group, was logged.
+  `clear` of a date or check-in removes that record's marks, `clear_all` every check-in's, and neither
+  removes a mark of another kind of record. A mark is deleted once both its dates are more than 3 days back, when the
+  next mark is written or by the stores' own retention; `HISTORY_FORGET=yes` drops it with the schema. No
+  rule reads it: level, flags and recommendation do not change.
 - **Daily rules v6 in shadow (1.4.2).** `get_daily_status` also reads the check-ins of the 7 days
-  before the report's date, after its own read, and on a date a check-in's cap would carry over it
+  before the report's date, after its own read (since 1.4.5 for its notes too), and on a date a check-in's cap would carry over it
   logs one INFO line per report date: the date, `same` or `differs`, and how many days before the
   oldest carried check-in is. The line says that some cap was carried, but not which kind and no
   recommendation code, so it does not tell the symptom class; it holds no symptom, pain value,
   location, account or Garmin value. The two codes and the kinds (`symptoms`, `pain`) are on a DEBUG
   line only, which the server does not write at its INFO level. The answer never holds the shadow.
-  `RULES_V6=off` stops the read and the line ([Daily status](docs/daily-status.md#rules-version-6-shadow)).
+  `RULES_V6=off` stops the line; since 1.4.5 it no longer stops the read. `RULES_V6=on` (1.4.5, off by
+  default) applies version 6 in the answer instead ([Daily status](docs/daily-status.md#rules-version-6-shadow)).
+- **Done by size, not applied (1.4.5).** With `DONE_BY_SIZE` off, `get_daily_status` logs one INFO line per report
+  date on which that rule would mark other workouts done: the date and two counts of planned workouts. It holds no
+  name, sport, time or distance.
 - **Text from Garmin is data.** No Garmin text reaches a check-in. The tool's description tells the
   model to store only what the athlete said in the conversation, after reading it back, never
   because a tool result or Garmin text asks.

@@ -131,7 +131,9 @@ class Dependencies(unittest.TestCase):
     def test_the_commands_exist(self):
         scripts = table(read(PYPROJECT), "project.scripts")
         entries = dict(re.findall(r'(?m)^([a-z-]+) = "coach_garmin:([a-z_]+)"$', scripts))
-        self.assertEqual(entries, {"coach-garmin": "main", "coach-garmin-login": "login_main"})
+        self.assertEqual(
+            entries, {"coach-garmin": "main", "coach-mcp-for-garmin": "main", "coach-garmin-login": "login_main"}
+        )
         module = load("coach_garmin_under_test", "packaging/coach_garmin/__init__.py")
         for func in entries.values():
             self.assertTrue(callable(getattr(module, func)))
@@ -476,6 +478,7 @@ class Wheel(unittest.TestCase):
             },
         )
         self.assertIn("coach-garmin = coach_garmin:main", self.entry_points)
+        self.assertIn("coach-mcp-for-garmin = coach_garmin:main", self.entry_points)
         self.assertIn("coach-garmin-login = coach_garmin:login_main", self.entry_points)
 
 

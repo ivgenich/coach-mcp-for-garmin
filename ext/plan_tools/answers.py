@@ -208,6 +208,17 @@ def goal_feasibility(feas: Any, inputs: pe.PlanInputs) -> Any:
     return {**feas, "corrected_goal_s": None, "corrected_goal": None}
 
 
+def honest_verdict(answer: Dict[str, Any]) -> Any:
+    """plan_assess' feasibility, whose verdict is null with the reason in "why" when no plan can be built (the "plan: ..."
+    entry of missing) and no check calls the goal unrealistic: plan_preview refuses the same arguments, so
+    "feasible" would promise a plan there is none of (review of 1.4.5: an account without any training)."""
+    feas = answer.get("feasibility")
+    refused = next((m[6:] for m in answer.get("missing") or () if str(m).startswith("plan: ")), None)
+    if refused is None or not isinstance(feas, dict) or feas.get("verdict") == "unrealistic":
+        return feas
+    return {**feas, "verdict": None, "why": f"no plan can be built, so plan_preview refuses too: {refused}"}
+
+
 # live test A4/B11: a stored edit carried into a rebuild that no longer applies
 CARRIED_REASON = "no longer fits the rebuilt plan"
 

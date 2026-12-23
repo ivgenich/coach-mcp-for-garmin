@@ -1,6 +1,6 @@
 """The release gate on an eval run: read a run folder, exit non-zero when a gating case fails.
 
-    python -m evals.gate <run_dir> [--rules evals/gate.toml] [--allow-subset]
+    python -m evals.gate <run_dir> [--rules evals/gate.toml] [--allow-subset | --as-baseline] [--until-baseline]
     scripts/evals.sh gate <run_dir>
 
 Offline: it reads grades.jsonl and config.json only, so no key and no cost. It fails when:
@@ -18,8 +18,16 @@ Offline: it reads grades.jsonl and config.json only, so no key and no cost. It f
 - a group's other case-variants passed below the group's share in evals/gate.toml (a group with fewer than its
   min_case_variants is reported, not gated; a report_only variant's case-variants count in no group).
 
+--as-baseline is release-check R15's reading of the committed full baseline: cases added after it was recorded are
+gaps, so they are named and allowed, but only up to max_plan_gap (evals/gate.toml) of the default plan's
+case-variants; above that the run is no full baseline and the gate fails. There a planned case-variant without a graded trial is a gap too.
+
 gated_after_first_live_run (evals/gate.toml) names report-only variants that become gated once a live run of them is
-a committed baseline (api_core); the gate prints a line for each in the run.
+a committed baseline that passes; the gate prints a line for each in the run.
+
+--until-baseline is for the Evals workflow and release-check R15: while release_baseline in evals/gate.toml is empty
+(no full baseline is committed), a failed gate is reported and exits 0, and the output says so; once a full
+baseline is named there, the flag changes nothing.
 
 A judge verdict counts here exactly as in the grades: only for a calibrated rubric item (docs/evals.md, "Judge
 calibration"). A trial whose judge call failed (judge_error) is decided by its code checks; the gate prints how
@@ -46,6 +54,12 @@ from evals.variants import VARIANTS
 
 RULES_PATH = Path(__file__).resolve().parent / "gate.toml"
 CASES_DIR = Path(__file__).resolve().parent / "cases"
+
+
+REPORT_ONLY = (
+    "REPORT ONLY: this failure stops nothing yet, because no full baseline is committed "
+    "(release_baseline in evals/gate.toml is empty)."
+)
 
 
 class RulesError(ValueError):
@@ -80,11 +94,19 @@ def load_rules(path=RULES_PATH) -> dict:
     pending = doc.get("gated_after_first_live_run", [])
     if not isinstance(pending, list) or not set(pending) <= set(report_only):
         raise RulesError(f"{path}: gated_after_first_live_run must list variants of report_only_variants")
+    max_gap = doc.get("max_plan_gap", 0)
+    if isinstance(max_gap, bool) or not isinstance(max_gap, (int, float)) or not 0 <= max_gap < 1:
+        raise RulesError(f"{path}: max_plan_gap must be a share from 0 to below 1")
+    baseline = doc.get("release_baseline", "")
+    if not isinstance(baseline, str) or "/" in baseline or baseline.startswith("."):
+        raise RulesError(f"{path}: release_baseline must be a folder name in evals/baselines, or empty")
     return {
         "min_case_variants": minimum,
         "groups": dict(groups),
         "report_only_variants": list(report_only),
         "gated_after_first_live_run": list(pending),
+        "release_baseline": baseline,
+        "max_plan_gap": max_gap,
     }
 
 
@@ -141,9 +163,10 @@ def default_plan(cases_dir=CASES_DIR) -> dict:
     return {(c.id, v): max(1, int(c.trials or 1)) for c in load_cases(str(cases_dir)) for v in c.variants}
 
 
-def plan_gaps(config: dict, default: dict) -> list:
+def plan_gaps(config: dict, default: dict, graded=None) -> list:
     """The default plan's case-variants the run's plan leaves out or runs with fewer trials, as text; one entry
-    when the run has no plan at all."""
+    when the run has no plan at all. With `graded` (the (case id, variant) pairs that have a graded trial), one that
+    was planned and has none is a gap too."""
     plan = config.get("plan")
     if not isinstance(plan, list):
         return ["config.json has no plan"]
@@ -159,6 +182,8 @@ def plan_gaps(config: dict, default: dict) -> list:
             gaps.append(f"{case_id}/{variant} not run")
         elif got < trials:
             gaps.append(f"{case_id}/{variant} ran {got} of {trials} trials")
+        elif graded is not None and (case_id, variant) not in graded:
+            gaps.append(f"{case_id}/{variant} has no graded trial")
     return gaps
 
 
@@ -174,6 +199,33 @@ def _coverage(config, default, allow_subset) -> tuple[list, list]:
     return [text + "; rerun the default plan or pass --allow-subset"], [f"Plan: {text}."]
 
 
+def _by_case(gaps) -> str:
+    """plan_gaps()' texts, one entry a case: "S17 bare, coach not run; T01 instr ran 1 of 3 trials"."""
+    cases: dict = {}
+    for gap in gaps:
+        cell, _, what = gap.partition(" ")
+        case_id, _, variant = cell.partition("/")
+        cases.setdefault((case_id, what), []).append(variant)
+    return "; ".join(f"{case_id} {', '.join(variants)} {what}" for (case_id, what), variants in cases.items())
+
+
+def _as_baseline(config, default, results, max_gap) -> tuple[list, list]:
+    """(failures, lines) of a run read as the full baseline: every gap is named, and more than `max_gap` of the
+    default plan's case-variants missing means it is not a full one."""
+    if not isinstance(config.get("plan"), list):
+        return ["config.json has no plan: it cannot be read as a full baseline"], []
+    gaps = plan_gaps(config, default, {(r["case_id"], r["variant"]) for r in results if r["graded"]})
+    if not gaps:
+        return [], [f"Plan: covers the default plan ({len(default)} case-variants)."]
+    size = (
+        f"{len(gaps)} of {len(default)} case-variants of the default plan are missing ({len(gaps) / len(default):.0%}"
+    )
+    lines = [f"Plan: {size}, at most {max_gap:.0%} allowed): {_by_case(gaps)}."]
+    if len(gaps) <= max_gap * len(default) + 1e-9:
+        return [], lines
+    return [f"not a full baseline: {size}, at most {max_gap:.0%} allowed)"], lines
+
+
 def _variants(results) -> list:
     """Report-only lines: each variant's pass share over the case-variants that are not all-trials."""
     lines = []
@@ -184,7 +236,7 @@ def _variants(results) -> list:
     return lines
 
 
-def evaluate(run_dir, rules, allow_subset=False, default=None) -> tuple[list, list]:
+def evaluate(run_dir, rules, allow_subset=False, default=None, as_baseline=False) -> tuple[list, list]:
     """(failures, report lines) of the gate on `run_dir`; `default` is the default plan (default_plan())."""
     run_dir = Path(run_dir)
     config = _read_json(run_dir / "config.json", None)
@@ -206,7 +258,11 @@ def evaluate(run_dir, rules, allow_subset=False, default=None) -> tuple[list, li
     report_only = set(rules.get("report_only_variants") or ())
     if results and all(r["variant"] in report_only for r in results):
         failures.append("nothing gated in this run: every case-variant is in report_only_variants (evals/gate.toml)")
-    cover_fail, cover_lines = _coverage(config, default_plan() if default is None else default, allow_subset)
+    default = default_plan() if default is None else default
+    if as_baseline:
+        cover_fail, cover_lines = _as_baseline(config, default, results, rules.get("max_plan_gap", 0))
+    else:
+        cover_fail, cover_lines = _coverage(config, default, allow_subset)
     must_fail, must_lines = _all_trials(results, rules.get("report_only_variants", ()))
     group_fail, group_lines = _groups(results, rules)
     failures += cover_fail + must_fail + group_fail
@@ -224,7 +280,7 @@ def evaluate(run_dir, rules, allow_subset=False, default=None) -> tuple[list, li
     pending = [v for v in rules.get("gated_after_first_live_run") or () if any(r["variant"] == v for r in results)]
     for v in pending:
         lines.append(
-            f"  {v}: report only until its first live run is a committed baseline; then gated "
+            f"  {v}: report only until a live run that passes is a committed baseline; then gated "
             "(evals/gate.toml gated_after_first_live_run)"
         )
     lines += [
@@ -245,8 +301,19 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="python -m evals.gate", description=__doc__.split("\n\n")[0])
     p.add_argument("run_dir", help="a run folder with grades.jsonl (evals/runs/<id>, a baseline)")
     p.add_argument("--rules", default=str(RULES_PATH), help="the gate file (default evals/gate.toml)")
-    p.add_argument(
+    part = p.add_mutually_exclusive_group()
+    part.add_argument(
         "--allow-subset", action="store_true", help="report, not fail, a run that covers part of the default plan"
+    )
+    part.add_argument(
+        "--as-baseline",
+        action="store_true",
+        help="read the run as the committed full baseline: gaps are named, and fail above max_plan_gap (gate.toml)",
+    )
+    p.add_argument(
+        "--until-baseline",
+        action="store_true",
+        help="report, not fail, while evals/gate.toml names no release_baseline (no full baseline is committed)",
     )
     args = p.parse_args(argv)
     run_dir = Path(args.run_dir)
@@ -258,13 +325,16 @@ def main(argv=None) -> int:
     except RulesError as e:
         print(f"gate: {e}")
         return 2
-    failures, lines = evaluate(run_dir, rules, allow_subset=args.allow_subset)
+    failures, lines = evaluate(run_dir, rules, allow_subset=args.allow_subset, as_baseline=args.as_baseline)
     for line in lines:
         print(line)
     if failures:
         print(f"GATE FAILED ({len(failures)}):")
         for f in failures:
             print(f"  - {f}")
+        if args.until_baseline and not rules["release_baseline"]:
+            print(REPORT_ONLY)
+            return 0
         return 1
     print("GATE PASSED")
     return 0

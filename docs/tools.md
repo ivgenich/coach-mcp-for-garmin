@@ -82,7 +82,15 @@ list** the same way, since claude.ai keeps the old descriptions too.
 
 `get_course_profile` takes grades over 80 m (40 m each side of a point; its `climb_rule` field says so),
 and answers a course longer than 2,000 km with a fixed `No data:` text that says so instead of a profile:
-such a course is a broken or imported track, and the tool's grid would grow with it.
+such a course is a broken or imported track, and the tool's grid would grow with it. When some of a course's
+points hold something else than numbers, they are left out and a `missing` list counts them (since 1.4.5).
+A negative or non-finite `min_grade_pct` or `min_gain_m` is refused as `Invalid input` (since 1.4.5; 0 is allowed).
+
+`compare_periods` gives a run's and a swim's pace and a ride's speed from the time and the distance of the sessions
+that have both; `pace_sessions` says how many those are. A session with no distance (an indoor ride with no speed
+sensor, a treadmill run saved with distance 0) counts in the sessions and the hours, not in the pace or speed. This is
+its rules version 2, from 1.4.5; version 1 divided all the time by all the distance. A period longer than 92 days is
+refused, and the text names `get_progress_summary_between_dates` for a longer total (full mode only).
 
 `get_activity_fit_data` (upstream's) reads at most 8 MB of the activity file, 300,000 messages and 20 seconds,
 and at most 120,000 session, lap, event and record messages and 300,000 R-R intervals (what upstream keeps in
@@ -92,9 +100,9 @@ bounded too: laps x (records + R-R intervals) at most 50,000,000, about 3 more s
 activity file has too many records", "the activity file took too long to read", "the activity file has too many
 laps for its records to be read in time"). A real activity stays below: a 24-hour run with a record each second
 is about 5 MB, 86,400 records and, at 100 beats a minute, 144,000 R-R intervals, with 200 laps of 1 km. The answer
-keeps at most 1,000 laps (and gear shifts), and with `include_records=true` at most 1,000 records and 1,000 R-R
-intervals, evenly spaced over the activity; `laps_sampled`, `shifts_sampled`, `records_sampled` and
-`rr_intervals_sampled` then give `every`, `kept` and `total`.
+keeps at most 1,000 laps (and gear shifts, and sessions of a multisport file), and with `include_records=true` at most 1,000 records and 1,000 R-R
+intervals, evenly spaced over the activity; `laps_sampled`, `shifts_sampled`, `sessions_sampled`,
+`records_sampled` and `rr_intervals_sampled` then give `every`, `kept` and `total`.
 
 With history search on (`HISTORY_SEARCH=on`, on Railway or on Docker), the server also has
 `find_similar_weeks` (past weeks most like a given week) and `search_history` (stored days and
@@ -169,7 +177,10 @@ them: `config/enabled-tools.txt` and `GARMIN_ENABLED_TOOLS` cannot name them. No
     removes it ([Feedback by date](training-plan.md#feedback-by-date)). Pain of 4 or more, or sharp, caps that
     day's and the next day's `get_daily_status` advice ([rules version 4](daily-status.md#rules-version-4)).
   - From 1.4.4, when a call reports sharp pain, the answer's `note` tells Claude to say the red-flag sentence (a
-    doctor's check before any training) again in its closing message. `log_checkin` does the same, also for `chest_fever_aches`.
+    doctor's check before any training) again in its closing message. `log_checkin` does the same, also for `chest_fever_aches`. From 1.4.5
+    both hold until that day ends: a later call that day, with `pain` 0 or milder or no symptoms too, gets the
+    sentence and says which of the two was logged, and so does today's `get_daily_status` (`red_flag_note`; when the
+    server could not check it, `unchecked_note`).
   - With `ACTIVITY_FEEDBACK=on` too (from 1.4.0, off by default), by Garmin `activity_id`: one record per
     activity with `rpe` and, for a swim, `equipment` and `lengths_override` from fixed lists, read back to you
     before it is stored, and `srpe` (RPE times moving minutes) in the answer. It never changes the daily advice
@@ -320,7 +331,11 @@ and found), `unit`, `rules_version`, `definition` and `missing` (at most 60, the
 a % near 0, so its `change_pct` is always null: its `change` is in percentage points. `better` says which way
 reads as better: `lower` for the swim metrics and a best time (`pace_*`), `higher` for `ef` and a best power
 (`power_*`), `closer_to_0` for `decoupling` (either sign is a change between the halves) and `closer_to_100` for
-`interval_compliance` (100 is the middle of the targets; above it is not better). `end_date` may not be after today and the range is at most 366 days.
+`interval_compliance` (100 is the middle of the targets; above it is not better). From 1.4.5 a series of fewer than 3
+sessions, or with fewer than 7 days from the first to the last, also has `too_little_data` (`sessions`, `span_days`,
+`min_sessions`, `min_span_days` and a fixed `note_en`): the numbers stay as described, but they are not a trend. Two
+points always lie on a line, and a slope per week needs a week. The mark is absent on a longer series and on an empty
+one. `end_date` may not be after today and the range is at most 366 days.
 
 ## What the server adds to upstream's answers
 

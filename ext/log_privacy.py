@@ -13,6 +13,8 @@
   traceback itself (safe_traceback): the frames as Python prints them (file, line, function, the source line),
   and each exception of the chain as its class and tool_errors.redact_internal() of its text, so a Garmin path,
   query string or quoted Garmin value in an exception's text does not reach the log (security review S9).
+- A record that cannot be read (its format does not fit its arguments, or an argument cannot be printed)
+  becomes one fixed line: logging's own error report would print its message, arguments and traceback as given.
 
 Standard library only (plus tool_errors from this folder); imports on Python 3.10. Idempotent; never raises.
 """
@@ -31,6 +33,10 @@ OUT_LOGGER = "garmin_ext.garmin_library"
 # garminconnect 0.3.19 moved the Garmin class from garminconnect/__init__.py into the package garminconnect.api,
 # whose modules log a failed call on "garminconnect.api._common": the fixed line keeps naming "garminconnect".
 API_LOGGER_PREFIX = "garminconnect.api"
+# A record whose format does not fit its arguments (or whose argument cannot be printed): nothing of it is
+# written, because logging's own error report prints the message and the arguments unredacted.
+UNREADABLE_LINE = "log privacy: one %s line of %s could not be read and was hidden (%s)"
+UNWRITTEN_LINE = "log privacy: one log line could not be written (%s)"
 HIDDEN_LINE = "garmin library: one %s line of %s was hidden (it may quote a Garmin path or answer)%s"
 
 
@@ -61,6 +67,14 @@ class LevelStreamHandler(logging.StreamHandler):  # type: ignore[type-arg]  # no
             raise
         except Exception:  # noqa: BLE001 - as logging.StreamHandler: report and go on
             self.handleError(record)
+
+    def handleError(self, record: logging.LogRecord) -> None:
+        """One fixed line: logging's own report prints the record's message and arguments as given."""
+        try:
+            sys.stderr.write(UNWRITTEN_LINE % (type(sys.exc_info()[1]).__name__,) + self.terminator)
+            sys.stderr.flush()
+        except Exception:  # noqa: BLE001 - logging must never fail the caller
+            pass
 
 
 def _exc_name(record: logging.LogRecord) -> str:
@@ -134,10 +148,18 @@ def safe_traceback(exc: BaseException) -> str:
     return "".join(parts).rstrip("\n")
 
 
+def _hide(record: logging.LogRecord, exc: BaseException) -> None:
+    """The record becomes one fixed line: its level, its logger's name and the failure's class name only."""
+    name = record.name if isinstance(record.name, str) and record.name.isascii() else "a logger"
+    record.msg, record.args = UNREADABLE_LINE, (record.levelname, name[:64], type(exc).__name__)
+    record.exc_info = record.exc_text = record.stack_info = None
+
+
 class SecretFilter(logging.Filter):
     """A handler filter: every registered secret (tool_errors.register_secret) becomes "<redacted>" in the
     record's message and traceback text before the handler formats it, and a record with an exception gets
-    safe_traceback() as its traceback text. Never drops a record."""
+    safe_traceback() as its traceback text. Never drops a record: one that cannot be read becomes one fixed
+    line (UNREADABLE_LINE), with no message, argument or traceback of its own."""
 
     coach_secret_filter = True
 
@@ -145,9 +167,13 @@ class SecretFilter(logging.Filter):
         try:
             if record.exc_info and record.exc_info[1] is not None:
                 record.exc_text = safe_traceback(record.exc_info[1])
+            try:
+                msg = record.getMessage()
+            except Exception as exc:  # noqa: BLE001 - fail closed: the handler would print the arguments
+                _hide(record, exc)
+                return True
             if not tool_errors.has_secrets():
                 return True
-            msg = record.getMessage()
             hidden = tool_errors._redact_secrets(msg)
             if hidden != msg:
                 record.msg, record.args = hidden, ()
@@ -155,8 +181,8 @@ class SecretFilter(logging.Filter):
                 record.exc_text = tool_errors._redact_secrets(record.exc_text)
             if record.stack_info:
                 record.stack_info = tool_errors._redact_secrets(record.stack_info)
-        except Exception:  # noqa: BLE001 - a record that cannot be read is passed on unchanged
-            pass
+        except Exception as exc:  # noqa: BLE001 - fail closed: nothing of an unreadable record is written
+            _hide(record, exc)
         return True
 
 

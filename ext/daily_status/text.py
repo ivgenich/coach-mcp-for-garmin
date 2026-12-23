@@ -21,6 +21,7 @@ from daily_status.consts import (
     PAIN_BY_DATE,
     PAIN_FROM_CHECKIN,
     RECOMMENDATION_EN,
+    RED_FLAG_REFERRAL_EN,
     SYMPTOMS_ABOVE,
     SYMPTOMS_BELOW,
     SYMPTOMS_NONE,
@@ -33,6 +34,11 @@ from daily_status.consts import (
 from daily_status.extract import (
     _READINESS_CONTEXT_EN,
     _text,
+)
+from daily_status.notes import (
+    NOTE_KEYS,
+    note_text,
+    referral_said,
 )
 
 
@@ -257,6 +263,11 @@ def _checkin_txt(status: Mapping[str, Any]) -> Optional[str]:
     return text + (f"; {_CAP_EN[strongest]}" if strongest else "")
 
 
+def _cap_referral(status: Mapping[str, Any]) -> bool:
+    """Whether the text needs the referral sentence of a rest cap's advice: no red_flag_note gives it."""
+    return note_text(status, "red_flag_note") is None and referral_said(status)
+
+
 def _daily_lines(status: Dict[str, Any], f: _Fmt, compact: int) -> Tuple[str, List[Tuple[str, str]]]:
     """Title and (key, line) pairs; compact 0..2 shortens names and lists."""
     rec = status.get("recovery") or {}
@@ -265,6 +276,12 @@ def _daily_lines(status: Dict[str, Any], f: _Fmt, compact: int) -> Tuple[str, Li
     max_items = (10, 3, 2)[compact]
     title = f.bold(f"Daily status, {_title_date(status)}")
     lines = [("level", f"Level: {f.bold(status.get('level_en') or LEVEL_EN.get(status.get('level'), NO_VALUE))}")]
+    checked = status.get("rules_checked")
+    if isinstance(checked, Mapping) and checked.get("low"):
+        few = (
+            f"Data: only {sc.num_txt(checked.get('checked'))} of {sc.num_txt(checked.get('of'))} rules had their values"
+        )
+        lines.append(("coverage", f.esc(few)))
 
     sleep = f"Sleep: {rec.get('sleep_hhmm') or NO_VALUE}"
     if rec.get("sleep_hhmm"):
@@ -317,10 +334,23 @@ def _daily_lines(status: Dict[str, Any], f: _Fmt, compact: int) -> Tuple[str, Li
             extra = len(done) - max_items
             lines.append(("done", f.esc("Done today: " + shown + (f"; {extra} more" if extra > 0 else ""))))
     rec_text = status.get("recommendation_en") or RECOMMENDATION_EN.get(status.get("recommendation"), NO_VALUE)
-    lines.append(("recommendation", f"Recommendation: {f.bold(rec_text)}"))
+    if not note_text(status, "red_flag_note"):  # on a red-flag day the doctor sentence stands alone (1.4.5)
+        lines.append(("recommendation", f"Recommendation: {f.bold(rec_text)}"))
+    for key in NOTE_KEYS:  # fixed sentences (1.4.5): whole, never dropped, and not counted in MAX_WORDS
+        sentence = note_text(status, key)
+        if sentence and key == "red_flag_note":  # before everything else
+            lines.insert(0, (key, f.esc(sentence)))
+        elif sentence:
+            lines.append((key, f.esc(sentence)))
+    if _cap_referral(status):  # a rest cap says it in the answer only: the text shows no cap's advice
+        lines.insert(0, ("red_flag_note", f.esc(RED_FLAG_REFERRAL_EN)))
     checkin = _checkin_txt(status)
     if checkin:
         lines.append(("checkin", f.esc(checkin)))
+    for cap in status.get("caps") or []:  # rules v6 (RULES_V6=on): never dropped, as the check-in's own line
+        if isinstance(cap, Mapping) and cap.get("from"):
+            carried = f"Carried over from the check-in of {cap['from']}: {_CAP_EN.get(str(cap.get('cap')), NO_VALUE)}"
+            lines.append(("carried", f.esc(carried)))
     pain = status.get("pain_cap")
     if isinstance(pain, dict):
         lines.append(("pain", f.esc(_pain_txt(pain, short=compact >= 1))))
@@ -355,7 +385,7 @@ def render_text(status: Dict[str, Any], fmt: str = "markdown") -> str:
     fmt "markdown" (the only format): **bold**, "- " bullets, Markdown
     special characters escaped. At most MAX_WORDS words: names, yesterday's
     details and long workout lists are shortened when the full text would be
-    longer.
+    longer. The fixed notes (NOTE_KEYS) and a rest cap's referral sentence come whole on top of that.
     """
     if fmt not in TEXT_FORMATS:
         raise ValueError(f"fmt must be 'markdown', got {fmt!r}")
@@ -363,20 +393,23 @@ def render_text(status: Dict[str, Any], fmt: str = "markdown") -> str:
     # Key mode: the text ends with the note, and the note counts toward MAX_WORDS.
     note = status.get("key_mode_note")
     end = "\n\n" + f.esc(note) if note else ""
+    limit = MAX_WORDS + sum(sc.word_count(note_text(status, key) or "") for key in NOTE_KEYS)
+    limit += sc.word_count(RED_FLAG_REFERRAL_EN) if _cap_referral(status) else 0
     if status.get("kind") == "daily_probe":
         return f.join(*_probe_lines(status, f)) + end
     for compact in (0, 1, 2):
         title, pairs = _daily_lines(status, f, compact)
         text = f.join(title, [line for _, line in pairs]) + end
-        if sc.word_count(text) <= MAX_WORDS:
+        if sc.word_count(text) <= limit:
             return text
     # Rare with Garmin data (compact 2 has no names, at most two workouts per
     # line and the short pain line; a red day with most flags, a two-session
     # plan day and a pain cap gets here); kept so the limit holds whatever the
-    # input. The pain, check-in and recommendation lines are never dropped.
+    # input. The pain, check-in and recommendation lines are never dropped (a
+    # day with red_flag_note has no recommendation line to begin with).
     for key in ("yesterday", "done", "tomorrow", "today", "plan"):
         pairs = [(k, line) for k, line in pairs if k != key]
         text = f.join(title, [line for _, line in pairs]) + end
-        if sc.word_count(text) <= MAX_WORDS:
+        if sc.word_count(text) <= limit:
             break
     return text

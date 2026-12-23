@@ -1,0 +1,80 @@
+# MCP Registry: publishes server.json when a GitHub Release is published, so the
+# listing is not forgotten (docs/maintenance.md, "The MCP Registry entry").
+# By hand for a missed or failed one: Actions, MCP Registry, Run workflow, and
+# pick the release's tag (not a branch). A tag older than this file has none.
+#
+# It stores no secret: the registry takes this job's OIDC token, which names this
+# repository and so its owner's namespace, io.github.ivgenich/*. The job waits in
+# the environment "release" for the owner's approval, as the images do; that
+# environment admits only v* tags. It is a workflow of its own so that
+# release-image.yml's rights stay as they are.
+#
+# Safe to run again: a version that is listed already is left alone.
+name: MCP Registry
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, never cancelled half way.
+concurrency:
+  group: mcp-registry
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+  # The registry's own release; the SHA-256 is the one in its registry_1.8.41_checksums.txt.
+  PUBLISHER_VERSION: "1.8.41"
+  PUBLISHER_SHA256: 19c312e8ca959461cdcd66dd64439a0cbfba0ba0ad546faf9ab2b69d66955821
+
+jobs:
+  publish:
+    name: publish server.json
+    if: startsWith(github.ref, 'refs/tags/v') && !github.event.release.prerelease
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: read
+      # The OIDC token mcp-publisher signs in with.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tag, server.json and the release's bundle belong together
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --pattern coach-mcp-for-garmin.mcpb --dir "$RUNNER_TEMP/release"
+          python3 -B scripts/registry-entry.py check --tag "$GITHUB_REF_NAME" \
+            --bundle "$RUNNER_TEMP/release/coach-mcp-for-garmin.mcpb"
+      - name: Is this version listed already?
+        id: before
+        run: python3 -B scripts/registry-entry.py listed --output "$GITHUB_OUTPUT"
+      - name: Install mcp-publisher (pinned, sha256 checked)
+        if: steps.before.outputs.listed == 'false'
+        run: |
+          file="$RUNNER_TEMP/mcp-publisher.tar.gz"
+          curl -fsSL --retry 3 -o "$file" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/v$PUBLISHER_VERSION/mcp-publisher_linux_amd64.tar.gz"
+          echo "$PUBLISHER_SHA256  $file" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/publisher"
+          tar -xzf "$file" -C "$RUNNER_TEMP/publisher" mcp-publisher
+      - name: Sign in with this job's OIDC token and publish
+        if: steps.before.outputs.listed == 'false'
+        run: |
+          "$RUNNER_TEMP/publisher/mcp-publisher" login github-oidc
+          "$RUNNER_TEMP/publisher/mcp-publisher" publish server.json
+      - name: The registry lists it
+        if: steps.before.outputs.listed == 'false'
+        run: python3 -B scripts/registry-entry.py listed --wait 120

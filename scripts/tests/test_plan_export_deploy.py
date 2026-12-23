@@ -120,6 +120,20 @@ class PlanExportBeforeUpload(unittest.TestCase):
         self.check(f"Saved the plan export (2 plans, 3 plan_feedback) to {path}" in out, out, log)
         self.assertNotIn('"plan_id"', out, "the file's content is never printed")
 
+    def test_a_full_disk_leaves_no_export_with_its_final_name(self):
+        box = self.sandbox(True, None, {"FAKE_EXPORT_OUT": export_line() + "\n"})
+        self.addCleanup(box.close)
+        wrapper = os.path.join(box.root, "bin", "python3")  # the step that saves the file can write nothing
+        with open(wrapper, "w", encoding="utf-8") as f:
+            f.write('#!/bin/bash\ncase "$*" in *\'"format") == "coach-mcp-plans"\'*) ulimit -f 0 ;; esac\n')
+            f.write(f'exec {shutil.which("python3")} "$@"\n')
+        os.chmod(wrapper, 0o755)
+        p = subprocess.run(
+            [tds.BASH, box.script], env=box.env, stdin=subprocess.DEVNULL, capture_output=True, text=True
+        )
+        self.check(p.returncode == 1 and "The plan export did not work" in p.stdout, p.stdout + p.stderr, box.log())
+        self.assertEqual(self.saved(), [])
+
     def test_a_failed_export_stops_without_a_terminal(self):
         rc, out, log = self.run_deploy(FAKE_EXPORT_FAIL="1")
         self.check(rc == 1 and "up --ci" not in log, out, log)

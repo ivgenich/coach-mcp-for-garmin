@@ -8,6 +8,7 @@ from typing import Any, Callable, Dict, Mapping, Optional, Tuple
 
 import activity_feedback as af
 import plan_store as ps
+import red_flag_days as rfd
 import status_common as sc
 import tool_errors
 
@@ -22,6 +23,7 @@ from plan_tools.texts import (
     no_account_text,
     NOTE_ACTIVITY,
     NOTE_ACTIVITY_CLEARED,
+    NOTE_ACTIVITY_HELD,
     NOTE_ACTIVITY_NOTHING,
     TEXT_ACTIVITY_GARMIN,
     TEXT_ACTIVITY_INCOMPLETE,
@@ -235,7 +237,8 @@ class ActivityFeedback:
             owner = af.owner_profile(raw)
             if owner is None:  # fail closed: an activity Garmin names no owner for is not shown to be this account's
                 raise ActivityIncomplete("activity feedback: no owner")
-            facts = activity_facts(raw, self._today())
+            today = self._today()
+            facts = activity_facts(raw, today)
             if store.account_fp(owner) != fp:
                 raise BadInput(ACTIVITY_UNKNOWN_DETAIL)
             if ("equipment" in given or "lengths_override" in given) and facts["sport"] != "swim":
@@ -251,7 +254,11 @@ class ActivityFeedback:
         except (ps.StoreError, ValueError) as exc:
             log.warning("plans: log_feedback failed (%s)", type(exc).__name__)
             return _store_error_text(store)
-        return sc.compact_json(activity_answer(created, row))
+        answer = activity_answer(created, row)
+        held = rfd.holds_for(store, fp, today, log)  # a red flag logged today
+        if held:
+            answer["note"] += " " + NOTE_ACTIVITY_HELD[held]
+        return sc.compact_json(answer)
 
     async def log(self, activity_id: Any, **args: Any) -> str:
         try:

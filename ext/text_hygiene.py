@@ -17,7 +17,8 @@ linked to the account, so they are untrusted text. This module:
 - cleans every string value of an upstream JSON answer and keeps the JSON valid (clean_tool_answer): free text
   as above, every other string without invisible characters and without markdown images, markdown links or
   HTML tags (neutralize_markup), so an enum or id field of a crafted file (a FIT file's `sport`) carries no
-  image a client would load; bare URLs stay there (Garmin's own `url` fields).
+  image a client would load, and is cut at VALUE_MAX when it is a sentence; bare URLs stay there (Garmin's own
+  `url` fields).
 
 The per-character pass runs in two phases, so cleaning is idempotent: f(f(x)) == f(x).
 
@@ -32,6 +33,9 @@ from typing import TypeGuard
 
 NAME_MAX = 100
 DESCRIPTION_MAX = 2000  # could drop to 500 once descriptions are returned only on request
+# A sentence under a key that is not free text (an enum field of a crafted file): upstream's longest own text in an
+# answer is about 340 characters.
+VALUE_MAX = 500
 ECHO_MAX = 64
 ELLIPSIS = "\u2026"
 LINK = "[link]"
@@ -391,44 +395,53 @@ def _markdown_link(m, original):
     return f"{text} {LINK}" if text else LINK
 
 
-_LINK_PASSES = (
-    (_regex_spans(_IMAGE_RE), lambda m, original: IMAGE),
-    (_regex_spans(_MD_LINK_RE), _markdown_link),
-    (_html_spans, lambda m, original: HTML),
-    (_regex_spans(_URL_RE), lambda m, original: LINK),
-    (_regex_spans(_PROTO_REL_RE), lambda m, original: LINK),
-    (_regex_spans(_OPENER_RE), lambda m, original: "] ("),
+# An autolink (<https://...>, <tel:...>): CommonMark makes a link of any scheme of 2 to 32 characters.
+_AUTOLINK_START_RE = re.compile(r"<[A-Za-z][A-Za-z0-9+.\-]{1,31}:")
+_AUTOLINK_STOP_RE = re.compile(r"[\s>]")
+# Workout notation somebody may type in the same shape ("<Tempo:20min>", "<HR:<150>") stays in free text. In doubt a
+# value goes. A training word keeps any target, or nothing ("<HR:>150>" reads as "<HR:>" and text); another word
+# keeps a short one that no phone number or id looks like (_CLEAR_TARGET_RE), and a scheme some program opens none.
+_TRAINING_WORD_RE = re.compile(
+    r"(?i)(?:max|lt)?(?:hr|hrr|hrmax|ftp|cp|css|rpe|pace|power|watts?|cadence|spm|rpm|swolf|sets?|reps?|rest|zone|z[1-7])"
+    r"|tempo|easy|laps?|if|tss|np|lt[12]?|vo2(?:max)?|km|threshold|steady|interval|recovery|warm-?up|cool-?down"
+)
+_LINK_SCHEMES = frozenset(
+    "about acct aim app apps bitcoin blob bluetooth calendar callto cid content data dav discord doi ethereum facetime "
+    "fax feed fido file geo git gopher help http https im imap intent irc isbn itms jabber javascript jar ldap line "
+    "lync magnet mailto maps market message messages mid mms modem msteams news nfs nntp notes otpauth pay paypal "
+    "phone pop pres prefs pstn reminders rtsp rtmp session settings sftp shortcuts signal sip sips skype slack smb "
+    "sms smsto snapchat spotify ssh steam stun svn tel telegram telnet tg turn udp upi urn vbscript viber vnc "
+    "vscode wa wechat weixin whatsapp wifi ws wss xmpp zoommtg zoomus".split()
+)
+_TARGET_MAX = 40  # characters of a value that stays
+
+
+def _target(unit):
+    """The pattern of a training target: up to ten amounts ("4x8min", "<150", "Z2-Z3") and a "/km"."""
+    amount = r"\(?(?:z[1-7]|[0-9]{1,5}(?:[.,:][0-9]{1,3}){0,2}" + unit + ")"
+    per = r"(?:/(?:km|mi|mile|h|hr|min|lap|wk|week|[0-9]{0,4}(?:m|yd|yds)))?"
+    return r"(?:[<>]=?|[~=])?" + amount + r"(?:[-+x*,;_]{1,2}" + amount + r"){0,9}[)%+]{0,2}" + per
+
+
+_TARGET_RE = re.compile(f"(?i)(?:{_target('[a-z%]{0,8}')})?")
+# at most 16 characters, with a unit, a "/km" or a zone in it
+_CLEAR_TARGET_RE = re.compile(
+    r"(?i)(?!.{17})(?=.*(?:[0-9][a-z%/]|z[1-7]))" + _target(r"(?:km|mi|m|yds?|mins?|secs?|s|h|hrs?|w|bpm|spm|rpm|%)?")
 )
 
 
-def _replace(spans, text, make):
-    folded = text.translate(_FULLWIDTH) if _FULLWIDTH_RE.search(text) else text
-    pieces = []
-    last = 0
-    for start, end, m in spans(folded):
-        pieces.append(text[last:start])
-        pieces.append(make(m, text))
-        last = end
-    if not pieces:
-        return text
-    pieces.append(text[last:])
-    return "".join(pieces)
-
-
-# Reference-style images (![a][r], ![a][] and the shortcut ![a], which a "[r]: url" line makes an image),
-# autolinks (<https://...>), and the "]:" of a reference definition (security review X7).
-_REF_IMAGE_RE = re.compile(r"!\[[^\[\]\n]*\](?:\[[^\[\]\n]*\])?")
-_AUTOLINK_START_RE = re.compile(r"<[A-Za-z][A-Za-z0-9+.\-]{1,31}:")
-_AUTOLINK_STOP_RE = re.compile(r"[\s>]")
-_DEFINITION_RE = re.compile(r"\]:")
-# Review 1.4.1 C11: a "!" left before a "[" a later pass made ("!!!!!<a>" -> "!!!![html]" -> ...) began a new
-# image at each round, so the result depended on the round cap and a second cleaning changed it. The last pass
-# breaks every "![" left, so no image can start there and the passes reach a fixed point.
-_IMAGE_START_RE = re.compile(r"!\[")
+def _is_notation(word, value):
+    """Whether "<word:value>" is workout notation, not a link."""
+    if len(value) > _TARGET_MAX:
+        return False
+    if _TRAINING_WORD_RE.fullmatch(word):
+        return _TARGET_RE.fullmatch(value) is not None
+    return word.isalnum() and word.lower() not in _LINK_SCHEMES and _CLEAR_TARGET_RE.fullmatch(value) is not None
 
 
 def _autolink_spans(folded):
-    """(start, end, None) for each autolink, leftmost first: "<scheme:" up to the first ">", with no space before it.
+    """(start, end, (start, end)) for each autolink, leftmost first: "<scheme:" up to the first ">", no space
+    before it.
     The body may hold "<", as an HTML tag's may: taken from the inside out, one level a round, five nested ones
     outlasted _LINK_ROUNDS and left the outer one (CI fuzz finding, 1.4.4). Linear time: the next stop is looked up
     once and reused while later starts lie before it."""
@@ -442,19 +455,70 @@ def _autolink_spans(folded):
             if stop is None:  # no ">" left: no later autolink can close either
                 return
         if stop.group() == ">":
-            yield m.start(), stop.end(), None
+            yield m.start(), stop.end(), (m.start(), stop.end())
             pos = stop.end()
         else:
             pos = m.end()
 
 
+def _autolink_or_notation(span, original):
+    """[html] for an autolink, None (it stays) for workout notation. A full-width ">" closes no autolink: with one,
+    "<HR:\uff1e...>" would be a link up to the next plain ">", so that goes too."""
+    start, end = span
+    if original[start] == "<" and original[end - 1] != ">":
+        return HTML
+    word, _, value = original[start + 1 : end - 1].translate(_FULLWIDTH).partition(":")
+    return None if _is_notation(word, value) else HTML
+
+
+_IMAGE_PASS = (_regex_spans(_IMAGE_RE), lambda m, original: IMAGE)
+_MD_LINK_PASS = (_regex_spans(_MD_LINK_RE), _markdown_link)
+_HTML_PASS = (_html_spans, lambda m, original: HTML)
+_OPENER_PASS = (_regex_spans(_OPENER_RE), lambda m, original: "] (")
+_LINK_PASSES = (
+    _IMAGE_PASS,
+    _MD_LINK_PASS,
+    _HTML_PASS,
+    (_regex_spans(_URL_RE), lambda m, original: LINK),
+    (_regex_spans(_PROTO_REL_RE), lambda m, original: LINK),
+    # after the URL passes, which took "<https://...>" before 1.4.5 too: what is left has an unlisted scheme
+    (_autolink_spans, _autolink_or_notation),
+    _OPENER_PASS,
+)
+
+
+def _replace(spans, text, make):
+    folded = text.translate(_FULLWIDTH) if _FULLWIDTH_RE.search(text) else text
+    pieces: list[str] = []
+    last = 0
+    for start, end, m in spans(folded):
+        made = make(m, text)
+        if made is not None:  # None: it stays as it is
+            pieces += (text[last:start], made)
+            last = end
+    if not pieces:
+        return text
+    pieces.append(text[last:])
+    return "".join(pieces)
+
+
+# Reference-style images (![a][r], ![a][] and the shortcut ![a], which a "[r]: url" line makes an image),
+# and the "]:" of a reference definition (security review X7).
+_REF_IMAGE_RE = re.compile(r"!\[[^\[\]\n]*\](?:\[[^\[\]\n]*\])?")
+_DEFINITION_RE = re.compile(r"\]:")
+# Review 1.4.1 C11: a "!" left before a "[" a later pass made ("!!!!!<a>" -> "!!!![html]" -> ...) began a new
+# image at each round, so the result depended on the round cap and a second cleaning changed it. The last pass
+# breaks every "![" left, so no image can start there and the passes reach a fixed point.
+_IMAGE_START_RE = re.compile(r"!\[")
+
+
 _MARKUP_PASSES = (
-    _LINK_PASSES[0],
+    _IMAGE_PASS,
     (_regex_spans(_REF_IMAGE_RE), lambda m, original: IMAGE),
-    _LINK_PASSES[1],
-    _LINK_PASSES[2],
+    _MD_LINK_PASS,
+    _HTML_PASS,
     (_autolink_spans, lambda m, original: HTML),
-    _LINK_PASSES[5],
+    _OPENER_PASS,
     (_regex_spans(_DEFINITION_RE), lambda m, original: "] :"),
     (_regex_spans(_IMAGE_START_RE), lambda m, original: "! ["),
 )
@@ -484,9 +548,10 @@ def neutralize_markup(value):
 def neutralize_links(value):
     """Markdown images -> [image]; markdown links -> "text [link]" (just [link] when the text is empty); HTML
     tags -> [html]; URLs with a scheme or "www." and protocol-relative links -> [link], also when ":", "/" or
-    "." is written as a backslash escape or a character reference; then any "](" left -> "] (", so no inline
-    link or image survives. In that order, repeated until nothing changes. Bare host names, other "<...>" text
-    and notation such as "FTP:280W" stay ("400m.easy/200m", "HR <150", "6x800 //2.5min jog"). Linear time in
+    "." is written as a backslash escape or a character reference; autolinks of any other scheme (<tel:...>,
+    <slack://...>) -> [html]; then any "](" left -> "] (", so no inline link or image survives. In that order,
+    repeated until nothing changes. Bare host names, other "<...>" text and notation such as "FTP:280W",
+    "<HR:150>" or "<Tempo:20min>" (_is_notation) stay ("400m.easy/200m", "HR <150", "6x800 //2.5min jog"). Linear time in
     the length of `value`."""
     if not isinstance(value, str) or _LINKISH_RE.search(value) is None:
         return value
@@ -498,6 +563,16 @@ def neutralize_links(value):
         if text is before:
             break
     return text
+
+
+def clean_value(value):
+    """strip_invisible(), then neutralize_markup(), then cap(VALUE_MAX) for a string that is not free text. Only a
+    string with a space in it is cut: an enum word has none, and a long id, URL or encoded value cut short would be
+    a wrong one. Anything that is not a str comes back unchanged."""
+    if not isinstance(value, str):
+        return value
+    text = neutralize_markup(strip_invisible(value))
+    return cap(text, VALUE_MAX) if len(text) > VALUE_MAX and " " in text else text
 
 
 def clean_free_text(value, max_chars=NAME_MAX):
@@ -558,7 +633,7 @@ def _clean_leaf(value, key):
     if is_free_text_key(key):
         new = clean_free_text(value, free_text_cap(key))
     else:
-        new = neutralize_markup(strip_invisible(value))
+        new = clean_value(value)
     return value if new == value else new
 
 
@@ -626,7 +701,7 @@ def _clean_tree(top, key):
 def clean_json(obj, key=None) -> tuple:
     """(cleaned object, changed). A dict cleans each value with its own key; a list or tuple cleans each item
     with the parent's key; a str under a free-text key gets clean_free_text() with that key's cap, any other
-    str gets strip_invisible() and neutralize_markup(); everything else is left alone. Dict keys never change. When nothing changed
+    str gets clean_value(); everything else is left alone. Dict keys never change. When nothing changed
     the original object comes back (identity), so the caller can skip a re-dump."""
     if isinstance(obj, _CONTAINERS):
         new = _clean_tree(obj, key)

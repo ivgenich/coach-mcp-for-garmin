@@ -190,7 +190,8 @@ class LiveWrites(unittest.TestCase):
             self.assertNotIn(
                 "commit_days", {t["name"]: t for t in srv.tools}["plan_preview"]["input_schema"].get("properties", {})
             )
-            self.assertEqual(srv.instructions, server_instructions.INSTRUCTIONS)
+            chosen = server_instructions.choose(frozenset({"plan_assess", "plan_preview"}))
+            self.assertEqual(srv.instructions, chosen)
         import garmin_paths
 
         self.assertEqual(garmin_paths.allowed_write_kinds(), frozenset(), "the write paths go with the server")

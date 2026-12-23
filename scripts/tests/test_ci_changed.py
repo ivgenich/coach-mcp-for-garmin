@@ -4,7 +4,9 @@ Standard library only. select() and loads() run on made-up sources; one test rea
 """
 
 import importlib.util
+import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -213,7 +215,11 @@ PKG_SOURCES = {
     "scripts/toolpkg/__init__.py": "X = 1\n",
     "scripts/toolpkg/part.py": "Y = 2\n",
 }
-PKG_SCRIPTS = {"scripts/ci-tool.py": "import toolpkg\n", "scripts/other.py": "X = 1\n"}
+PKG_SCRIPTS = {
+    "scripts/ci-tool.py": "import toolpkg\nimport tool_part\n",
+    "scripts/other.py": "X = 1\n",
+    "scripts/tool_part.py": "Z = 3\n",  # a module of scripts/ that a script imports, with no test of its own
+}
 
 
 class Packages(unittest.TestCase):
@@ -242,6 +248,21 @@ class Packages(unittest.TestCase):
         # test_user imports user, which imports pkg: only direct loads count, as for a flat module.
         self.assertNotIn("ext/tests/test_user.py", self.chosen("ext/pkg/checks.py"))
         self.assertEqual(self.chosen("ext/user.py"), ["ext/tests/test_user.py"])
+
+    def test_a_module_of_scripts_is_the_tests_of_the_scripts_that_import_it(self):
+        chosen, notes = self.cc.select(["scripts/tool_part.py"], PKG_SOURCES, scripts=PKG_SCRIPTS)
+        self.assertEqual(chosen, ["scripts/tests/test_tool.py"])  # test_tool names ci-tool.py, which imports it
+        self.assertEqual(notes, ["scripts/tool_part.py: 1 test module(s)"])
+        # A script nobody imports is only the tests that name it, and so is a file of the same name elsewhere.
+        self.assertEqual(self.chosen("scripts/other.py"), ["scripts/tests/test_other.py"])
+        self.assertEqual(self.chosen("docs/tool_part.py"), [])
+        self.assertEqual(self.cc.select(["scripts/tool_part.py"], PKG_SOURCES)[0], [])  # no scripts given
+
+    def test_the_repository_release_templates_runs_the_release_check_tests(self):
+        chosen = self.cc.select(
+            ["scripts/release_templates.py"], self.cc.read_sources(), scripts=self.cc.read_scripts()
+        )[0]
+        self.assertIn("scripts/tests/test_release_check.py", chosen)
 
     def test_a_package_that_is_a_part_of_a_facade_counts_as_the_facade(self):
         self.assertEqual(self.chosen("ext/omega_pkg/__init__.py"), ["ext/tests/test_omega.py"])
@@ -293,7 +314,7 @@ class CommandLine(unittest.TestCase):
         p = subprocess.run([sys.executable, "-B", SCRIPT, "HEAD"], capture_output=True, text=True, check=False)
         self.assertEqual(p.returncode, 0, p.stderr)
         for line in p.stdout.splitlines():
-            self.assertRegex(line, r"^(ext/tests|scripts/tests|evals/tests)/test\w*\.py$")
+            self.assertRegex(line, r"^((ext/tests|scripts/tests|evals/tests)/test\w*\.py|lab)$")
 
     def test_ci_local_runs_the_chosen_modules_then_the_lint_steps(self):
         with open(os.path.join(ROOT, "scripts", "ci-local.sh"), encoding="utf-8") as f:
@@ -303,8 +324,32 @@ class CommandLine(unittest.TestCase):
         self.assertIn('tests_in_ext "$TEST_PY" "${ext_mods[@]}"', mode)
         self.assertIn('"$TEST_PY" -B -m unittest "${script_mods[@]}"', mode)
         self.assertLess(mode.index("tests-changed scripts/tests"), mode.index("\tlint_steps\n"))
+        self.assertIn('\tquick_checks\n\tif [ "$lab" = yes ]; then lab_checks; fi\n\tlint_steps\n', mode)
+        self.assertIn("lab) lab=yes ;;", mode)
         self.assertIn("exit 0\nfi\n", mode)  # nothing of the full run follows
         self.assertEqual(text.count("\nlint_steps\n"), 1)  # the full run still lints, once
+        self.assertEqual(text.count("\nquick_checks\nlab_checks\n"), 1)  # and runs the same checks, the lab's whole
+
+    def test_the_quick_checks_are_ci_s_own_commands(self):
+        with open(os.path.join(ROOT, "scripts", "ci-local.sh"), encoding="utf-8") as f:
+            local = f.read()
+        with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+            workflow = f.read()
+        quick = local[local.index("\nquick_checks() {") : local.index("\nlab_checks() {")]
+        lab = local[local.index("\nlab_checks() {") :].split("}\n", 1)[0]
+        for body, command in (
+            (quick, "scripts/ci-checks.py claims"),
+            (quick, "scripts/ci-checks.py pin-drift"),
+            (quick, "scripts/ci-checks.py version"),
+            (quick, "scripts/ci-checks.py compose"),
+            (quick, "lab/make_bundle.py --check"),
+            (lab, "-m unittest discover -s lab"),
+            (lab, "lab/testsets/check_testset.py"),
+            (lab, "lab/cloud/make_run2_notebook.py --check"),
+        ):
+            with self.subTest(command=command):
+                self.assertIn(f'"$PY" -B {command}\n', body)
+                self.assertIn(f"python -B {command}\n", workflow)
 
     def test_ci_local_refuses_a_venv_on_another_python(self):
         # M2 of 1.4.2: a venv from before the move to 3.14 passed what CI failed; ci-local now stops first.
@@ -328,6 +373,189 @@ class CommandLine(unittest.TestCase):
         self.assertIn("venv-full runs Python 3.12; the image and CI run 3.14", p.stderr)
         self.assertIn("run scripts/ci-local.sh --setup", p.stderr)
         self.assertNotIn("--- ", p.stdout)  # no step ran
+
+
+class DefaultBase(unittest.TestCase):
+    """Without BASE: the rc branch the work comes from, never a base that hides the change (made-up repository)."""
+
+    def setUp(self):
+        self.cc = load()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = tmp.name
+        self.git("init", "-q", "-b", "main")
+        self.commit("base.txt")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("checkout", "-q", "-b", "rc-1.0.0")
+        self.commit("rc.txt")
+        patcher = mock.patch.object(self.cc, "ROOT", self.repo)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def git(self, *args):
+        identity = ("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false")
+        subprocess.run(["git", "-C", self.repo, *identity, *args], check=True, capture_output=True)
+
+    def write(self, name):
+        with open(os.path.join(self.repo, name), "w", encoding="utf-8") as f:
+            f.write(name + "\n")
+
+    def commit(self, name):
+        self.write(name)
+        self.git("add", name)
+        self.git("commit", "-q", "-m", name)
+
+    def changed(self):
+        base, names, _ = self.cc.changed_files(None)
+        return base.split(" ")[0], names
+
+    def test_a_work_branch_is_compared_with_its_rc_branch(self):
+        self.git("branch", "rc-0.9.0", "main")  # an older rc: farther away
+        self.git("checkout", "-q", "-b", "ci/1.0.0")
+        self.commit("work.txt")
+        self.write("new.txt")
+        self.assertEqual(self.changed(), ("rc-1.0.0", ["new.txt", "work.txt"]))
+
+    def test_the_rc_branch_itself_is_compared_with_its_copy_on_origin_or_main(self):
+        self.assertEqual(self.changed(), ("origin/main", ["rc.txt"]))
+        self.git("update-ref", "refs/remotes/origin/rc-1.0.0", "HEAD")
+        self.commit("more.txt")
+        self.assertEqual(self.changed(), ("origin/rc-1.0.0", ["more.txt"]))
+
+    def test_a_base_nothing_differs_from_gives_way_to_main(self):
+        # Pushed, or merged into the rc branch, with nothing uncommitted: not an empty check that passes.
+        self.git("update-ref", "refs/remotes/origin/rc-1.0.0", "HEAD")
+        self.assertEqual(self.changed(), ("origin/main", ["rc.txt"]))
+
+    def test_a_branch_from_main_and_a_detached_head(self):
+        self.git("checkout", "-q", "-b", "fix", "main")
+        self.commit("fix.txt")
+        self.assertEqual(self.changed(), ("origin/main", ["fix.txt"]))
+        self.git("checkout", "-q", "--detach", "rc-1.0.0")
+        self.commit("loose.txt")
+        self.assertEqual(self.changed(), ("rc-1.0.0", ["loose.txt"]))
+
+    def test_a_named_base_is_taken_as_it_is(self):
+        self.assertEqual(self.cc.changed_files("HEAD")[1], [])
+
+
+class Lab(unittest.TestCase):
+    LAB = {"lab/cases.py": "import omega\nimport test_beta\n", "lab/test_cases.py": "import cases\n"}
+
+    def test_a_lab_file_or_a_module_the_lab_imports(self):
+        cc = load()
+        for path, want in (
+            ("lab/README.md", True),
+            ("lab/new.py", True),
+            ("ext/omega.py", True),
+            ("ext/omega_part.py", True),  # through omega
+            ("ext/tests/test_beta.py", True),
+            ("ext/beta.py", True),  # through the test module the lab borrows
+            ("ext/alpha.py", False),
+            ("docs/lab.md", False),
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(cc.lab_changed([path], SOURCES, self.LAB), want)
+
+    def test_the_repository_every_file_of_the_bundle_counts(self):
+        # 22 December 2026: a new file of daily_status was missing in the bundle's list, and only CI saw it.
+        cc = load()
+        sources, lab = cc.read_sources(), cc.read_lab()
+        spec = importlib.util.spec_from_file_location("make_bundle", os.path.join(ROOT, "lab", "make_bundle.py"))
+        bundle = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bundle)
+        found = cc.lab_imports({n for n in map(cc.module_name, sources) if n}, sources, lab)
+        for name in bundle.ENGINE_FILES:
+            path = f"ext/tests/{name}" if name.startswith("test_") else f"ext/{name}"
+            with self.subTest(path=path):
+                self.assertIn(cc.module_name(path), found)
+        self.assertTrue(cc.lab_changed(["ext/daily_status/brand_new.py"], sources, lab))
+        self.assertFalse(cc.lab_changed(["ext/setup_page.py", "README.md"], sources, lab))
+
+
+class LocalPins(unittest.TestCase):
+    """ci-local.sh stops when its venvs were built from other pins than the repository's."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.cache = tmp.name
+
+    def pins(self, mode):
+        return subprocess.run(
+            [sys.executable, "-B", os.path.join(ROOT, "scripts", "ci-checks.py"), "local-pins", self.cache, mode],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def ci_local(self):
+        """ci-local.sh --changed with a venv that says it runs the image's Python; it must stop before any step."""
+        with open(os.path.join(ROOT, "Dockerfile"), encoding="utf-8") as f:
+            minor = re.search(r"^FROM python:(\d+\.\d+)\.", f.read(), re.M).group(1)
+        fake = os.path.join(self.cache, "venv-full", "bin", "python")
+        os.makedirs(os.path.dirname(fake), exist_ok=True)
+        with open(fake, "w", encoding="utf-8") as f:
+            f.write(f"#!/bin/sh\necho {minor}\n")
+        os.chmod(fake, 0o755)
+        return subprocess.run(
+            ["bash", os.path.join(ROOT, "scripts", "ci-local.sh"), "--changed=no-such-ref-for-ci-local"],
+            capture_output=True,
+            text=True,
+            check=False,
+            env=dict(os.environ, CI_CACHE=self.cache),
+            timeout=60,
+        )
+
+    def test_written_then_checked(self):
+        self.assertEqual(self.pins("--write").returncode, 0)
+        p = self.pins("--check")
+        self.assertEqual((p.returncode, p.stdout), (0, "ci-checks: local-pins: PASS\n"), p.stderr)
+
+    def test_ci_local_goes_on_with_the_same_pins_and_stops_with_others(self):
+        self.pins("--write")
+        self.assertIn("ci-changed: git cannot name the change", self.ci_local().stderr)  # past the pin check
+        path = os.path.join(self.cache, "pins.json")
+        with open(path, encoding="utf-8") as f:
+            built = json.load(f)
+        for name in ("constraints.txt", "evals/requirements.txt", "the Dockerfile's GARMIN_MCP_* lines"):
+            with self.subTest(name=name):
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump({**built, name: "0" * 64}, f)
+                p = self.ci_local()
+                self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+                self.assertIn(f"local-pins: {name} changed since the venvs were built", p.stderr)
+                self.assertIn("run scripts/ci-local.sh --setup", p.stderr)
+                self.assertNotIn("--- ", p.stdout)
+
+    def test_no_file_or_a_broken_one_stops_too(self):
+        for content in (None, "{", "[]"):
+            with self.subTest(content=content):
+                if content is not None:
+                    with open(os.path.join(self.cache, "pins.json"), "w", encoding="utf-8") as f:
+                        f.write(content)
+                p = self.ci_local()
+                self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+                self.assertIn("nothing says which pins the venvs hold", p.stderr)
+
+    def test_every_file_setup_installs_from_is_covered(self):
+        with open(os.path.join(ROOT, "scripts", "ci-local.sh"), encoding="utf-8") as f:
+            text = f.read()
+        setup = text[text.index('if [ "$SETUP" = yes ]; then') :].split("\nfi\n", 1)[0]
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        self.addCleanup(sys.path.remove, os.path.join(ROOT, "scripts"))
+        from cichecks.install import CONSTRAINTS_IN_IMAGE, dockerfile_copies
+        from cichecks.localpins import PIN_FILES
+
+        with open(os.path.join(ROOT, "Dockerfile"), encoding="utf-8") as f:
+            copies = dockerfile_copies(f.read())
+        image = {os.path.relpath(p, ROOT) for p in copies.values() if p.endswith(".txt")}
+        self.assertIn(CONSTRAINTS_IN_IMAGE, copies)
+        named = set(re.findall(r"-r (\S+\.txt)", setup))
+        self.assertGreaterEqual(len(named), 4)
+        self.assertLessEqual(named | {f for f in image if "requirements" in f or f == "constraints.txt"}, {*PIN_FILES})
+        self.assertIn('rm -rf "$FULL" "$TOOLS" "$EVALS" "$HISTORYV" "$CACHE/pins.json"', setup)
+        self.assertLess(setup.index("scripts/ci-tools.sh"), setup.index('local-pins "$CACHE" --write'))
 
 
 class EvalTests(unittest.TestCase):

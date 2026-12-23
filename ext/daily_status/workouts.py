@@ -415,7 +415,7 @@ def classify_workout(
         "long": long_,
         "structured": structured,
         "reason": "; ".join(reasons),
-        "completed": entry.get("associatedActivityId") is not None,
+        "completed": sc.path_int_id(entry.get("associatedActivityId")) is not None,
     }
 
 
@@ -428,7 +428,9 @@ def mark_completed(
     same local date (one activity per workout; "other" sports pair by type
     key, see status_common.completion_sport). entries are the calendar items the workouts
     were classified from, in the same order; activities come from
-    completion_activities().
+    completion_activities(). With DONE_BY_SIZE=on the activity must also be of a
+    fitting size (status_common.match_sized_completions); without it, one log
+    line says when that rule would answer otherwise.
     """
     scheduled = [
         {
@@ -436,9 +438,22 @@ def mark_completed(
             "sport": w.get("sport")
             if w.get("sport") in ("run", "bike", "swim")
             else sc.completion_sport(e.get("workoutType")),
-            "activity_id": e.get("associatedActivityId"),
+            "activity_id": sc.path_int_id(e.get("associatedActivityId")),
+            # The calendar's own estimate, else the one the answer shows (from the workout's details).
+            "seconds": _first_positive(e.get("estimatedDurationInSecs"), (sc.num(w.get("minutes")) or 0) * 60),
+            "meters": _first_positive(e.get("estimatedDistanceInMeters"), (sc.num(w.get("km")) or 0) * 1000),
+            "hard": w.get("class") == "hard_or_long",
         }
         for e, w in zip(entries, workouts)
     ]
-    for w, done in zip(workouts, sc.match_completions(scheduled, activities)):
+    if sc.done_by_size():
+        matched = sc.match_sized_completions(scheduled, activities)
+    else:
+        matched = sc.match_completions(scheduled, activities)
+        try:
+            day = next((d for d in (sc.strict_date(s["date"]) for s in scheduled) if d), None)
+            sc.log_size_difference(day, matched, sc.match_sized_completions(scheduled, activities))
+        except Exception as exc:  # noqa: BLE001 - the answer is made; the comparison never fails it
+            sc.log_soft_failure(sc.log, "done by size: the comparison failed", exc)
+    for w, done in zip(workouts, matched):
         w["completed"] = bool(done)

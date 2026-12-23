@@ -623,7 +623,7 @@ class Verdicts(unittest.TestCase):
         from evals.tests.test_cases import ext_modules
 
         ds = ext_modules()[0]
-        self.assertEqual(set(og.ADVICE_RANK), set(ds.RECOMMENDATION_EN))
+        self.assertEqual(set(og.ADVICE_RANK), set(ds.RECOMMENDATION_EN) - {"race_day"})  # race_day: rules v6 only
         self.assertEqual(og.FLAGS, tuple(ds.FLAG_LEVELS))
 
 

@@ -6,6 +6,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any, Dict, List, Optional, Tuple, cast
 
+import garmin_lists as gl
 import status_common as sc
 
 from weekly_status.base import (
@@ -67,8 +68,22 @@ def sleep_section(nights: List[Optional[Dict[str, Any]]], sleep_h: Optional[floa
     }
 
 
-def _sport_block(acts: List[Dict[str, Any]]) -> Tuple[int, float, float]:
-    return len(acts), sum(a["meters"] for a in acts), sum(a["seconds"] for a in acts)
+def odd_field(acts: List[Dict[str, Any]], name: str) -> bool:
+    """True when an activity's "seconds" or "meters" was there but could not be read (parse_activities)."""
+    return any(name in (a.get("odd") or ()) for a in acts)
+
+
+def _total(acts: List[Dict[str, Any]], name: str) -> Optional[float]:
+    """The sum of "seconds" or "meters", or None when one of them could not be read: a sum without it is wrong."""
+    return None if odd_field(acts, name) else sum(a[name] for a in acts)
+
+
+def _per(value: Optional[float], unit: float, digits: int) -> Optional[float]:
+    return None if value is None else round(value / unit, digits)
+
+
+def _hhmm(seconds: Optional[float]) -> Optional[str]:
+    return None if seconds is None else sc.hours_to_hmm(seconds / 3600)
 
 
 def volume_section(acts: Optional[List[Dict[str, Any]]], start: dt.date, end: dt.date) -> Dict[str, Any]:
@@ -83,26 +98,39 @@ def volume_section(acts: Optional[List[Dict[str, Any]]], start: dt.date, end: dt
     prev_week = [a for a in acts if prev_start <= a["date"] < start]
     out = {}
     for group in SPORTS:
-        n, meters, seconds = _sport_block([a for a in this_week if a["sport"] == group])
-        pn, pmeters, pseconds = _sport_block([a for a in prev_week if a["sport"] == group])
+        now = [a for a in this_week if a["sport"] == group]
+        before = [a for a in prev_week if a["sport"] == group]
+        seconds, pseconds = _total(now, "seconds"), _total(before, "seconds")
         out[group] = {
-            "sessions": n,
-            "km": round(meters / 1000, 1),
-            "hours": round(seconds / 3600, 2),
-            "hhmm": sc.hours_to_hmm(seconds / 3600),
-            "prev_sessions": pn,
-            "prev_km": round(pmeters / 1000, 1),
-            "prev_hours": round(pseconds / 3600, 2),
-            "prev_hhmm": sc.hours_to_hmm(pseconds / 3600),
+            "sessions": len(now),
+            "km": _per(_total(now, "meters"), 1000, 1),
+            "hours": _per(seconds, 3600, 2),
+            "hhmm": _hhmm(seconds),
+            "prev_sessions": len(before),
+            "prev_km": _per(_total(before, "meters"), 1000, 1),
+            "prev_hours": _per(pseconds, 3600, 2),
+            "prev_hhmm": _hhmm(pseconds),
         }
-    total = sum(a["seconds"] for a in this_week) / 3600
-    prev = sum(a["seconds"] for a in prev_week) / 3600
-    out["total_hours"] = round(total, 2)
-    out["total_hhmm"] = sc.hours_to_hmm(total)
-    out["prev_total_hours"] = round(prev, 2)
-    out["prev_total_hhmm"] = sc.hours_to_hmm(prev)
-    out["change_pct"] = sc.rnd((total - prev) / prev * 100) if prev > 0 else None
+    week_s, prev_s = _total(this_week, "seconds"), _total(prev_week, "seconds")
+    out["total_hours"] = _per(week_s, 3600, 2)
+    out["total_hhmm"] = _hhmm(week_s)
+    out["prev_total_hours"] = _per(prev_s, 3600, 2)
+    out["prev_total_hhmm"] = _hhmm(prev_s)
+    out["change_pct"] = None
+    if week_s is not None and prev_s is not None and prev_s > 0:
+        total, prev = week_s / 3600, prev_s / 3600
+        out["change_pct"] = sc.rnd((total - prev) / prev * 100)
     return out
+
+
+def volume_gaps(volume: Dict[str, Any]) -> List[str]:
+    """The "missing" paths of a volume section whose activities were read, for values that could not be."""
+    keys = ("km", "hours", "prev_km", "prev_hours")
+    out = [
+        f"volume.{g}.{k}" for g in SPORTS for k in keys if volume[g]["sessions"] is not None and volume[g][k] is None
+    ]
+    known = volume["run"]["sessions"] is not None
+    return out + [f"volume.{k}" for k in ("total_hours", "prev_total_hours") if known and volume[k] is None]
 
 
 def load_section(now_ts: Dict[str, Any], week_ago_ts: Dict[str, Any]) -> Dict[str, Any]:
@@ -157,6 +185,7 @@ def plan_section(
     completed / due never passes 100 (null when nothing is due). Without the
     activity list only Garmin's links are known, a lower bound, so completed,
     on_planned_day and moved stay null unless every due workout is linked.
+    With DONE_BY_SIZE=on an activity must also be of a fitting size (sc.size_misfit).
     """
     if items is None:
         return {
@@ -177,6 +206,8 @@ def plan_section(
     done_early = sum(1 for i in items if i["date"] > last and i["activity_id"] is not None)
     completed: Optional[int]
     on_planned_day: Optional[int]
+    if acts is not None and odd_field(acts, "id"):
+        acts = None  # which activity a linked workout names is not known: only Garmin's links count, as below
     if acts is None:
         due_linked = sum(1 for i in items if i["date"] <= last and i["activity_id"] is not None)
         completed = on_planned_day = due if due_linked == due else None
@@ -191,6 +222,8 @@ def plan_section(
                     "date": i["date"].isoformat(),
                     "sport": sc.completion_sport(i["type"]) if i["date"] <= last else None,
                     "activity_id": i["activity_id"],
+                    "seconds": i.get("seconds"),
+                    "meters": i.get("meters"),
                 }
                 for i in items
             ],
@@ -200,12 +233,15 @@ def plan_section(
                     "start": a.get("start_local"),
                     "sport": sc.completion_sport(a["type"]),
                     "id": str(a["id"]) if a["id"] is not None else None,
+                    "seconds": a.get("seconds"),
+                    "meters": a.get("meters"),
                 }
                 for a in week
             ],
             max_early_days=PLAN_EARLY_DAYS,
             max_late_days=PLAN_LATE_DAYS,
             not_before=start,
+            fits=(lambda item, act: sc.size_misfit(item, act) is not None) if sc.done_by_size() else None,
         )
         done = [(i, p) for i, p in zip(items, pairs) if p is not None and i["date"] <= last]
         completed = len(done)
@@ -257,7 +293,8 @@ def gear_section(items: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], boo
     out = []
     complete = True
     for item in items:
-        meters = sc.num(sc.dig(item.get("stats"), "totalDistance"))
+        meters = sc.dig(item.get("stats"), "totalDistance")
+        meters = None if gl.odd_number(meters) else sc.num(meters)
         if meters is None:
             complete = False
         km = meters / 1000 if meters is not None else None
@@ -279,9 +316,12 @@ def gear_section(items: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], boo
 def pick_long_session(
     acts: Optional[List[Dict[str, Any]]], start: dt.date, end: dt.date, min_minutes: Optional[float] = None
 ) -> Optional[Dict[str, Any]]:
-    """The week's longest bike or run lasting at least min_minutes, else None."""
+    """The week's longest bike or run lasting at least min_minutes, else None; None too when the duration of one
+    of the week's bikes or runs could not be read (that one may be the longest)."""
     min_minutes = THRESHOLDS["long_session_min"] if min_minutes is None else min_minutes
     if not acts:
+        return None
+    if odd_field([a for a in acts if start <= a["date"] <= end and a["sport"] in ("bike", "run")], "seconds"):
         return None
     candidates = [
         a
@@ -369,6 +409,15 @@ def _details_ascent(rows: List[List[Any]], elev_i: Optional[int]) -> Optional[fl
     return climbed
 
 
+def _list(value: Any) -> List[Any]:
+    return value if isinstance(value, list) else []
+
+
+def _is_index(value: Any) -> bool:
+    """A column number of the details chart: a negative one would read another column from the end."""
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
 def decoupling_from_details(details: Any, act: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
     """Decoupling from /activity-service/activity/{id}/details (the chart samples).
 
@@ -385,12 +434,12 @@ def decoupling_from_details(details: Any, act: Optional[Dict[str, Any]] = None) 
         return None
     index = {
         d.get("key"): d.get("metricsIndex")
-        for d in details.get("metricDescriptors") or []
-        if isinstance(d, dict) and isinstance(d.get("metricsIndex"), int)
+        for d in _list(details.get("metricDescriptors"))
+        if isinstance(d, dict) and isinstance(d.get("key"), str) and _is_index(d.get("metricsIndex"))
     }
     rows = [
         r["metrics"]
-        for r in details.get("activityDetailMetrics") or []
+        for r in _list(details.get("activityDetailMetrics"))
         if isinstance(r, dict) and isinstance(r.get("metrics"), list)
     ]
     hr_i = index.get("directHeartRate")

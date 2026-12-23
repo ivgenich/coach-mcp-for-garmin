@@ -88,6 +88,21 @@ class DayNumbers(unittest.TestCase):
         self.assertIsNone(n["sessions"])
         self.assertIsNone(n["run_seconds"])
 
+    def test_an_unreadable_distance_or_duration_leaves_the_day_unknown_not_zero(self):
+        for field in ("distance", "duration"):
+            with self.subTest(field=field):
+                payloads = day_payloads()
+                items = json.loads(json.dumps(payloads["activities"]))
+                items = items if isinstance(items, list) else items.get("activityList") or items["activities"]
+                items[0][field] = ["odd"]
+                payloads["activities"] = items
+                n = hx.day_numbers(DAY, payloads, TZ, "full")
+                self.assertIn("activities", n["missing"])
+                self.assertIsNone(n["sessions"])
+                for sport in hx.SPORTS:
+                    self.assertIsNone(n[f"{sport}_seconds"])
+                    self.assertIsNone(n[f"{sport}_meters"])
+
     def test_failed_sources_are_missing_and_empty_answers_are_not(self):
         failed = hx.day_numbers(DAY, dict.fromkeys(hx.SOURCES), TZ, "key")
         self.assertEqual(failed["missing"], list(hx.SOURCES))

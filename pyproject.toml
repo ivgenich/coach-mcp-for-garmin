@@ -10,7 +10,7 @@
 # one. This file also holds coverage.py's settings (below).
 [project]
 name = "coach-mcp-for-garmin"
-version = "1.4.4"
+version = "1.4.5"
 description = "Your Garmin data and a training coach in Claude: an MCP server you deploy for yourself."
 # garminconnect 0.3.22 needs Python 3.12 or newer. The repository's own tests
 # and scripts still run on 3.10 (CI's stdlib leg): they never install this.
@@ -79,6 +79,8 @@ Homepage = "https://github.com/ivgenich/coach-mcp-for-garmin"
 
 [project.scripts]
 coach-garmin = "coach_garmin:main"
+# The project's own name: `uvx <package>` runs the command of that name.
+coach-mcp-for-garmin = "coach_garmin:main"
 coach-garmin-login = "coach_garmin:login_main"
 
 # hatchling at config/requirements-build.txt's version.

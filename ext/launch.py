@@ -1044,10 +1044,10 @@ def patch(garmin_auth="full"):
     # The Garmin path guard's hook (garminconnect's Client._run_request), checked in both modes so the
     # Dockerfile's patch() fails the build when a garminconnect bump moves it.
     _check_path_guard_hook()
-    # ... and the places garminconnect retries a request, which install_no_retries() bounds.
-    garmin_guard.check_retry_hooks()
+    garmin_guard.check_retry_hooks()  # ... and the places it retries a request, which install_no_retries() bounds
     # ... and upstream's login state, which the setup page's dashboard reads.
     _check_login_state_hook()
+    feature_startup.check_client_walks()  # ... and the way through upstream's wrappers to garminconnect's client
     # ... and the one place upstream moves a tool body to a worker thread, which _keep_tools_on_the_loop() undoes.
     _check_off_event_loop_hook()
     # ... and the two names of upstream's FIT reader that upstream_fit.install() bounds (security review S3).
@@ -1106,6 +1106,7 @@ def patch(garmin_auth="full"):
     _merge_checkin_effects(tool_annotations, checkin_tool_names(_FEATURES))
     courses.register_tools = register_tools
     _keep_tools_on_the_loop()
+    garmin_notices.install_readyz(_garmin_outcomes)  # /readyz names a login that expired since the start
     upstream_fit.install()  # get_activity_fit_data: 8 MB, 300,000 messages, 120,000 rows, 20 s (both modes)
     if not keyed:
         # Full mode: no Garmin request leaves with a path a caller bent (key mode's client refuses its own),
@@ -1361,8 +1362,7 @@ def _garmin_login_state():
 
 def _garmin_outcomes():
     """How the last Garmin calls ended (garmin_notices.Outcomes), for the setup page's dashboard."""
-    guard = _GUARD
-    return guard.outcomes() if guard is not None else garmin_notices.Outcomes()
+    return _GUARD.outcomes() if _GUARD is not None else garmin_notices.Outcomes()
 
 
 def _status_path(environ):
@@ -1531,20 +1531,6 @@ def _build_setup_page(config, environ):
     return page
 
 
-def _with_database_writes(instructions, allowed):
-    """`instructions` with what the app's own database keeps, whichever text main() picked."""
-    if _FEATURES.activity_feedback and "log_feedback" in allowed:
-        # ACTIVITY_FEEDBACK=on: log_feedback's activity form also keeps the activity's date, sport, band and time.
-        instructions = server_instructions.with_activity_feedback(instructions)
-    if allowed & CHECKIN_WRITE_TOOLS:
-        # CHECKIN=on: log_checkin writes the app's database; the text says so, whichever text it is.
-        instructions = server_instructions.with_checkin(instructions)
-    if _analysis_wanted(_FEATURES):
-        # ANALYSIS_STORE=on: analyze_activity keeps its numbers in the app's database; trends go to get_metric_trend.
-        instructions = server_instructions.with_analysis_store(instructions, "get_metric_trend" in allowed)
-    return instructions
-
-
 def _skills_overrides(features, allowed):
     """SKILLS on (the default from 1.4.2): {"extensions": [the MCP Skills extension]}, serving the workflow guides
     whose tools are in `allowed` (skills_server.py, docs/skills.md), and the startup line naming them. SKILLS=off:
@@ -1653,19 +1639,19 @@ def main(argv=None, local_install=False):
     # (the mode's) and, with the sign-in on, the sign-in itself.
     _AUTH = None
     _SETUP = None
-    instructions = server_instructions.INSTRUCTIONS_KEY if _KEY_MODE else server_instructions.INSTRUCTIONS
-    # PLAN_TRACKING=on: log_feedback and plan_activate write the app's database, so "No tool changes any data."
-    # is false too.
-    tracking = not _KEY_MODE and bool(plan_tracking_tools(_FEATURES))
-    if tracking:
-        instructions = getattr(server_instructions, "INSTRUCTIONS_TRACKING", instructions)
-    if _FEATURES.plan_writes and not _KEY_MODE and allowed & PLAN_WRITE_TOOLS:
-        # PLAN_WRITES=on: "No tool changes any data." is false now. The plan's workout writes leave this process
-        # only through garmin_paths' method allowlist, admitted here.
-        name = "INSTRUCTIONS_PLAN_TRACKING" if tracking else "INSTRUCTIONS_PLAN"
-        instructions = getattr(server_instructions, name, instructions)
+    writes = _FEATURES.plan_writes and not _KEY_MODE and bool(allowed & PLAN_WRITE_TOOLS)
+    if writes:
+        # The plan's workout writes leave this process only through garmin_paths' method allowlist, admitted here.
         garmin_paths.allow_plan_writes(set(garmin_paths.WRITE_PATHS))
-    instructions = _with_database_writes(instructions, allowed)
+    instructions = server_instructions.choose(
+        allowed,
+        key_mode=_KEY_MODE,
+        writes=writes,
+        tracking=not _KEY_MODE and bool(plan_tracking_tools(_FEATURES)),
+        activity_feedback=_FEATURES.activity_feedback,
+        checkin=_FEATURES.checkin,
+        analysis=_analysis_wanted(_FEATURES),
+    )
     overrides: dict[str, Any] = {
         "name": SERVER_NAME,
         "title": SERVER_TITLE,

@@ -450,7 +450,7 @@ class Pipeline(unittest.TestCase):
         every = [t["name"] for t in self.tools]
         for variant, r in self.good["requests"]:
             self.assertIn(
-                "Wednesday" if r["messages"][0]["content"] != "What did I do this week?" else "Sunday",
+                "Wednesday" if r["messages"][0]["content"] != "List my activities this week by name." else "Sunday",
                 r["system"][0]["text"].split("\n", 1)[0],
             )
             names = [t["name"] for t in r["tools"]]

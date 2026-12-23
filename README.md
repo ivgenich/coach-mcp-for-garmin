@@ -11,17 +11,17 @@ silicon. In `full` mode, first log in to Garmin once in a terminal (your email, 
 code Garmin sends):
 
 ```sh
-uvx --python 3.14 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.4 coach-garmin-login
+uvx --python 3.14 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.5 coach-garmin-login
 ```
 
 - **Claude Desktop:** open
-  [coach-mcp-for-garmin.mcpb](https://github.com/ivgenich/coach-mcp-for-garmin/releases/download/v1.4.4/coach-mcp-for-garmin.mcpb),
+  [coach-mcp-for-garmin.mcpb](https://github.com/ivgenich/coach-mcp-for-garmin/releases/download/v1.4.5/coach-mcp-for-garmin.mcpb),
   click **Install**, and fill in the Garmin mode and your time zone. Tick **Keep plans, check-ins and
   analyses on this computer** to keep those too.
 - **Claude Code:** one line (put your own time zone):
 
   ```sh
-  claude mcp add garmin-coach --scope user --env GARMIN_AUTH=full --env REPORT_TZ=Europe/London -- uvx --python 3.14 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.4 coach-garmin
+  claude mcp add garmin-coach --scope user --env GARMIN_AUTH=full --env REPORT_TZ=Europe/London -- uvx --python 3.14 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.5 coach-garmin
   ```
 
 - **On your phone and on claude.ai:** deploy your own server instead: [Quickstart](#quickstart).
@@ -63,7 +63,7 @@ the optional morning check-in. By default every tool only reads.
 Which Garmin API it uses: in `full` mode, the unofficial Garmin Connect web interface, through the
 [garminconnect](https://github.com/cyberjunky/python-garminconnect) Python library (0.3.22); in `key`
 mode, Garmin's official Personal API, through Garmin's own client,
-[garmin-connect-personal-api-python](https://github.com/garmin/connect-personal-api-python) (1.0.0).
+[garmin-connect-personal-api-python](https://github.com/garmin/connect-personal-api-python) (1.1.0).
 
 > **Read this first.** This project is not affiliated with or endorsed by Garmin. The unofficial
 > interface of `full` mode may stop working, may breach Garmin's terms of use and can get your
@@ -260,16 +260,22 @@ This is a personal project, maintained on a best-effort basis, with no SLA.
 
 ## For engineers
 
-- **Evals:** 138 cases in 11 groups (tool choice, faithfulness, safety, error texts, efficiency, key mode,
-  morning report, history search, training plans, the check-in, rule-oracle days), 291 case-variants, run Claude against a fake Garmin
+- **Evals:** 148 cases in 11 groups (tool choice, faithfulness, safety, error texts, efficiency, key mode,
+  morning report, history search, training plans, the check-in, rule-oracle days), 313 case-variants, run Claude against a fake Garmin
   world with the server's real tools. Code checks grade every trial; a Haiku judge reports on the rest, and
   each of its rubric items counts only once it agrees with hand labels ([Evals](docs/evals.md#judge-calibration)).
-  The committed baselines are graded again offline on every CI run; on 2026-11-24, over the 40 cases of
-  that day (no history or plan cases yet), Sonnet 5.5 and Opus 5.5 each passed 50 of 53 case-variants
-  ([baselines](evals/baselines/README.md); what they have shown so far: [Evals report](docs/evals-report.md)).
+  The committed baselines are graded again offline on every CI run. The last run of the whole suite, on 2026-12-06 with
+  Sonnet 5.5 on 1.2.5, passes 194 of 206 case-variants with the checks of today. No run covers all of today's cases: those added since are
+  measured in part or not at all, and part of the plan-tracking trials ran on a wrong server text
+  ([Evals report](docs/evals-report.md), [baselines](evals/baselines/README.md)). So the eval gate only reports for
+  now ([The release gate](docs/evals.md#the-release-gate)).
+  [Case study: what the evals caught](docs/evals-case-study.md): one page on a safety rule that had nothing to hold,
+  graders that were too lenient, and what the numbers cannot say.
 - **Lab:** Qwen3-1.7B with LoRA (SFT, then GRPO with the plan engine as the reward, tracked in MLflow)
   learns to turn an athlete's request into plan edits, and to work as an agent that asks before it saves.
-  Best run: 55 of 60 agent episodes, no edit applied without a yes, about $2.60 of rented GPU
+  Best run: 55 of 60 agent episodes, no edit applied without a yes, about $2.60 of rented GPU. The lab's own
+  gate still kept the earlier model: this one let 1 unsafe edit through on the 89 persona requests (the rule is 0)
+  and scored lower on the test set
   ([lab/README.md](lab/README.md), [model card](lab/MODEL_CARD.md)). Not part of the product.
 - **Supply chain:** the images are built by a tag-triggered workflow after the owner's approval, signed
   keyless with cosign, and attested with build provenance and an SBOM

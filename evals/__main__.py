@@ -27,7 +27,7 @@ import tempfile
 from datetime import datetime, timezone
 
 from evals import cost as cost_mod
-from evals import manifest, runner, tracing, variants
+from evals import manifest, runner, tracing, variants, wordings
 from evals import variants as variants_mod
 
 ROOT = runner.ROOT
@@ -189,7 +189,11 @@ def _plan(args):
         say(f"refused: unknown variant in {','.join(args.variants)}; known: {', '.join(runner.VARIANTS)}")
         return None
     try:
-        plan = select(load_cases(args.cases_dir), args.cases, args.smoke, args.variants, args.trials)
+        cases = load_cases(args.cases_dir)
+        if args.wordings:
+            plan = wordings.select(cases, args.cases, args.variants, args.trials)
+        else:
+            plan = select(cases, args.cases, args.smoke, args.variants, args.trials)
     except ValueError as e:
         say(f"refused: {e}")
         return None
@@ -202,7 +206,7 @@ def _plan(args):
 def _say_estimate(args, plan, est: dict) -> None:
     """The estimate of a run, the cases whose files raise their trials above --trials, and a warning when the
     estimate is over the cap."""
-    asked = args.trials or 1
+    asked = args.trials or (wordings.TRIALS if args.wordings else 1)
     raised: dict[int, list[str]] = {}
     for c, _, n in plan:
         if n > asked:
@@ -218,8 +222,10 @@ def _say_estimate(args, plan, est: dict) -> None:
         say(
             "by variant: " + ", ".join(f"{v} {e['trials']} trials ${e['total_usd']:.2f}" for v, e in by_variant.items())
         )
-    if args.model in cost_mod.ESTIMATED_TRIAL_USD:
-        say(f"the cost of a {args.model} trial is an estimate from its prices, not measured (evals/cost.py)")
+    if args.model not in cost_mod.TRIAL_USD:
+        say(
+            f"no run has measured {args.model} yet: its trial cost is scaled from Sonnet 5.5's by price (evals/cost.py)"
+        )
     if est["total_usd"] > args.max_usd:
         say("the estimate is over --max-usd: the run will likely stop at the cap before it ends")
 
@@ -277,6 +283,7 @@ def _config(args, run_id: str, model: str, judge_model: str, plan, est: dict, pr
         "smoke": args.smoke,
         "max_turns": runner.MAX_TURNS,
         "started": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        **({"wordings": wordings.file_sha256()} if args.wordings else {}),
         "plan": [{"case_id": c.id, "variants": vs, "trials": n} for c, vs, n in plan],
         "sdk": _sdk_version(),
         "commit": man["git"]["commit"],
@@ -608,7 +615,7 @@ def cmd_grade(args) -> int:
     grading = _grading()
     if grading is None:
         return 1
-    cases = {c.id: c for c in load_cases(cases_dir)}
+    cases = {c.id: c for c in wordings.with_wordings(load_cases(cases_dir))}
     unknown = []
     for name in sorted(os.listdir(tdir)):
         if name.endswith(".json"):
@@ -688,6 +695,11 @@ def parser() -> argparse.ArgumentParser:
     r = sub.add_parser("run", help="live run (needs ANTHROPIC_API_KEY)")
     r.add_argument("--smoke", action="store_true", help="only the smoke cases, 1 trial each")
     r.add_argument("--cases", type=_csv, help="case ids, comma separated")
+    r.add_argument(
+        "--wordings",
+        action="store_true",
+        help=f"the cases of evals/wordings.toml, as written and in other words, {wordings.TRIALS} trials each by default",
+    )
     r.add_argument("--variants", type=_csv, help=f"{','.join(runner.VARIANTS)} (default: each case's own)")
     r.add_argument(
         "--model",
@@ -752,6 +764,9 @@ def main(argv: list[str] | None = None, client_factory=None, harness=None) -> in
             args.model = default_model(args.variants)
         if args.dry_run and args.replay:
             say("refused: give --dry-run or --replay, not both")
+            return 2
+        if args.wordings and args.smoke:
+            say("refused: give --smoke or --wordings, not both")
             return 2
         if args.trials is not None and args.trials < 1:
             say("refused: --trials must be 1 or more")

@@ -5,8 +5,14 @@
 
 Prints one line per test module of the two suites scripts/ci-unittest.py runs (ext/tests/test_*.py and
 scripts/tests/test_*.py) and of the eval tests (evals/tests/test_*.py), as a path from the repository root, and on stderr what it did with each changed
-file. The change is everything that differs from the merge base of BASE (default origin/main, else main)
-and HEAD: commits, uncommitted edits and new files that git does not ignore.
+file. The change is everything that differs from the merge base of BASE and HEAD: commits, uncommitted edits
+and new files that git does not ignore. Without BASE it is the release-candidate branch HEAD comes from
+(default_bases()): the rc-* branch, here or on origin, that HEAD has the fewest commits beyond, when that is
+fewer than beyond origin/main (else main). A base nothing differs from is not taken by itself: the next one is,
+so a run without BASE never passes because it compared a branch with itself.
+
+It prints one more line, "lab", when a file of lab/ or a module of ext/ that the lab imports (also through
+other modules) changed: scripts/ci-local.sh then runs the lab's checks.
 
 A quick check before a commit, not CI: the whole set runs with scripts/ci-local.sh and on GitHub.
 
@@ -27,6 +33,8 @@ A quick check before a commit, not CI: the whole set runs with scripts/ci-local.
   <pkg>, never as its own base name (checks.py, fill.py, __init__.py are names many files share): the tests
   that load <pkg>, the tests named test_<pkg>*.py and the tests that name <pkg>.py or a path in <pkg>/. A
   package of scripts/ is also every script of scripts/ that imports it: the tests that name that script;
+- a changed scripts/<name>.py that another script of scripts/ imports (release_templates.py, which
+  release-check.py imports) is also the tests that name each importing script;
 - a file under evals/ is the eval tests (evals/tests/test_*.py, run with the evals venv) that load or name it,
   else name its folder, plus the tests of the two suites that name its file; never the folder fallback above
   (evals/tests' name "tests" would pick most of ext/tests). With no eval test found, the note says how to run
@@ -55,6 +63,8 @@ TESTS = ("ext/tests", "scripts/tests")
 EVAL_TESTS = "evals/tests"
 EVALS_HINT = "python -B -m unittest discover -s evals/tests -t . (the evals venv)"
 MODULES = ("ext", *TESTS)
+# The line that asks for the lab's checks.
+LAB = "lab"
 # The folders whose sub-folders are packages (ext/<pkg>/, scripts/<pkg>/), the test folders left out.
 PACKAGE_ROOTS = ("ext", "scripts")
 # The Timings tests: every test module of the two suites has its row in scripts/ci-unittest-timings.json.
@@ -65,18 +75,35 @@ def git(*args: str) -> str:
     return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True, check=True).stdout
 
 
+def default_bases() -> list[str]:
+    """The bases to try without BASE, nearest first: the rc-* branch HEAD has the fewest commits beyond, when that
+    is fewer than beyond main, then main. The branch checked out is no base of itself; its copy on origin is."""
+    refs = git("for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes/origin").split()
+    main = "origin/main" if "refs/remotes/origin/main" in refs else "main"
+    here = subprocess.run(
+        ["git", "-C", ROOT, "symbolic-ref", "-q", "HEAD"], capture_output=True, text=True, check=False
+    ).stdout.strip()
+
+    def beyond(ref: str) -> int:
+        return int(git("rev-list", "--count", "HEAD", f"^{ref}"))
+
+    rcs = [r for r in refs if re.match(r"refs/(?:heads|remotes/origin)/rc-", r) and r != here]
+    nearest = min(((beyond(r), r) for r in rcs), default=None)
+    if nearest is None or nearest[0] >= beyond(main):
+        return [main]
+    return [re.sub(r"^refs/(?:heads|remotes)/", "", nearest[1]), main]
+
+
 def changed_files(base: str | None) -> tuple[str, list[str], set[str]]:
     """(the merge base's short name, the changed paths, the added ones): commits since it, the working tree,
-    new files."""
+    new files. Without BASE, the first of default_bases() that something differs from."""
     if base is None:
-        base = (
-            "origin/main"
-            if subprocess.run(
-                ["git", "-C", ROOT, "rev-parse", "-q", "--verify", "origin/main"], capture_output=True, check=False
-            ).returncode
-            == 0
-            else "main"
-        )
+        found = ("", [], set())
+        for candidate in default_bases():
+            found = changed_files(candidate)
+            if found[1]:
+                break
+        return found
     point = git("merge-base", base, "HEAD").strip()
     new = git("ls-files", "-z", "--others", "--exclude-standard").split("\0")
     # --no-renames: a renamed file is its old path (gone) and its new one (added), not the new one alone.
@@ -239,6 +266,12 @@ def select(
         else:
             base, folder = os.path.basename(path), os.path.basename(os.path.dirname(path))
             hit = {t for t in tests if base in sources[t]}
+            # A module of scripts/ that another script imports (release_templates.py, by release-check.py): the
+            # tests that name that script.
+            stem = base[:-3] if base.endswith(".py") and os.path.dirname(path) == "scripts" else ""
+            for script, text in scripts.items() if stem else ():
+                if script != path and stem in loads(text, {stem}):
+                    hit |= {t for t in tests if named(os.path.basename(script), sources[t])}
             # A folder inside a folder (fixtures), not a top-level one (ext) or a module folder (ext/tests).
             if not hit and os.path.dirname(os.path.dirname(path)) and os.path.dirname(path) not in MODULES:
                 hit = {t for t in tests if named(folder, sources[t])}
@@ -261,6 +294,42 @@ def select(
         chosen.add(TIMINGS_TEST)
         notes.append(f"a test module was added or removed: {TIMINGS_TEST} (its rows in the timings file)")
     return sorted(chosen), notes
+
+
+def lab_imports(names: set[str], sources: dict[str, str], lab_sources: dict[str, str]) -> set[str]:
+    """The modules of NAMES that the lab imports: directly, or through modules of SOURCES (ext/ and the test
+    modules the lab borrows). Unlike select(), it follows every import: the bundle holds them all."""
+    texts: dict[str, list[str]] = {}
+    for path, text in sources.items():
+        name = module_name(path)
+        if name is not None:
+            texts.setdefault(name, []).append(text)
+    seen: set[str] = set()
+    todo = list(lab_sources.values())
+    while todo:
+        new = loads(todo.pop(), names) - seen
+        seen |= new
+        todo += [text for name in new for text in texts.get(name, [])]
+    return seen
+
+
+def lab_changed(changed: list[str], sources: dict[str, str], lab_sources: dict[str, str]) -> bool:
+    """A changed path is in lab/, or is (a file of) a module the lab imports, also a deleted one."""
+    names = {n for n in map(module_name, [*sources, *changed]) if n is not None}
+    seen = lab_imports(names, sources, lab_sources)
+    return any(path.startswith("lab/") or module_name(path) in seen for path in changed)
+
+
+def read_lab() -> dict[str, str]:
+    """{path: text} of the lab's Python files that git tracks or would add."""
+    found = {}
+    listed = git("ls-files", "-z", "--cached", "--others", "--exclude-standard", "lab").split("\0")
+    for path in listed:
+        full = os.path.join(ROOT, path)
+        if path.endswith(".py") and os.path.isfile(full):
+            with open(full, encoding="utf-8") as f:
+                found[path] = f.read()
+    return found
 
 
 def read_sources() -> dict[str, str]:
@@ -316,10 +385,14 @@ def main(argv: list[str]) -> int:
         detail = (getattr(e, "stderr", "") or str(e)).strip().splitlines()[-1:]
         print(f"ci-changed: git cannot name the change: {' '.join(detail)}", file=sys.stderr)
         return 2
-    chosen, notes = select(changed, read_sources(), added, read_eval_sources(), read_scripts())
+    sources = read_sources()
+    chosen, notes = select(changed, sources, added, read_eval_sources(), read_scripts())
     print(f"ci-changed: {len(changed)} changed file(s) since {base}; {len(chosen)} test module(s)", file=sys.stderr)
     for note in notes:
         print(f"  {note}", file=sys.stderr)
+    if lab_changed(changed, sources, read_lab()):
+        print("  the lab, or a module it imports, changed: its checks", file=sys.stderr)
+        chosen.append(LAB)
     print("\n".join(chosen), end="\n" if chosen else "")
     return 0
 

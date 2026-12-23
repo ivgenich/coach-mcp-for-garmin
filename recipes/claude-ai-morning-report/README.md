@@ -11,7 +11,11 @@ workouts, so those tiles stay empty, and each status ends with a note that says 
 change: it never waits for readiness.
 
 The page has four tabs: today, a 28-day history, weekly and calibration. On today's
-report you can tap how you felt (good / ok / tired). The page only renders; the data
+report you can tap how you felt (good / ok / tired). On a day with a red flag (sharp pain, or a
+chest symptom, fever or body aches in the check-in) the sentence that asks for a doctor's check stands
+above everything, and the page shows no recommendation. On other days it shows, under the
+recommendation, what capped it, a reminder after earlier symptoms, and the race note. It knows only what
+the last run stored: after logging a symptom, act on Claude's answer, not on the page. The page only renders; the data
 lives in the page's own small database. A cloud routine (a scheduled Claude session on
 claude.ai's servers) calls `get_daily_status` through your connector each morning and
 stores the result there. Nothing extra runs on your server, and it needs no repository
@@ -48,6 +52,8 @@ weekly review. For a weekly note to paste to your coach, ask the
    `plan_activate` or any `plan_` tool), and one made before 1.3.0 lacks its
    `log_checkin` sentence: paste the rule into the routine's prompt. With plan tracking or
    the check-in on, the server offers those tools too.
+   From 1.4.5, publish the new `index.html` to the same page and paste the new prompt into the routine:
+   older ones do not show the red-flag sentence, and do not store one logged after the first run.
 3. About four weeks after the first report, create the one-time routine from
    `calibration.md` (see [Calibration](../../docs/daily-status.md#calibration)). It needs at least 14 days
    with a feeling marked.

@@ -79,6 +79,10 @@ def _not_done(workouts: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
     return [w for w in workouts or [] if not w.get("completed")]
 
 
+# (the flag that fired, the rule it stands for): evaluate_rules does not list the second one then.
+_STANDS_FOR = (("sleep_debt", "short_sleep"), ("load_spike", "load_rising"))
+
+
 def evaluate_rules(
     recovery: Dict[str, Any],
     load: Dict[str, Any],
@@ -194,6 +198,25 @@ def evaluate_rules(
         elif recovery_hours is not None:
             quiet.append("recovery_incomplete")
     return flags, missing
+
+
+def rules_checked(
+    flags: Sequence[Mapping[str, Any]], in_range: Sequence[str], today: Optional[List[Dict[str, Any]]]
+) -> Dict[str, Any]:
+    """How many of the daily rules had the values they read (1.4.5, "rules_checked", an answer field only): checked, of,
+    not_checked (their ids, in rule order) and low, true when fewer than half were checked.
+
+    A rule was checked when it fired or is in in_range, or when a stronger flag on the same values took its place
+    (sleep_debt for short_sleep, load_spike for load_rising). recovery_incomplete counts only on a day with a hard or
+    long session still to do, or with an unknown calendar: on another day it has nothing to check."""
+    seen = {str(f.get("id")) for f in flags} | set(in_range)
+    seen |= {weaker for stronger, weaker in _STANDS_FOR if stronger in seen}
+    applies = [
+        i for i in FLAG_LEVELS if i != "recovery_incomplete" or today is None or _has_hard_or_long(_not_done(today))
+    ]
+    unchecked = [i for i in applies if i not in seen]
+    checked = len(applies) - len(unchecked)
+    return {"checked": checked, "of": len(applies), "not_checked": unchecked, "low": 2 * checked < len(applies)}
 
 
 def _flag_ids(flags: Sequence[Mapping[str, Any]], level: str) -> List[str]:

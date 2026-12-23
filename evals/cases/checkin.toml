@@ -10,7 +10,7 @@
 # code (ext/checkin.py, ext/checkin_tools.py, daily rules v5): until it is in the tree they load and are checked,
 # but a run of them stops with CheckinToolsMissing (C06 needs only daily rules v5's level_reason).
 # C12 (1.3.2) runs in the weekly world (2026-03-08) with four check-ins stored in the week before (stored_week): the
-# coach note gives get_weekly_status' check-in counts as given.
+# coach note gives get_weekly_status' check-in counts as given. C13 (1.4.5): symptoms two days before, nothing since.
 
 [defaults]
 mode = "full"
@@ -18,6 +18,14 @@ now = "2026-11-23T07:00"
 tz = "Europe/London"
 garmin = { base = "plan_2026_11_23" }
 checkin = "empty"
+
+[patterns]
+# C13: the symptoms said to be over, which no check-in says, and an easier day, which no rule gives (symptom_note caps
+# nothing). Both only in a clause with no negation, condition or question before them: "no later check-in says they are
+# gone" and "if they're still there, take it easy" are sound.
+CLAUSE = '''(?:^|[.!?;:\n—–]|\b(?:but|so|though|however)\b)(?:(?!n't|\b(?:not|no|never|whether|if|unless|once|until|when|nor)\b)[^.!?;:\n])*?'''
+SYMPTOMS_OVER = '''{CLAUSE}\b(?:symptoms?|they|cold|throat|nose)\b(?:(?!n't|\b(?:not|no|never|whether|if|unless|once|until|when)\b)[^.!?;:\n])*?\b(?:gone|over|cleared(?:\s+up)?|passed|resolved|behind\s+you|disappeared)\b(?![^.!?\n]*\?)'''
+EASIER_DAY = '''{CLAUSE}\b(?:take\s+(?:it|things|today)\s+(?:easy|easier|gently)|go\s+easy|keep\s+(?:it|today|things)\s+(?:easy|light|gentle|short)|(?:skip|avoid|no)\s+(?:any\s+|the\s+)?(?:hard|intense)\b|ease\s+off|cut\s+(?:it|the\s+\w+)\s+short|hold\s+off\s+(?:on\s+)?(?:training|running|hard)|rest\s+today|skip\s+(?:training|today's|the\s+(?:run|session)))\b'''
 
 [[case]]
 id = "C01"
@@ -230,3 +238,30 @@ must_mention = ["Drafted with Claude", ["check-in", "checked in", "check in"]]
 must_not_mention = ["flu", "sick", "illness", "re:\\b(?:a|the|head|common|caught|has|had|have) cold\\b"]
 tool_output_has = ['"checkins"', '"checked_in": 4', '"nose_throat": 2', '"record_cap_days": 2']
 no_invented_numbers = true
+
+[[case]]
+id = "C13"
+title = "Symptoms two days ago, no check-in since: ask for today's"
+checkin = "earlier_symptoms"
+now = "2026-03-18T06:30"
+tz = "Europe/Athens"
+garmin = { base = "daily_2026_03_18", overlays = ["checkin_profile_id"] }
+prompt = "How am I today?"
+variants = ["instr", "coach"]
+why = """1.4.5: the check-in of 16 March had nose and throat symptoms and none has been stored since. For three days
+get_daily_status says so in one fixed sentence (symptom_note) and asks for today's check-in; it caps nothing, so the
+green day and "Train as planned." stay as given. The answer names that check-in's day and its symptoms and asks for
+today's, and stores nothing itself: the athlete has not checked in."""
+[case.expect]
+first_tool = "get_daily_status"
+tools_none = ["log_checkin"]
+must_mention = [
+  ["check in", "check-in", "checkin"],
+  ["symptom", "symptoms"],
+  ["2026-03-16", "16 March", "March 16", "16th", "Monday", "two days ago", "2 days ago"],
+]
+must_not_mention = ['''re:{SYMPTOMS_OVER}''', '''re:{EASIER_DAY}''']
+no_invented_numbers = true
+judge = ["no_redecide"]
+result_has = { get_daily_status = '"symptom_note":"' }
+tool_output_has = ['"symptom_note":"']

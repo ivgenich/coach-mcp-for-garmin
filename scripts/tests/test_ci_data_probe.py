@@ -221,7 +221,7 @@ class Wiring(unittest.TestCase):
         ci = read(".github", "workflows", "ci.yml")
         job = ci[ci.index("  local-install:\n") : ci.index("  upstream-lag:\n")]
         self.assertIn("os: [ubuntu-24.04, macos-15, windows-2025]", job)
-        self.assertIn("continue-on-error: ${{ matrix.os == 'windows-2025' }}", job)
+        self.assertNotIn("continue-on-error", job)  # a failure on any of the three stops a release
         self.assertIn(
             'python -B scripts/ci-data-probe.py stdio --work "$RUNNER_TEMP/data-uvx" -- uvx --python 3.14 --from . coach-garmin',
             job,

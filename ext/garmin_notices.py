@@ -239,6 +239,43 @@ class Recorder:
                 log.warning("garmin status: the status file was not written (%s)", type(exc).__name__)
 
 
+# --- /readyz ----------------------------------------------------------------------------------------------------
+
+LOGIN_EXPIRED = {"garmin_login": "expired"}
+
+
+def login_expired(outcomes: Outcomes, since: float) -> bool:
+    """True when the last recorded Garmin outcome is a login failure after `since` (this process's start). An
+    older one, kept in the file, is no news: /readyz is "ready" only once a login worked at this start."""
+    at = outcomes.last_fail_at
+    return outcomes.failing and outcomes.last_fail_group == LOGIN and at is not None and at >= since
+
+
+def install_readyz(outcomes: Callable[[], Outcomes], clock: Callable[[], float] = time.time) -> None:
+    """Upstream's /readyz knows only the login at the start: add LOGIN_EXPIRED to its body once Garmin has refused
+    the login since. The status code stays upstream's (200): a restart would not bring the login back. Anyone may
+    read /readyz, so it says that and nothing else (no time, no other failure); upstream's own body already tells
+    everyone "failed" when the same login is refused at a start. No Garmin call, and no wait for the database (the
+    app's guard answers from its copy). Raises RuntimeError when upstream moved the function."""
+    import garmin_mcp
+
+    original = getattr(garmin_mcp, "_readiness", None)
+    if not callable(original):
+        raise RuntimeError("launch: upstream's _readiness() is gone; /readyz cannot say that the login expired")
+    original = getattr(original, "_coach_original", original)  # installed twice: never wrapped twice
+    since = clock()
+
+    def readiness(pending_client: Any) -> Any:
+        code, body = original(pending_client)
+        with contextlib.suppress(Exception):  # a probe never fails for this
+            if code == 200 and login_expired(outcomes(), since):
+                return code, {**body, **LOGIN_EXPIRED}
+        return code, body
+
+    readiness._coach_original = original  # type: ignore[attr-defined]
+    garmin_mcp._readiness = readiness
+
+
 def _when(epoch: float, now: float) -> str:
     stamp = datetime.datetime.fromtimestamp(epoch, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     age = max(0, int(now - epoch))

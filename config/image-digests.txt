@@ -33,3 +33,5 @@ ghcr.io/ivgenich/coach-mcp-for-garmin:1.4.2@sha256:322af0f588ef010bab38392f78745
 ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.4.2@sha256:4e3f162330aa70fbe219265a7a2013457f14f9fd03edd90cb26e62624eb0d463
 ghcr.io/ivgenich/coach-mcp-for-garmin:1.4.3@sha256:d5bc2d609d2c74931e064a9060ed3fac6701416eb139d6645eeee58848552e7b
 ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.4.3@sha256:ba253225824d8a1d6e7eb91a37407aa40ad7d15eeedd3a0fbae00e710eb1a849
+ghcr.io/ivgenich/coach-mcp-for-garmin:1.4.4@sha256:8174d5e5551499a7c2c663d887d1de768e3ffa5a5ad7302f3e15a5b64ea282e4
+ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.4.4@sha256:e317613c2af8da48beda663a84559a24b822fc84d061c13fc692440b70a9fb89

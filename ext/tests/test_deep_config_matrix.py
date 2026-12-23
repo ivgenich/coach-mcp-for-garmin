@@ -103,8 +103,8 @@ MAIN_DEFAULT_TOOLS = frozenset(
 # within 2,000 characters, and 1.4.1's red-flag rule that names no cause and asks for the sentence word for word,
 # with "No data:" texts read for their reason, and "never recompute or adjust results"): the switches off must keep
 # them word for word.
-MAIN_INSTRUCTIONS_SHA256 = "90619340dc9220ca38c2cd521cb49f1a2785c9f8feedd144d59eb1ebb0485d67"
-MAIN_KEYMODE_INSTRUCTIONS_DIGEST = "f0e006bc112bb585fb5b10c718d196880db2fa1374f0150aeaba0a6cbc3a2774"
+MAIN_INSTRUCTIONS_SHA256 = "d46a12ab47d89018388889913738c9f6e41e84e93f29c4d015b1e6d2049015c2"
+MAIN_KEYMODE_INSTRUCTIONS_DIGEST = "f2ff2de1b420869d9594d56e9e92e05cb85b5d254b6ce0ef2ca514aa907644a5"
 
 HISTORY_TOOLS = frozenset({"find_similar_weeks", "search_history"})
 PLAN_READ = frozenset({"plan_assess", "plan_get", "plan_preview"})
@@ -609,13 +609,16 @@ class ServedMatrix(UpstreamCase):
             stack.enter_context(mock.patch.object(key_mode, "install", lambda *a, **k: None))
             stack.enter_context(mock.patch.object(garmin_guard, "install_refresh_lock", lambda *a, **k: True))
             stack.enter_context(mock.patch.object(garmin_guard, "install_atomic_token_dump", lambda *a, **k: True))
-            # The setup threads try a fake database again until it answers (1.4.1 C2): none is started here.
+            # The setup threads try a fake database again until it answers (1.4.1 C2), and a slow name lookup keeps
+            # the retention threads past the end of the test: none is started here.
             for name in (
                 "_start_token_publisher",
                 "_start_catch_up",
                 "_start_token_cleanup",
                 "_start_checkin_setup",
                 "_start_analysis_setup",
+                "_start_checkin_retention",
+                "_start_analysis_retention",
             ):
                 stack.enter_context(mock.patch.object(launch, name, lambda *a, **k: None))
             err = stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
@@ -675,6 +678,8 @@ class ServedMatrix(UpstreamCase):
                     want = server_instructions.INSTRUCTIONS_TRACKING
                 else:
                     want = server_instructions.INSTRUCTIONS
+                if cfg["plan_tools"] and not cfg["plan_writes"] and not key:  # the plan's route (1.4.5)
+                    want = server_instructions.with_plan_tools(want, cfg["plan_tracking"], False)
                 self.assertEqual(server.instructions, want)
                 self.assertEqual(kinds, frozenset(garmin_paths.WRITE_PATHS) if cfg["plan_writes"] else frozenset())
                 if not cfg["plan_tools"]:

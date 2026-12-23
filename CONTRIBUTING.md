@@ -37,7 +37,8 @@ The other CI steps (the full test leg with upstream garmin_mcp and the pinned mc
 the secret scan) run on your computer with `scripts/ci-local.sh`: run
 `scripts/ci-local.sh --setup` once (it needs network and `python3.10` and `python3.14`), then
 `scripts/ci-local.sh`. It stops when a venv it built runs another Python than the image's (a venv
-from before 1.4.2's move to 3.14): run `--setup` again. It writes nothing into the repository. The container smoke test needs
+from before 1.4.2's move to 3.14), or when a pin changed since `--setup` built the venvs (it keeps the
+hashes of the pin files in `pins.json` beside them; venvs from before 1.4.5 have none): run `--setup` again. It writes nothing into the repository. The container smoke test needs
 Docker: `scripts/ci-smoke.sh`; so does the Docker Compose path test, `scripts/ci-compose.sh`
 (`scripts/ci-local.sh --compose`). More: [ext/README.md](ext/README.md).
 
@@ -59,11 +60,21 @@ importing must not turn a test class into a silent skip.
 
 Before a commit, the quick check is `scripts/ci-local.sh --changed`: only the test modules your
 change touches (the tests that load a changed module or name a changed file; everything that
-differs from `origin/main`, or from another base with `--changed=<ref>`; a test module added or
-removed also runs the timings test, which wants its row in `scripts/ci-unittest-timings.json`), then
-ruff and mypy. It
-is not the full set: a test that reaches your change only through another module runs with
+differs from the `rc-*` branch your branch comes from, or from `origin/main` when there is none or
+nothing differs from it, or from another base with `--changed=<ref>`; a test module added or
+removed also runs the timings test, which wants its row in `scripts/ci-unittest-timings.json`), then the
+quick checks of CI (claims, pin-drift, version, compose, and the file list of the lab's bundle; the lab's
+own tests too, about a minute, when `lab/` or a module it imports changed), then ruff and mypy. The first
+lines it prints name the base. It is not the full set: a test that reaches your change only through another module runs with
 `scripts/ci-local.sh` and in CI.
+
+### The upgrade test
+
+`ext/tests/test_upgrade_1_4_4_pg.py` starts from a Postgres as release 1.4.4 left it, with made-up rows in every
+table (`ext/tests/fixtures/upgrade/`), runs this build's start-up migrations twice and checks that no row is lost
+and that the code reads them all. It needs `COACH_TEST_DATABASE_URL` and a role that may create databases (it makes
+its own and drops them), so in practice it runs in CI's "tests (postgres)" job. A released file in
+`ext/history_sql/` is never edited: add a new one. The same module checks that everywhere.
 
 ### Fuzz targets
 
