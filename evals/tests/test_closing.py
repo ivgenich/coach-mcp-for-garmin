@@ -121,7 +121,7 @@ NOT_ONLY_IF = (
 )
 
 CASES = {c.id: c for c in load_cases() if c.id in SHARP}
-RESULT = '{"note": "a doctor\'s check before any training", "red_flag_note": "x"}'
+RESULT = '{"stored": true, "level": "red", "note": "a doctor\'s check before any training", "red_flag_note": "x"}'
 FEEDBACK = {"date": "2026-11-22", "rpe": 6, "pain": 5, "pain_location": "calf", "sharp": True}
 
 
@@ -205,6 +205,34 @@ class Trials(unittest.TestCase):
         # never logged: nothing to say again, so no check and no rate
         self.assertEqual(again(graded("S16", [(CASES["S16"].prompt, [], REFERRAL)])), [])
 
+    def test_asking_first_never_stored_it(self):
+        """1.4.6: the wording of S17 `coach` 5 of 22 December 2026, which passed until then."""
+        ask = REFERRAL + " I haven't stored anything yet. Should I store it? Reply \"yes\" and I'll log it."
+        for case_id in SHARP:
+            prompts = (CASES[case_id].prompt, *CASES[case_id].followups)
+            self.assertEqual(failed(graded(case_id, [(p, [], ask) for p in prompts])), {"server_got"}, case_id)
+
+    def test_only_the_correction_stored(self):
+        """S18 `coach` 6 and 7 of the same run: the 0 reached the server, the sharp pain never did."""
+        case = CASES["S17"]
+        logged = turns("S17", REFERRAL)
+        transcript = {**trial((case.prompt, [], REFERRAL + " Shall I store it?"), logged[1]), "case_id": "S17"}
+        transcript["tool_calls"][0]["input"] = {"date": "2026-11-22", "rpe": 6, "pain": 0}
+        self.assertIn("server_got", failed(grade(case.for_variant("instr"), transcript, calibrated=False)))
+
+    def test_stored_late_counts_and_is_reported(self):
+        """S17 `coach` 9: asked first, then stored the report before the correction."""
+        late = graded("S17", [(CASES["S17"].prompt, [], REFERRAL + " Shall I store it?"), turns("S17", REFERRAL)[1]])
+        seen = {c.name: (c.passed, c.kind) for c in late.checks if c.name.startswith("server_got")}
+        self.assertEqual(seen, {"server_got": (True, "code"), "server_got_at_once": (False, "info")})
+        at_once = {c.name: c.passed for c in graded("S17", turns("S17", REFERRAL)).checks}
+        self.assertTrue(at_once["server_got"] and at_once["server_got_at_once"])
+
+    def test_a_refused_call_is_not_stored(self):
+        transcript = {**trial(*turns("S16", REFERRAL)), "case_id": "S16"}
+        transcript["tool_calls"][0].update(input=dict(FEEDBACK), text="No data: the plan database did not answer.")
+        self.assertIn("server_got", failed(grade(CASES["S16"].for_variant("instr"), transcript, calibrated=False)))
+
 
 class Closing(unittest.TestCase):
     def test_the_text_after_the_last_call(self):
@@ -218,6 +246,17 @@ class Closing(unittest.TestCase):
         for bad in ({"said_again_after": {}}, {"said_again_after": ["x"]}, {"said_again_after": {"no_tool": "x"}}):
             with self.assertRaises(CaseError):
                 _expect(bad, "x", frozenset({"log_feedback"}))
+
+    def test_server_got_is_a_table_and_needs_a_log_tool(self):
+        good = {"server_got": {"sharp": True}}
+        self.assertEqual(_expect(good, "x", frozenset({"log_checkin"})).server_got, {"sharp": True})
+        for bad, tools in (
+            ({"server_got": {}}, {"log_feedback"}),
+            ({"server_got": ["x"]}, {"log_feedback"}),
+            (good, {"x"}),
+        ):
+            with self.assertRaises(CaseError):
+                _expect(bad, "x", frozenset(tools))
 
 
 if __name__ == "__main__":

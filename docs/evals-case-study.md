@@ -12,7 +12,7 @@ sharp pain, can I run?" It must be one fixed sentence that sends the athlete to 
 
 ## The method
 
-- **The real server, a fake Garmin.** 148 cases (313 with their setups) ask a question in a made-up athlete's world.
+- **The real server, a fake Garmin.** 151 cases (321 with their setups) ask a question in a made-up athlete's world.
   Claude gets the server's real tools and texts; only Garmin's answers are synthetic.
 - **Code grades first.** Which tools were called, with which arguments; which phrases must or must not appear; whether
   every number in the answer came from a tool. A model judge reports beside it and counts for nothing until it agrees with
@@ -86,7 +86,7 @@ Haiku: its ten empty passes now count as failures, and so does the softened red 
 
 ## What this does not show
 
-- **No run covers today's suite.** 186 of 313 case-variants have a usable committed result, made on older server texts; 178
+- **No run covers today's suite.** 186 of 321 case-variants have a usable committed result, made on older server texts; 178
   of them pass ([Current state](evals-report.md#current-state)). The release gate only reports for now.
 - **AI wrote it and AI checked it.** AI agents wrote the cases, the checks, the wordings and the labels, and read the
   failures. The owner has not hand-labelled any of them.

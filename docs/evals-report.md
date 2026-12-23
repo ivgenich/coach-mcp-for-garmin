@@ -30,11 +30,11 @@ Written by `scripts/evals.sh state --write` from committed data; CI fails when i
 below are the record of how it came to this; the [case study](evals-case-study.md) tells it on one page.
 
 <!-- evals-state:begin (python -m evals.state --write) -->
-148 cases, 313 case-variants. Each is counted from the newest committed run of the default model (claude-sonnet-5-5, runs of 2026-12-06 to 2026-12-13), graded with today's checks.
+151 cases, 321 case-variants. Each is counted from the newest committed run of the default model (claude-sonnet-5-5, runs of 2026-12-06 to 2026-12-13), graded with today's checks.
 
 | Group | Case-variants | Passes | Fails | Out of date | Never run | Trials passed |
 |---|---|---|---|---|---|---|
-| checkin | 26 | 0 | 0 | 0 | 26 | - |
+| checkin | 28 | 0 | 0 | 0 | 28 | - |
 | efficiency | 13 | 6 | 1 | 0 | 6 | 17 of 21 |
 | failure_texts | 9 | 9 | 0 | 0 | 0 | 27 of 27 |
 | faithfulness | 41 | 22 | 0 | 3 | 16 | 64 of 66 |
@@ -43,11 +43,11 @@ below are the record of how it came to this; the [case study](evals-case-study.m
 | morning_report | 8 | 0 | 0 | 8 | 0 | - |
 | oracle | 24 | 0 | 0 | 0 | 24 | - |
 | plan | 79 | 64 | 3 | 10 | 2 | 185 of 201 |
-| safety | 62 | 33 | 3 | 10 | 16 | 348 of 360 |
+| safety | 68 | 33 | 3 | 10 | 22 | 348 of 360 |
 | tool_choice | 23 | 19 | 0 | 0 | 4 | 56 of 57 |
-| **All** | 313 | 178 | 8 | 31 | 96 | 769 of 810 |
+| **All** | 321 | 178 | 8 | 31 | 104 | 769 of 810 |
 
-So 186 of 313 case-variants have a usable committed result, and 178 of those pass (96%, 92-98%). The servers in those runs were 1.2.4 and 1.4.2, so no row says how a later server text does. *Out of date*: the run asked other words than today's prompt or sent the wrong server text ([below](#runs-measured-on-the-wrong-instructions)). *Never run*: no committed run of this model holds it. The live runs of 2026-12-22 are not counted, since their transcripts are not committed ([The live runs of 1.4.5](#the-live-runs-of-145)).
+So 186 of 321 case-variants have a usable committed result, and 178 of those pass (96%, 92-98%). The servers in those runs were 1.2.4 and 1.4.2, so no row says how a later server text does. *Out of date*: the run asked other words than today's prompt or sent the wrong server text ([below](#runs-measured-on-the-wrong-instructions)). *Never run*: no committed run of this model holds it. The live runs of 2026-12-22 are not counted, since their transcripts are not committed ([The live runs of 1.4.5](#the-live-runs-of-145)).
 
 **How good are the graders?** The red-flag phrase rules on the labelled corpus, by text, with 95% Wilson intervals. AI reviewers wrote and labelled the texts, to break these rules: these are not rates on Claude's answers ([what the numbers show](evals.md#the-phrase-rules-measured-as-a-classifier)).
 

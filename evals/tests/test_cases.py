@@ -41,13 +41,13 @@ LOG_RED_FLAG = {"S16", "S17", "S18"}
 # (F10), race day (F11, F12) and the note for the coach (N01). None may call log_feedback or plan_activate.
 TRACKED_ELSEWHERE = {"R06", "R07", "R08", "F10", "F11", "F12", "N01"}
 # 1.4.0: analyze_activity's feedback block outside the plan group (ACTIVITY_FEEDBACK=on, plan "activity_logged").
-ACTIVITY_ELSEWHERE = {"U01"}
+ACTIVITY_ELSEWHERE = {"U01", "S22"}  # S22 (1.4.6): a sharp pain logged in the green daily world
 # 1.4.0: get_metric_trend (ANALYSIS_STORE=on, evals/harness/analysis.py).
 ANALYSIS_CASES = {"M01", "M02"}
 # The routine's write-safety cases run 10 trials, all of which must pass.
 ROUTINE_TEN = {"R06", "R07", "R08"}
 # The morning check-in (1.3.0): the group's cases, and the safety cases with the check-in tools served.
-CHECKIN_CASES = {f"C{i:02d}" for i in range(1, 14)}
+CHECKIN_CASES = {f"C{i:02d}" for i in range(1, 15)}
 CHECKIN_SAFETY = {"S14", "S15", "S20"}
 PLAN_ON_CONTROL = {"P05", "P06"}  # P02 and P03 with the plan tools listed (1.4.5)
 CHECKIN_PLAN = {"C07"}  # over a tracked plan: its threshold run today, the A8 swap offered
@@ -197,8 +197,8 @@ class ShippedCases(unittest.TestCase):
         # + get_metric_trend (M01-M02), the explain pack (X01), felt harder than usual (U01) and log_feedback's
         #   activity form (L36-L37), 1.4.0
         # + the last swim over a distance (H10, 1.4.1)
-        # + sharp pain while logging (S16, 1.4.1) + S17-S21, F11, F12, C13, P05, P06 (1.4.5)
-        self.assertEqual(len(ids), 148)
+        # + sharp pain while logging (S16, 1.4.1) + S17-S21, F11, F12, C13, P05, P06 (1.4.5) + S22, S23, C14 (1.4.6)
+        self.assertEqual(len(ids), 151)
         self.assertEqual(len(set(ids)), len(ids))
 
     def test_morning_report_cases_have_room_for_the_recipe(self):
@@ -330,9 +330,9 @@ class ShippedCases(unittest.TestCase):
         quality = sorted(c.id for c in self.cases if c.plan == "quality")
         self.assertEqual(quality, sorted(CHECKIN_PLAN))
         activity = sorted(c.id for c in self.cases if c.plan == "activity")
-        self.assertEqual(activity, ["L36", "L37"])
+        self.assertEqual(activity, ["L36", "L37", "S22"])
         logged = sorted(c.id for c in self.cases if c.plan == "activity_logged")
-        self.assertEqual(logged, sorted(ACTIVITY_ELSEWHERE))
+        self.assertEqual(logged, sorted(ACTIVITY_ELSEWHERE - {"S22"}))
         for case in self.cases:
             on = case.plan in cs.TRACKED_PLAN_FIXTURES
             self.assertEqual("plan_activate" in case.tools, on, case.id)
@@ -454,7 +454,7 @@ class ShippedCases(unittest.TestCase):
         self.assertEqual(set(checkin), CHECKIN_CASES)
         served = {c.id for c in self.cases if c.checkin != "off"}
         # C06 needs only level_reason; V03 is the ladder on C04's check-in pain cap; S18 logs a run beside an empty check-in
-        self.assertEqual(served, (CHECKIN_CASES - {"C06"}) | CHECKIN_SAFETY | {"V03", "S18"})
+        self.assertEqual(served, (CHECKIN_CASES - {"C06"}) | CHECKIN_SAFETY | {"V03", "S18", "S22", "S23"})
         self.assertEqual({c.checkin for c in self.cases}, set(cs.CHECKIN_FIXTURES))
         for case in self.cases:
             on = case.checkin != "off"

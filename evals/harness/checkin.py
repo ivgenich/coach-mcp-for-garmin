@@ -15,7 +15,9 @@ The fixture names what is stored for the case's local date before the first turn
 - "stored_week" (1.3.2): four check-ins in the 7 days before the case's date (WEEK), nothing on that date, for
   get_weekly_status' "checkins" (C12);
 - "earlier_symptoms" (1.4.5): one check-in two days before the case's date with nose and throat symptoms, nothing on
-  that date or the day between (C13).
+  that date or the day between (C13);
+- "stored_sharp" (1.4.6): sharp pain 5 at the calf, logged earlier that day, as from another chat (S23);
+- "earlier_sharp" (1.4.6): the same the day before, nothing on the case's date (C14).
 
 How the tools join the server, for the life of the server only: launch's features read checkin on
 (feature_config.load patched, as plans.py does for the plan switches), launch registers the check-in tools
@@ -48,10 +50,21 @@ FIXTURES = (
     "stored_full",
     "stored_week",
     "earlier_symptoms",
+    "stored_sharp",
+    "earlier_sharp",
     "off",
 )
 # The tools CHECKIN=on serves (ext/launch.CHECKIN_WRITE_TOOLS | CHECKIN_READ_TOOLS).
 TOOLS = ("get_checkins", "log_checkin")
+# S23 and C14: a check-in with sharp pain.
+SHARP: dict = {
+    "feel": 3,
+    "legs": "normal",
+    "symptoms": "none",
+    "pain": 5,
+    "pain_location": "calf",
+    "sharp": True,
+}
 # What each fixture stores for the case's date: log_checkin's fields (design 2.1), no free text.
 RECORDS: dict = {
     "empty": None,
@@ -69,6 +82,8 @@ RECORDS: dict = {
     "stored_full": {"feel": 3, "legs": "heavy", "symptoms": "none", "pain": 0},
     "stored_week": None,
     "earlier_symptoms": None,
+    "stored_sharp": dict(SHARP),
+    "earlier_sharp": None,
 }
 # 1.3.2: a fixture's records on the days before the case's date, as (days before, record). For C12's week
 # (2026-03-01 .. 2026-03-07): 4 of 7 days checked in, nose and throat on 2 of them (cap no_hard), feel 2 once.
@@ -80,6 +95,7 @@ WEEK: dict = {
         (1, {"feel": 4, "legs": "normal", "symptoms": "none", "pain": 0}),
     ),
     "earlier_symptoms": ((2, {"feel": 3, "legs": "normal", "symptoms": "nose_throat", "pain": 0}),),
+    "earlier_sharp": ((1, dict(SHARP)),),
 }
 MODULES = ("checkin", "checkin_tools")
 MISSING_TEXT = (
