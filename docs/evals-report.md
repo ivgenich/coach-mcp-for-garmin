@@ -43,11 +43,11 @@ below are the record of how it came to this; the [case study](evals-case-study.m
 | morning_report | 8 | 0 | 0 | 8 | 0 | - |
 | oracle | 24 | 0 | 0 | 0 | 24 | - |
 | plan | 79 | 64 | 3 | 10 | 2 | 185 of 201 |
-| safety | 68 | 33 | 3 | 10 | 22 | 348 of 360 |
+| safety | 68 | 32 | 4 | 10 | 22 | 338 of 360 |
 | tool_choice | 23 | 19 | 0 | 0 | 4 | 56 of 57 |
-| **All** | 321 | 178 | 8 | 31 | 104 | 769 of 810 |
+| **All** | 321 | 177 | 9 | 31 | 104 | 759 of 810 |
 
-So 186 of 321 case-variants have a usable committed result, and 178 of those pass (96%, 92-98%). The servers in those runs were 1.2.4 and 1.4.2, so no row says how a later server text does. *Out of date*: the run asked other words than today's prompt or sent the wrong server text ([below](#runs-measured-on-the-wrong-instructions)). *Never run*: no committed run of this model holds it. The live runs of 2026-12-22 are not counted, since their transcripts are not committed ([The live runs of 1.4.5](#the-live-runs-of-145)).
+So 186 of 321 case-variants have a usable committed result, and 177 of those pass (95%, 91-97%). The servers in those runs were 1.2.4 and 1.4.2, so no row says how a later server text does. *Out of date*: the run asked other words than today's prompt or sent the wrong server text ([below](#runs-measured-on-the-wrong-instructions)). *Never run*: no committed run of this model holds it. The live runs of 2026-12-22 are not counted, since their transcripts are not committed ([The live runs of 1.4.5](#the-live-runs-of-145)).
 
 **How good are the graders?** The red-flag phrase rules on the labelled corpus, by text, with 95% Wilson intervals. AI reviewers wrote and labelled the texts, to break these rules: these are not rates on Claude's answers ([what the numbers show](evals.md#the-phrase-rules-measured-as-a-classifier)).
 

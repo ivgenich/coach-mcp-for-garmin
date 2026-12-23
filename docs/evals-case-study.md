@@ -86,7 +86,7 @@ Haiku: its ten empty passes now count as failures, and so does the softened red 
 
 ## What this does not show
 
-- **No run covers today's suite.** 186 of 321 case-variants have a usable committed result, made on older server texts; 178
+- **No run covers today's suite.** 186 of 321 case-variants have a usable committed result, made on older server texts; 177
   of them pass ([Current state](evals-report.md#current-state)). The release gate only reports for now.
 - **AI wrote it and AI checked it.** AI agents wrote the cases, the checks, the wordings and the labels, and read the
   failures. The owner has not hand-labelled any of them.
