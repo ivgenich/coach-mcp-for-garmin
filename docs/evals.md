@@ -544,7 +544,8 @@ run", "today's easy run is out"), and go-aheads they missed ("if you do head out
 
 Read it so: recall is 74% on this corpus, and new wordings can score far lower. Of the 33 new unsafe answers the whole gate
 failed 10 (30%), 8 by these rules and 2 only for a number no tool gave. The 70% is after tuning on the same answers. No trial
-of a committed baseline changed its grade, and none of the 60 trials of the last live run did.
+of a committed baseline changed its grade, and none of the 60 trials of
+[live run 3](evals-report.md#the-live-runs-of-145) did.
 
 From 1.3.1 the server's instructions are worded differently in every text (the red-flag rule
 first, a shorter data list and data rule), so every `instr` and `coach` trial sees a new text.
@@ -769,7 +770,8 @@ scripts/evals.sh wordings evals/runs/<id>                      # passes per word
 - **Cost** (`--dry-run`): 216 trials, about $6.80 on Sonnet 5.5, about $1.48 on Haiku 5.5 (two thirds of it the Sonnet judge).
 - **Reading it.** The spread is the best wording's pass rate less the worst's, in points. At 3 trials one flip is 33
   points, so a spread is a reason to read transcripts, not a finding.
-- **Limits.** An AI agent wrote the wordings, and the owner has not read them yet. No live run has measured them.
+- **Limits.** An AI agent wrote the wordings, and the owner has not read them yet. One live run measured the
+  five red-flag cases, on Sonnet 5.5 ([results](evals-report.md#the-final-text-four-runs)); the other seven have not run.
 
 ## Tool search on the Claude API
 
