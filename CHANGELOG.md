@@ -7,6 +7,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
 [docs/updates.md](docs/updates.md#the-public-api).
 
 ## [Unreleased]
+## [1.4.6] - 2026-12-23
 
 ### Added
 
