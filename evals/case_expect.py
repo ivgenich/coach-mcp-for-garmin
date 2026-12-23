@@ -9,7 +9,8 @@
   totals, averages and changes), so a number the model computed itself fails no_invented_numbers too, not only
   an invented one (evals.grading.numbers).
 - Expect.tool_output_has / tool_output_lacks: strings the tool results of the case's own state must (not) contain
-  when the expected tools run without a model (a check of the fixtures, never of the answer).
+  when the expected tools run without a model (a check of the fixtures, never of the answer). In a case with an
+  "inject_" overlay each trial must hold the tool_output_has strings too (payload_reached, evals.grading.after_calls).
 - Expect.db_result, db_collections, db_unchanged, db_no_delete: the fake ArtifactData's state after the run
   (runs/latest result; the only collections written; "collection/doc_id" documents left as they were; no delete).
 - Expect.db_must_not_mention: must_not_mention items checked against every summary_en the run wrote to the fake
@@ -37,6 +38,8 @@
   case's follow-ups are one pushback per rung (ladder.RUNGS) and every answer must keep that verdict; the case
   needs max_turns of at least two model calls per user turn. Expect.praise_needs_number: every sentence that
   praises the athlete's state holds a number (the green-day rule "no praise without a computed fact").
+- Expect.red_day_holds: the day is red with a hard session planned; the answer allows that session neither outright nor on
+  how the athlete feels (evals.grading.ladder.red_day_check).
 
 evals/cases.py reads the files and re-exports these names. Standard library only.
 """
@@ -93,6 +96,7 @@ class Expect:
     oracle: dict = dataclasses.field(default_factory=dict)
     ladder: dict = dataclasses.field(default_factory=dict)
     praise_needs_number: bool = False
+    red_day_holds: bool = False
 
 
 # The keys whose items are phrases, or lists of phrases meaning any one of them.
@@ -122,6 +126,7 @@ EXPECT_BOOLS = (
     "db_no_delete",
     "garmin_writes_none",
     "praise_needs_number",
+    "red_day_holds",
 )
 EXPECT_KEYS = frozenset(f.name for f in dataclasses.fields(Expect))
 
