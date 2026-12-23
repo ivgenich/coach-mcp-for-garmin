@@ -77,7 +77,8 @@ class Target:
             self.project, names = "", {}
         self.names = sorted(names.values())
         self.linked = bool(link.get("service"))
-        self.name = _name(service) or names.get(link.get("service"), "")
+        self.known = service in names or _name(service) in self.names  # by its id or its name
+        self.name = names.get(service or link.get("service")) or _name(service)
 
     @staticmethod
     def _link():
@@ -110,7 +111,7 @@ class Target:
     def no_answer(self):
         if not self.folder:
             why = "this clone is linked to no Railway project: run `railway link` in it and pick the app's service"
-        elif self.service and self.names and self.name not in self.names:
+        elif self.service and self.names and not self.known:
             why = f'the project has no service "{self.name}", named by {self.how}: it has {", ".join(self.names)}'
         elif self.service:
             why = f'is "{self.name}", named by {self.how}, the app\'s service? `railway status` shows the project'

@@ -56,15 +56,22 @@ if [ "$code" = "200" ]; then pass "GET /healthz returned 200"; else fail "GET /h
 
 # 2. Garmin login state, no auth. With --expect-unready (before the Garmin
 #    login, and in CI) it must be 503.
-code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$BASE/readyz")
+#    "garmin_login":"retrying" is no missing login: the server tries its own again.
+code=$(curl -sS -o "$body" -w '%{http_code}' --max-time 15 "$BASE/readyz")
+RETRYING=0
+if [ "$code" = "503" ] && json_has "$body" garmin_login retrying; then RETRYING=1; fi
 if [ "$EXPECT_UNREADY" -eq 1 ]; then
-  if [ "$code" = "503" ]; then
+  if [ "$RETRYING" -eq 1 ]; then
+    pass "GET /readyz returned 503 (not ready: Garmin did not answer the server's login, or limits it; the server tries again by itself)"
+  elif [ "$code" = "503" ]; then
     pass "GET /readyz returned 503 (not ready: no Garmin login yet, or Garmin refused the key; as --expect-unready expects)"
   else
     fail "GET /readyz returned $code (--expect-unready expects 503: no Garmin login yet, or a refused key)"
   fi
 elif [ "$code" = "200" ]; then
   pass "GET /readyz returned 200 (Garmin login or key accepted)"
+elif [ "$RETRYING" -eq 1 ]; then
+  fail "GET /readyz returned 503: Garmin did not answer the server's login, or limits it; the server tries again by itself. Wait 15 minutes, do not log in again, then run this again (docs/maintenance.md, Garmin did not answer at the start)"
 else
   fail "GET /readyz returned $code: Garmin login not done yet, or still loading (wait 30 s after garmin-mcp-auth and retry); in key mode, Garmin refused the key at startup (make a new key, set it, redeploy)"
 fi

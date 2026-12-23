@@ -211,6 +211,22 @@ class DeployAll(unittest.TestCase):
         self.assertNotIn(URL, out)
         self.assertEqual(len(self.ups()), 3, "a check that fails deploys nothing again")
 
+    def test_a_deploy_during_a_rate_limit_says_wait_and_how_to_go_on(self):
+        with open(os.path.join(base.ROOT, "scripts", "test-connector.sh"), encoding="utf-8") as f:
+            real = f.read()
+        self.next_release()
+        # The real script, with a curl that answers only /readyz: 503, the login is being tried again.
+        curl = """curl() { local out= a; while [ $# -gt 0 ]; do a=$1; shift; [ "$a" = -o ] && { out=$1; shift; }; done
+  case "$a" in */readyz) echo '{"status":"failed","garmin_login":"retrying"}' >"$out"; printf 503 ;; */healthz) printf 200 ;; *) printf 000 ;; esac; }
+"""
+        self.clone.commit("scripts/test-connector.sh", real.replace("set -u\n", "set -u\n" + curl, 1))
+        rc, out = self.run_it("--not-a-release")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("from outside: FAIL: GET /readyz returned 503: Garmin did not answer the server's login", out)
+        self.assertIn("run this again", out)
+        self.assertIn("python3 scripts/deploy-all.py", out.split("To go on")[1])
+        self.assertNotIn("garmin-mcp-auth", out.split("Stopped:")[1])
+
     def redeploy(self, service, status="SUCCESS"):
         """The owner redeploys the version before from the dashboard, which no record sees."""
         with open(os.path.join(self.box, "deployments"), encoding="utf-8") as f:

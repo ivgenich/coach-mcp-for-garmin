@@ -232,6 +232,14 @@ class Backup(unittest.TestCase):
                 self.assertIn(words, out)
                 self.assertIn("Nothing was saved.", out)
 
+    def test_a_service_id_is_a_service_of_the_project(self):
+        rc, out = self.run_it("--service", "id-worker", mode="down")
+        self.assertEqual(rc, 1)
+        self.assertIn('service "worker" (named by --service)', out)
+        self.assertIn('is "worker", named by --service, the app\'s service?', out)
+        self.assertNotIn("has no service", out)
+        self.assertEqual(self.calls()[0]["args"][2], "id-worker")
+
     def test_a_backup_with_nothing_in_it_says_so(self):
         empty = {k: [] if isinstance(v, list) else v for k, v in document().items()}
         self.put(empty)

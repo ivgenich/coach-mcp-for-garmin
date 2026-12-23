@@ -99,6 +99,10 @@ TEXT_RETRYING = (
     "Garmin did not answer when the server started. The stored login is kept and the server tries again by itself, so "
     "you need not log in again. Reload this page in a few minutes."
 )
+TEXT_BLOCKED = (
+    "Garmin refused the server's request when it started, which can be a block of the server's address. The stored "
+    "login is kept and the server tries again by itself. If this lasts longer than a day, log in again below."
+)
 TEXT_CLOSED = (
     "Garmin is limiting logins for this account. This page is closed for Garmin logins until {when}. "
     "More tries now make the limit longer."
@@ -239,6 +243,8 @@ def login_status(present: bool, state: str) -> Tuple[str, str]:
         return "ok", "Garmin is connected."
     if state == "retrying":
         return "warn", TEXT_RETRYING
+    if state == "blocked":
+        return "warn", TEXT_BLOCKED
     stored = "Garmin tokens are stored, but the server has not loaded a working login"
     return "warn", stored + (" yet (it is still starting)." if state == "pending" else ". Log in again below.")
 

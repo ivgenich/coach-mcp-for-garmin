@@ -278,6 +278,16 @@ class Retry(unittest.TestCase):
                     self.wake()
                 self.pause()
                 self.assertEqual(self.guard._memory.get_cooldowns(), {}, "no rate limit is noted: Garmin named none")
+                group, text = self.tool()
+                self.assertEqual((group, lr.login_state()), (te.UNAVAILABLE, "blocked"))
+                self.assertIn("If this lasts longer than a day, the owner must sign in to Garmin again.", text)
+                self.assertNotIn("nobody has to sign in", text)
+                self.assertEqual(self.readyz(), (503, {"status": "failed", "garmin_login": "retrying"}))
+                self.garmin.api = DOWN  # the next try fails in another way: the login is not in doubt
+                self.wake()
+                self.pause()
+                self.assertIn("nobody has to sign in again", self.tool()[1])
+                self.assertEqual(lr.login_state(), "retrying")
                 self.assertNotIn("garmin-mcp-auth", self.err.getvalue())
                 self.garmin.api = OK
                 self.wake()
@@ -340,6 +350,21 @@ class Retry(unittest.TestCase):
         self.wake()
         self.ended()
         self.assertEqual(lr.login_state(), "ready")
+
+    def test_a_stored_rate_limit_no_server_can_have_set_holds_nothing(self):
+        now, pause = time.time(), gg.WORKER_PAUSE[te.RATE_LIMITED]
+        for until in (now + 10 * 365 * 86400, float("inf"), 1e300, float("nan"), now + pause + 86400):
+            with self.subTest(until):
+                self.shared({"rate_limited": until})
+                self.guard._state.state.cooldowns["rate_limited"] = until
+                self.guard.before_call(gg.TOOL)  # the tools work
+                self.store()
+                self.start()
+                self.assertEqual(self.garmin.take(), ["socialProfile", "user-settings"])
+                self.assertEqual(lr.login_state(), "ready")
+        for ahead in (0, 120):  # a real one, also from a clock two minutes ahead
+            self.shared({"rate_limited": now + pause + ahead})
+            self.assertTrue(880 + ahead < lr._held_for(self.guard) <= 900 + ahead)
 
     def test_a_start_without_a_login_is_not_held(self):
         self.shared({"rate_limited": time.time() + gg.WORKER_PAUSE[te.RATE_LIMITED]})
@@ -484,6 +509,10 @@ class Pure(unittest.TestCase):
         self.assertTrue(text.startswith("Error: Garmin Connect did not answer"))
         self.assertTrue(text.isascii() and len(text) <= 300)
         self.assertEqual(te.classify_text(text)[0], te.UNAVAILABLE)
+        te.use_start_text(True, blocked=True)
+        text = te.client_text(te.UNAVAILABLE)
+        self.assertTrue(text.isascii() and len(text) <= 300, len(text))
+        self.assertEqual(te.classify_text(text)[0], te.UNAVAILABLE)
         # The local install's login text gives the command docs/local-install.md gives.
         te.use_local_texts(True)
         with open(os.path.join(ROOT, "docs", "local-install.md"), encoding="utf-8") as f:
@@ -494,6 +523,9 @@ class Pure(unittest.TestCase):
     def test_the_setup_pages_line(self):
         self.assertEqual(setup_garmin.login_status(True, "ready"), ("ok", "Garmin is connected."))
         self.assertIn("need not log in again", setup_garmin.login_status(True, "retrying")[1])
+        self.assertIn(
+            "If this lasts longer than a day, log in again below.", setup_garmin.login_status(True, "blocked")[1]
+        )
         self.assertIn("Log in again below", setup_garmin.login_status(True, "failed")[1])
         self.assertIn("still starting", setup_garmin.login_status(True, "pending")[1])
         self.assertIn("not connected yet", setup_garmin.login_status(False, "retrying")[1])

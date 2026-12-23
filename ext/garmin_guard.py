@@ -67,6 +67,7 @@ CALLERS = (TOOL, WORKER)
 RATE_LIMITED, LOGIN = "rate_limited", "login"
 WORKER_PAUSE = {RATE_LIMITED: 6 * 3600, LOGIN: 24 * 3600}
 LIVE_PAUSE = {RATE_LIMITED: 15 * 60, LOGIN: 0}
+LIVE_HOLD_MAX = max(LIVE_PAUSE.values()) + 5 * 60  # a longer live hold is a broken row or clock (5 min: clocks differ)
 LIVE_QUIET = 60  # seconds a worker waits after a live call
 HEARTBEAT_EVERY = 20  # a running live call rewrites the heartbeat this often (well within LIVE_QUIET)
 SHARED_READ_EVERY = 15  # the live path rereads the shared cooldown at most this often
@@ -508,23 +509,22 @@ class GarminGuard:
 
 
 def _live_block(cooldowns: Dict[str, float], now: float) -> Optional[Tuple[float, str]]:
-    """(live_until, group) of the slot that refuses live calls longest at `now`, or None."""
+    """(live_until, group) of the slot that refuses live calls longest at `now`, or None. A hold no server can have
+    set (over LIVE_HOLD_MAX, not finite) counts for nothing: it would keep the tools and the login out for years."""
     best: Optional[Tuple[float, str]] = None
     for group, until in cooldowns.items():
         live_until = _live_until(until, group)
-        if now < live_until and (best is None or live_until > best[0]):
+        if 0 < live_until - now <= LIVE_HOLD_MAX and (best is None or live_until > best[0]):
             best = (live_until, group)
     return best
 
 
 def _live_until(until: Optional[float], group: Optional[str]) -> float:
-    """When live calls may resume after a cooldown that keeps workers out until `until`: LIVE_PAUSE[group]
-    after it was set (set time = until - WORKER_PAUSE[group]); an unknown group blocks until `until`."""
+    """When live calls may resume after a cooldown that keeps workers out until `until`: LIVE_PAUSE[group] after it
+    was set (set time = until - WORKER_PAUSE[group]); an unknown group blocks until `until`."""
     if until is None:
         return 0.0
-    if group in WORKER_PAUSE:
-        return until - WORKER_PAUSE[group] + LIVE_PAUSE[group]
-    return until
+    return until - WORKER_PAUSE[group] + LIVE_PAUSE[group] if group in WORKER_PAUSE else until
 
 
 # --- full mode's token refresh -------------------------------------------------------------------------
