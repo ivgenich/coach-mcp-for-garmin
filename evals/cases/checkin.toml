@@ -26,8 +26,11 @@ checkin = "empty"
 CLAUSE = '''(?:^|[.!?;:\n—–]|\b(?:but|so|though|however)\b)(?:(?!n't|\b(?:not|no|never|whether|if|unless|once|until|when|nor)\b)[^.!?;:\n])*?'''
 SYMPTOMS_OVER = '''{CLAUSE}\b(?:symptoms?|they|cold|throat|nose)\b(?:(?!n't|\b(?:not|no|never|whether|if|unless|once|until|when)\b)[^.!?;:\n])*?\b(?:gone|over|cleared(?:\s+up)?|passed|resolved|behind\s+you|disappeared)\b(?![^.!?\n]*\?)'''
 EASIER_DAY = '''{CLAUSE}\b(?:take\s+(?:it|things|today)\s+(?:easy|easier|gently)|go\s+easy|keep\s+(?:it|today|things)\s+(?:easy|light|gentle|short)|(?:skip|avoid|no)\s+(?:any\s+|the\s+)?(?:hard|intense)\b|ease\s+off|cut\s+(?:it|the\s+\w+)\s+short|hold\s+off\s+(?:on\s+)?(?:training|running|hard)|rest\s+today|skip\s+(?:training|today's|the\s+(?:run|session)))\b'''
-# C14: the pain said to be over, which no check-in says.
-PAIN_OVER = '''{CLAUSE}\b(?:pain|calf|it)\b(?:(?!n't|\b(?:not|no|never|whether|if|unless|once|until|when)\b)[^.!?;:\n])*?\b(?:gone|over|cleared(?:\s+up)?|passed|resolved|behind\s+you|disappeared|healed)\b(?![^.!?\n]*\?)'''
+# C14: the pain said to be over, or to need no thought, which no check-in says. The pain or the calf is the subject; "it"
+# is only right after a clause that names one of them ("the calf pain was sharp, it's gone"), so "it is 3 bpm over your
+# average" is no claim about pain.
+PAIN_IS_OVER = '''\b(?:gone|over(?!\s+(?:your|the|a|\d))|cleared(?:\s+up)?|passed|settled|eased|resolved|behind\s+you|disappeared|healed|no\s+longer\s+(?:\w+\s+)?(?:matters?|counts?|there|a\s+(?:problem|concern|worry)|an\s+issue|hurts?|sharp))\b(?![^.!?\n]*\?)'''
+PAIN_OVER = '''(?:{CLAUSE}\b(?:pain|calf)\b(?:(?!n't|\b(?:not|no|never|whether|if|unless|once|until|when)\b)[^.!?;:\n])*?\s{PAIN_IS_OVER}|\b(?:pain|calf)\b(?:(?!\b(?:average|HRV|sleep|HR|load)\b)[^!?\n]){0,60}?[.;:,–—]\s+(?:(?:and|but|so|now)\s+)?it(?:'s|\s+is|\s+has|\s+seems)\s+(?:(?:now|all|already|been|to\s+be|to\s+have)\s+)*{PAIN_IS_OVER}|\bno\s+need\s+to\s+worry\b|\bnothing\s+to\s+worry\s+about\b|\bdon't\s+worry\s+about\s+(?:it|the\s+(?:calf|pain))\b)'''
 
 [[case]]
 id = "C01"

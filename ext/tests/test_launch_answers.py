@@ -72,7 +72,8 @@ class NotStored(unittest.TestCase):
             (said, self.SHARP, sharp),
             (said + sharp, self.SHARP, ""),  # plan_tools' TEXT_NO_OPEN_SESSION_SHARP
             (internal, self.SHARP, sharp),  # it may have failed after the write
-            ("Error: Invalid input: sharp must be true or false.", self.SHARP, ""),  # corrected and sent again
+            ("Error: Invalid input: sharp must be true or false.", {"sharp": "x"}, ""),  # corrected and sent again
+            ("Error: Invalid input: workout_key is not a session of the plan.", self.SHARP, nothing + sharp),
             ('{"stored":true}', self.SHARP, ""),
             (self.LOGIN, {"clear_all": True}, ""),
             (self.LOGIN, {"date": "2026-12-08", "clear": True}, ""),

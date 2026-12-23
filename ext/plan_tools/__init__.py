@@ -107,6 +107,8 @@ from plan_tools.texts import (
     NOTE_HOLD as NOTE_HOLD,
     NOTE_HELD as NOTE_HELD,
     NOTE_HOLD_SHARP as NOTE_HOLD_SHARP,
+    NOTE_KEEP_PAIN as NOTE_KEEP_PAIN,
+    NOTE_KEEP_PAIN_CHECKIN as NOTE_KEEP_PAIN_CHECKIN,
     NOTE_LINKS as NOTE_LINKS,
     NOTE_NEWER as NOTE_NEWER,
     NOTE_NO_CHANGE as NOTE_NO_CHANGE,
@@ -254,6 +256,7 @@ from plan_tools.feedback import (
     feedback_day as feedback_day,
     feedback_values as feedback_values,
     NO_SESSION_DETAIL as NO_SESSION_DETAIL,
+    refused_feedback as refused_feedback,
 )
 from plan_tools.service import (
     PlanService as PlanService,

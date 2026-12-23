@@ -194,17 +194,8 @@ def clean_texts(texts, name=None):
 LOG_TOOLS = frozenset({"log_checkin", "log_feedback"})
 NOT_STORED = "Nothing was stored."
 _FAILED = ("Error: ", "No data: ")
-_BAD_INPUT = "Error: Invalid input"  # the model corrects the call and sends it again
+_BAD_INPUT = "Error: Invalid input"  # the model corrects the call and sends it again: only a red flag adds to it
 _INTERNAL = "Error: Internal server error"  # it may have failed after the write: no claim about what is stored
-
-
-def _red_flag(arguments):
-    """The sentence for what the call itself reports (sharp pain, or the check-in's rest symptoms), or None."""
-    if arguments.get("sharp") in (True, "true"):
-        return daily_status.RED_FLAG_STORED
-    if arguments.get("symptoms") == daily_status.SYMPTOMS_BELOW:
-        return daily_status.RED_FLAG_STORED_SYMPTOMS
-    return None
 
 
 def not_stored(name, arguments, result):
@@ -216,12 +207,14 @@ def not_stored(name, arguments, result):
         return result
     blocks = getattr(result, "content", None) or [None]
     text = getattr(blocks[0], "text", None)
-    if not isinstance(text, str) or not text.startswith(_FAILED) or text.startswith(_BAD_INPUT):
+    if not isinstance(text, str) or not text.startswith(_FAILED):
+        return result
+    flag = daily_status.red_flag_told(arguments)
+    if text.startswith(_BAD_INPUT) and not flag:
         return result
     said = text
     if not text.startswith(_INTERNAL) and "nothing was stored" not in text.lower():
         said += " " + NOT_STORED
-    flag = _red_flag(arguments)
     if flag and daily_status.RED_FLAG_REFERRAL_EN not in text:
         said += " " + flag
     if said == text:

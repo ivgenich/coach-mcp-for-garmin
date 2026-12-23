@@ -181,8 +181,11 @@ them: `config/enabled-tools.txt` and `GARMIN_ENABLED_TOOLS` cannot name them. No
     both hold until that day ends: a later call that day, with `pain` 0 or milder or no symptoms too, gets the
     sentence and says which of the two was logged, and so does today's `get_daily_status` (`red_flag_note`; when the
     server could not check it, `unchecked_note`).
-  - From 1.4.6 the descriptions of both tools say that a sharp or worsening pain you ask to log is stored in that same turn,
-    as you told it, after the red-flag sentence and without a read-back or a yes first; you can correct it after. A call
+  - From 1.4.6 the descriptions of both tools say that a sharp or worsening pain you ask to log, or tell Claude when it asks
+    about pain, is stored in that same turn, as you told it, after the red-flag sentence and without a read-back or a yes first.
+    Pain you only mention is not stored. "It's gone now" or "make it 0" is a correction, and the red flag holds for the day;
+    `clear` is for an entry made by mistake, and it lifts the red flag. A sharp pain with no effort number goes to
+    `log_checkin` at once when that tool is on, then Claude asks for the effort. A call
     of either tool that fails says "Nothing was stored.", with the sentence when it reported sharp pain or
     `chest_fever_aches`. An "Internal server error" does not say it, since that call may have stored the record.
   - With `ACTIVITY_FEEDBACK=on` too (from 1.4.0, off by default), by Garmin `activity_id`: one record per
@@ -243,10 +246,11 @@ With history search already on, the check-in uses its database and costs nothing
     `read_back_en`, one line to read back.
   - Corrections: `date` is empty for today or yesterday's date for a correction. A second call for the
     same day changes only the fields it gives: the answer lists `changed`, `kept` and `not_answered`.
-  - Clearing: `clear` with a date removes that day's check-in, `clear_all` every check-in.
+  - Clearing: `clear` with a date removes that day's check-in, `clear_all` every check-in. It is for an entry made by
+    mistake: it also lifts that day's red flag. A pain that is gone is a correction (`pain` 0).
 
   Its description tells Claude to read the fields back and store only after your yes; a sharp or worsening pain you ask to
-  log is stored at once instead (1.4.6), though an app with forms still shows the form. From 1.4.2, when the
+  log, or tell Claude when it asks about pain, is stored at once instead (1.4.6), though an app with forms still shows the form. From 1.4.2, when the
   app Claude runs in shows forms (it declares form elicitation on that call), the server also asks you in a
   form before it stores or removes anything: the form lists the date and the fields as numbers and fixed words,
   and only **Store it** (or **Remove it**, **Remove all**) goes ahead, for the date the form showed (a form

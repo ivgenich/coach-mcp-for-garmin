@@ -132,11 +132,11 @@ class RaceNote(Case):
         self.assertEqual(rest, {k: v for k, v in json.loads(stable(plain)).items() if k != "plan_context"})
 
     def test_a_red_flag_symptom_comes_first_and_whole(self):
-        """Race day with chest, fever or aches in the check-in: rest and the whole referral sentence, then the race note."""
+        """Race day with chest, fever or aches in the check-in: rest, the whole referral sentence and (1.4.6) no race note."""
         out = self.status(tracking([race(0)]), fake_checkin(checkin(symptoms="chest_fever_aches")), hard_today())
         self.assertEqual((out["recommendation"], out["rules_version"]), ("rest", 5))
-        text = sc.compact_json(out)
-        self.assertLess(text.index(ds.RED_FLAG_REFERRAL_EN), text.index(ds.RACE_NOTE_EN))
+        self.assertEqual(out["red_flag_note"], ds.RED_FLAG_DAY_EN["symptoms",])
+        self.assertNotIn("race_note", out)
         self.assertIn("red flag, a symptom or logged pain still comes first", ds.RACE_NOTE_EN)
 
     def test_the_text_holds_the_whole_sentence_on_top_of_the_limit(self):
@@ -260,11 +260,15 @@ class RedFlagDay(Case):
         out = self.status(tracking([race(0)], store=MarkedStore(("pain",))), text_format="markdown")
         keys = list(out)
         self.assertEqual(keys.index("red_flag_note") + 1, keys.index("level"))  # before any softer advice
-        self.assertLess(keys.index("recommendation_en"), keys.index("race_note"))
+        self.assertNotIn("race_note", keys)  # 1.4.6: nothing about racing beside it
         self.assertIn(ds.RED_FLAG_REFERRAL_EN, out["red_flag_note"])
         lines = [line for line in out["text"].split("\n") if line.startswith("- ")]
         self.assertEqual(lines[0], "- " + sc.md_escape(out["red_flag_note"]))
-        self.assertIn("- " + sc.md_escape(ds.RACE_NOTE_EN), lines)
+        self.assertNotIn(sc.md_escape(ds.RACE_NOTE_EN), out["text"])
+
+    def test_a_race_day_that_is_not_checked_keeps_its_note(self):
+        out = self.status(tracking([race(0)], store=MarkedStore(None)))
+        self.assertEqual((out["unchecked_note"], out["race_note"]["days_to"]), (ds.UNCHECKED_NOTE_EN, 0))
 
     def test_the_text_has_no_recommendation_line_under_the_sentence(self):
         marked = tracking([], store=MarkedStore(("pain",)))
@@ -285,7 +289,7 @@ class RedFlagDay(Case):
         self.assertEqual(out["text"].count(sc.md_escape(ds.RED_FLAG_REFERRAL_EN)), 1)
         lines = [line for line in out["text"].split("\n") if line.startswith("- ")]
         self.assertEqual(lines[0], "- " + sc.md_escape(ds.RED_FLAG_DAY_EN["symptoms",]))
-        self.assertIn("- " + sc.md_escape(ds.RACE_NOTE_EN), lines)
+        self.assertNotIn(sc.md_escape(ds.RACE_NOTE_EN), out["text"])
 
     def test_symptoms_corrected_later_that_day_keep_the_sentence_and_name_the_right_kind(self):
         for symptoms in ("none", "nose_throat"):

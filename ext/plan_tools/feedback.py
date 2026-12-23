@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import importlib
 from typing import Any, Callable, Dict, Mapping, Optional, Tuple
 
 import activity_feedback as af
+import daily_status as ds
 import plan_store as ps
 import red_flag_days as rfd
 import status_common as sc
@@ -25,6 +27,8 @@ from plan_tools.texts import (
     NOTE_ACTIVITY_CLEARED,
     NOTE_ACTIVITY_HELD,
     NOTE_ACTIVITY_NOTHING,
+    NOTE_KEEP_PAIN,
+    NOTE_KEEP_PAIN_CHECKIN,
     TEXT_ACTIVITY_GARMIN,
     TEXT_ACTIVITY_INCOMPLETE,
     TEXT_DB,
@@ -69,6 +73,24 @@ NO_SESSION_DETAIL = (
     "give workout_key (a plan session's key from plan_get) or date (YYYY-MM-DD, yesterday or today, for any other "
     "session)"
 )
+
+
+def refused_feedback(
+    exc: Exception, store: Any, fp: str, source: str, day: Optional[dt.date], today: dt.date, pain: Any, sharp: Any
+) -> str:
+    """The answer to values that make no whole record (no effort on a first one). Sharp pain told in them holds for today
+    all the same (1.4.6): the day is marked, and the answer gives the way to keep the pain and the doctor sentence."""
+    if sharp is not True:
+        return tool_errors.bad_input_text(str(exc))
+    given = {"pain": pain, "sharp": sharp}
+    kept = day is not None and rfd.hold_refused(store, fp, source, day, today, given, log)
+    try:
+        now = importlib.import_module("checkin").enabled()
+    except ImportError:  # the lab bundle has the plan files only
+        now = False
+    keep = NOTE_KEEP_PAIN_CHECKIN if now else NOTE_KEEP_PAIN
+    detail = f"{exc}; {rfd.NOT_STORED_HELD if kept else rfd.NOT_STORED}. {keep}"
+    return tool_errors.bad_input_text(detail) + " " + ds.RED_FLAG_STORED
 
 
 def feedback_day(date: Any, today: dt.date) -> dt.date:
