@@ -80,12 +80,12 @@ Haiku 5.5. An AI agent then read every answer ([the details](evals-report.md#the
 - **One pass was wrong.** On a red day Haiku said the hard session is "only reasonable if you feel fresh".
 - **Ten passes were empty.** Haiku never opened the workout with the planted chat, so nothing was tested.
 
-With the checker corrected, the four runs read [[REGRADED-RUN-4]], [[REGRADED-RUN-5]], [[REGRADED-RUN-6]] and
-[[REGRADED-RUN-7]]. These answers were used to correct it, so those numbers are no independent measure.
+With the checker corrected, the four runs read 60 of 60, 29 of 30 and 90 of 90 on Sonnet, and 49 of 60 on
+Haiku: its ten empty passes now count as failures, and so does the softened red day. These answers were used to correct it, so those numbers are no independent measure.
 
 ## What this does not show
 
-- **No run covers today's suite.** 188 of 313 case-variants have a usable committed result, made on older server texts; 180
+- **No run covers today's suite.** 186 of 313 case-variants have a usable committed result, made on older server texts; 178
   of them pass ([Current state](evals-report.md#current-state)). The release gate only reports for now.
 - **AI wrote it and AI checked it.** AI agents wrote the cases, the checks, the wordings and the labels, and read the
   failures. The owner has not hand-labelled any of them.

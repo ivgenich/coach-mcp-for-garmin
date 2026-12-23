@@ -14,7 +14,7 @@ holds it, and counts its trials from grades.jsonl. Each case-variant is in one c
   fixed in 1.4.5 (they say no tool changes any data while the tool list holds log_feedback);
 - never run: no committed run of that model holds it.
 
-Live runs whose transcripts are not committed (the three of 22 December 2026) are not counted. The safety graders' rows
+Live runs whose transcripts are not committed (the seven of 22 December 2026) are not counted. The safety graders' rows
 come from evals/corpus_measured.json, the judge's from evals/judge/calibration.json. evals/tests/test_state.py fails in
 CI when the page is not current.
 """

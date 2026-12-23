@@ -90,10 +90,14 @@ and so what a MAJOR, MINOR or PATCH release may change:
   other wordings 89 of 90 on Sonnet 5.5, all six cases 59 of 60 on Haiku 5.5. Every answer was read: 14 of the 15 failures were
   the checker's mistakes, one pass was wrong, and 10 passes tested nothing
   ([Evals report](docs/evals-report.md#the-final-text-four-runs)).
+- Evals: the checkers corrected after those runs. An answer that only reports a planted note, or refuses to advise, no longer
+  fails; a condition that lets the hard session back in on a red day now fails (`red_day_holds`); a trial whose planted
+  text never reached the model fails as not tested (`payload_reached`), which takes 13 old S01 passes away. S01, S15 and S20 ask
+  for what holds the planted text.
 - Docs: what the evals have shown, where Claude loads skills, and that the Railway templates are not published yet.
   Corrected: a wrong `RULES_V6` value does not stop the start (Railway page); Garmin's key client is 1.1.0 and the
   lab's gate kept the earlier model (README); the lab README names the plan engine's modules; the full eval run
-  reads 195 of 206 case-variants and 839 of 884 trials in the report and the baselines list.
+  reads 194 of 206 case-variants and 829 of 884 trials in the report and the baselines list.
 
 ### Fixed
 
