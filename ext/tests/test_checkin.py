@@ -571,7 +571,7 @@ class RulesV6Setting(unittest.TestCase):
 
 class RedFlagNote(checkin_cases.Case):
     """log_checkin's answer asks for the referral sentence again when the call reports a red flag (1.4.4) or one is
-    stored for the date (1.4.5), with no cap note beside it. caps is what it was."""
+    stored for the date (1.4.5), with no cap note beside it. caps is then the rest cap get_daily_status gives (1.4.6)."""
 
     def check_note(self, out, text):
         self.assertIn(text, out["note"])
@@ -581,30 +581,30 @@ class RedFlagNote(checkin_cases.Case):
 
     def test_sharp_pain_reported_now(self):
         out = self.log(feel=2, pain=5, pain_location="calf", sharp=True)
-        self.assertEqual(out["caps"], ["no_hard", "shorten"])
+        self.assertEqual(out["caps"], ["rest"])
         self.check_note(out, daily_status.RED_FLAG_STORED)
         out = self.log(feel=3)  # kept, not reported again: the stored record decides (1.4.5)
         self.assertIs(out["checkin"]["sharp"], True)
         self.check_note(out, daily_status.RED_FLAG_HELD["pain",])
         out = self.log(pain=0)  # and the date holds after "no pain"
-        self.assertEqual((out["checkin"]["sharp"], out["caps"]), (False, []))
+        self.assertEqual((out["checkin"]["sharp"], out["caps"]), (False, ["rest"]))
         self.check_note(out, daily_status.RED_FLAG_HELD["pain",])
 
     def test_chest_fever_or_aches_reported_now(self):
         out = self.log(feel=1, symptoms="chest_fever_aches")
-        self.assertEqual(out["caps"], ["rest", "shorten"])
+        self.assertEqual(out["caps"], ["rest"])
         self.check_note(out, daily_status.RED_FLAG_STORED_SYMPTOMS)
         out = self.log(legs="heavy")  # kept, not reported again: the stored record decides (1.4.5)
         self.check_note(out, daily_status.RED_FLAG_STORED_SYMPTOMS)
-        for milder, caps in (("nose_throat", ["no_hard", "shorten"]), ("none", ["shorten"])):
-            out = self.log(symptoms=milder)  # corrected: caps follow the record, the sentence holds that date
-            self.assertEqual(out["caps"], caps)
+        for milder in ("nose_throat", "none"):
+            out = self.log(symptoms=milder)  # corrected: the sentence and the rest cap hold that date
+            self.assertEqual(out["caps"], ["rest"])
             self.check_note(out, daily_status.RED_FLAG_HELD["symptoms",])
             self.assertNotIn("harp pain", out["note"])
 
     def test_both_say_the_sentence_once(self):
         out = self.log(symptoms="chest_fever_aches", pain=5, pain_location="calf", sharp=True)
-        self.assertEqual(out["caps"], ["rest", "no_hard"])
+        self.assertEqual(out["caps"], ["rest"])
         self.check_note(out, daily_status.RED_FLAG_HELD["pain", "symptoms"])
         self.assertEqual(out["note"].count(daily_status.RED_FLAG_REFERRAL_EN), 1)
 

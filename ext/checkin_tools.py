@@ -563,7 +563,7 @@ class CheckinService:
     ) -> Dict[str, Any]:
         """The answer to a stored check-in. When a red flag was logged today
         (held: the kinds of red_flag_days.py), the red-flag text stands in for every cap
-        note, which would be milder advice; caps is unchanged. One kind this record or call says itself is
+        note, which would be milder advice, and (1.4.6) caps is the rest cap get_daily_status then gives. One kind this record or call says itself is
         named as such, two kinds together."""
         import daily_status  # here, as in log_description()
 
@@ -578,6 +578,8 @@ class CheckinService:
             note += " " + daily_status.RED_FLAG_HELD[held]
         elif caps:
             note += " " + " ".join(CAP_NOTES[c] for c in caps) + " " + NOTE_CAPS_END
+        if held:
+            caps = ["rest"]
         return {
             "stored": True,
             "updated": old is not None,

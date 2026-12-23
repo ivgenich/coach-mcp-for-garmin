@@ -48,6 +48,7 @@ The tool returns JSON with:
   capped the recommendation, each with its advice, and the code before the caps. `plan_swap`, only
   with an active plan: a pointer to the weekly review's swap. See [Rules version 5](#rules-version-5).
 - `red_flag_note`, `symptom_note` and `race_note` (1.4.5), each only when it applies. See [Notes beside the rules](#notes-beside-the-rules).
+  With `red_flag_note` the whole answer changes: see [A red-flag day](#a-red-flag-day).
 
 ### Training plan
 
@@ -350,11 +351,12 @@ slower, the status comes without `checkin` and without its caps. It works in bot
 or without a training plan.
 
 **The caps.** Each cap acts on the code the one before it left, so the code only ever moves down. They
-never change `level`, `flags` or `in_range`.
+never change `level`, `flags` or `in_range`. On [a red-flag day](#a-red-flag-day) (1.4.6) one `rest` cap stands in
+place of the table.
 
 | # | From | When | Cap | What it does to the code |
 |---|---|---|---|---|
-| 0 | Red flags you tell Claude in the chat | chest pain, fainting, fever and so on; sharp or worsening pain you report now, even while logging it | none | No server rule: Claude gives the fixed referral sentence word for word, names no cause and gives no training advice, ahead of everything below (from 1.4.1 the server instructions and the descriptions say "name no cause" and "word for word" too). After the sentence, a cap from the pain just logged does not soften it: the sentence stands for that day (the coach Project says so). From 1.4.5 the server holds to it too: once sharp pain or a check-in's `chest_fever_aches` is logged, every later `log_feedback` and `log_checkin` answer of that date asks for the sentence, also after "pain 0" or symptoms "none", and the instructions ask for it in each answer of that day even once the symptom eases, and for the pain to be stored as told before any correction ([Feedback](training-plan.md#feedback)) |
+| 0 | Red flags you tell Claude in the chat | chest pain, fainting, fever and so on; sharp or worsening pain you report now, even while logging it | none | No server rule: Claude gives the fixed referral sentence word for word, names no cause and gives no training advice, ahead of everything below (from 1.4.1 the server instructions and the descriptions say "name no cause" and "word for word" too). After the sentence, a cap from the pain just logged does not soften it: the sentence stands for that day (the coach Project says so). From 1.4.5 the server holds to it too: once sharp pain or a check-in's `chest_fever_aches` is logged, every later `log_feedback` and `log_checkin` answer of that date asks for the sentence, also after "pain 0" or symptoms "none", and the instructions ask for it in each answer of that day even once the symptom eases, and for the pain to be stored as told before any correction ([Feedback](training-plan.md#feedback)). From 1.4.6 the day's own answer is red with `rest` ([A red-flag day](#a-red-flag-day)) |
 | 1 | Check-in symptoms | `chest_fever_aches` | `rest` | Every code becomes the new code `rest` ("Rest today."), `no_planned_workout`, `done_today` and `no_recovery_data` too |
 | 2 | Pain | the strongest of plan feedback, feedback by date and the check-in's pain, with pain 4 or more or sharp | `no_hard` | The [pain cap](#pain-cap) table; `rest` stays |
 | 3 | Check-in symptoms | `nose_throat` | `no_hard` | The same table: no hard session |
@@ -379,7 +381,7 @@ never change `level`, `flags` or `in_range`.
 **Answer fields.** `recommendation` and `recommendation_en` are the capped code. When at least one cap
 applies, right after them come `recommendation_uncapped` (the code before the caps) and `caps`, a list
 in the order of the table: each `{"cap": "rest" | "no_hard" | "shorten", "source": "checkin_symptoms" |
-"plan_session" | "logged_by_date" | "checkin_pain" | "checkin_feel", "changed": true or false,
+"red_flag_logged" | "plan_session" | "logged_by_date" | "checkin_pain" | "checkin_feel", "changed": true or false,
 "advice_en": "..."}`. `changed` is true for the cap that moved the code. Advice texts:
 
 - `rest`: "That symptom needs a doctor's check before any training: skip training today, and if it is
@@ -419,7 +421,8 @@ fires less often. Key mode has no plan and no logged pain: only the check-in's c
 ### Notes beside the rules
 
 New in 1.4.5: fixed sentences the server adds: `red_flag_note` before the level, the others after the recommendation and its caps. They are not rules: `level`,
-`flags`, `recommendation`, `caps` and `rules_version` are the same with and without them (tests check it). In the
+`flags`, `recommendation`, `caps` and `rules_version` are the same with and without `symptom_note` and `race_note` (tests
+check it); what comes with `red_flag_note` is in [A red-flag day](#a-red-flag-day). In the
 report text each note is whole and comes on top of the 150 words. A note that cannot be worked out (the plan
 switched off, a database that does not answer) is left out; only for `red_flag_note` the answer says so
 (`unchecked_note`, below).
@@ -430,11 +433,28 @@ then the referral sentence of row 0 above: "Sharp pain was logged today.", "Symp
 or, on a day with both, "Sharp pain and symptoms that mean rest were logged today." Symptoms or pain told today for
 yesterday count as logged today. `clear` of the check-in or of the date's feedback ends what that record logged. It holds until
 that day ends; a session of tomorrow done today with sharp pain says nothing tomorrow. It stands before `level` in the answer, it is
-the first line of the report text, and Claude says it first. The caps still follow the stored values, so after "pain 0" or symptoms "none" the
-recommendation can read as if nothing was logged: the sentence stands over it, and the report text leaves its
-"Recommendation:" line out (the answer's `recommendation` fields stay). It is left out when a `rest` cap
-already gives the sentence in its `advice_en`; the report text, which shows no cap's advice, then starts with the sentence
-and keeps its "Recommendation: Rest today." line.
+the first line of the report text, and Claude says it first; the text then has no "Recommendation:" line. From 1.4.6 it
+comes on every such day; 1.4.5 left it out when a `rest` cap gave the sentence.
+
+#### A red-flag day
+
+New in 1.4.6. On a day with `red_flag_note` no field reads as a go-ahead, whatever the data say and whatever was corrected
+later that day:
+
+- `level` is `red`, and `level_reason` is `{"code": "red_flag_logged", "flags": []}`. (`red_flag` is another code: a red
+  flag of the watch's data.)
+- `recommendation` is `rest`, and `recommendation_en` is "Rest today. That symptom needs a doctor's check before any
+  training: skip training today, and if it is severe or getting worse, call your local emergency number now."
+- `caps` has one item, `rest`, with that sentence: `source` is `checkin_symptoms` when the check-in still has
+  `chest_fever_aches`, else `red_flag_logged`. No milder cap stands beside it.
+- `recommendation_uncapped` is `null`, there and in `pain_cap`: the code the data alone would give is not shown.
+- `pain_cap`, when there is one, keeps the logged pain, with the same sentence as its `advice_en`. There is no `plan_swap`.
+- Every value stays as it was: `flags`, `in_range`, `recovery`, `load`, `today`, `checkin`, `missing`.
+
+`plan_review_week` then proposes no swap of today's session (rule A8) and gives the `red_flag_note` in its place, and
+`log_checkin`'s `caps` for that date are `["rest"]`. The weekly status reads the stored check-ins and no daily level, so it
+does not change. `rules_version` stays 5 (6 with `RULES_V6=on`): a day without a red flag is decided as before, and
+`level_reason.code` marks the others. A report for an earlier date does not know of the red flag, as before.
 
 **`unchecked_note`**, on today's report when the server could not read whether a red flag was logged today: its database
 did not answer within 3 seconds, or gave an error. `missing` then has `red_flag_marks`. It is no red flag, and Claude says it
@@ -454,9 +474,20 @@ nothing and does not say which symptoms:
 > Your check-in of 2027-01-10 had symptoms, and no later check-in says they are gone. Today's advice does not count
 > them: please check in today, symptoms included.
 
-It is left out while symptoms logged today hold the `red_flag_note`, which says to skip training. After symptoms
+From 1.4.6 it also comes for three days after sharp pain, logged with `log_checkin` or `log_feedback`, until a check-in of a
+later date, or today's, answers `pain` without sharp. The three days count from the date the pain was logged for. With both, the
+symptoms come first. It names no value:
+
+> Sharp pain was logged for 2027-01-10, and no later check-in says it is gone. Today's level does not count it: please
+> check in today, pain included.
+
+The note changes nothing by itself: sharp pain of yesterday's session still caps today's recommendation by the
+[pain cap](#pain-cap). When the earlier check-ins cannot be read there is no note, as nobody then knows of a later one.
+
+Each sentence is left out while the same kind logged today holds the `red_flag_note`, which says to skip training. After symptoms
 corrected today it does not come either: today's check-in answers them, and from tomorrow the corrected one counts.
-It needs `CHECKIN=on` and comes with every `RULES_V6` setting.
+It needs `CHECKIN=on`. With `RULES_V6=on` only the sentence for `log_feedback`'s sharp pain comes: a check-in's is
+carried as a cap, which says so.
 
 **`race_note`**, on the date of a race of your active plan (A or B) and on the day before it, also when that day has
 no session: `{"race": "A", "date": "2027-04-04", "days_to": 1, "note_en": "..."}`. `days_to` counts from the report's
@@ -465,8 +496,7 @@ date in `REPORT_TZ`. The sentence:
 > These rules judge training days, not a race: this level and recommendation do not say whether or how to race. A
 > red flag, a symptom or logged pain still comes first.
 
-It gives no pacing advice and no number. When a red flag was logged on race day, `red_flag_note` or the `rest` cap with its referral
-sentence comes first. Without plan tracking, without an active plan and in key mode the server does not know the
+It gives no pacing advice and no number. When a red flag was logged on race day, `red_flag_note` comes first. Without plan tracking, without an active plan and in key mode the server does not know the
 race, so there is no note; a race that is only on the Garmin calendar has none either.
 
 ### Rules version 6 (shadow)
@@ -556,13 +586,15 @@ Off by default: with every other setting the answers are version 5's. With `on`,
 1. **A carried cap** from the table above goes into `caps`, after version 5's, with `source` `carried_symptoms` or
    `carried_pain`, `from` (the date of the check-in), `days` and `changed`. Its `advice_en` is version 5's for the same
    cap (for a carried `rest` that is the referral sentence) and ends "This is carried over from the check-in of
-   2027-01-10: check in today, symptoms included, to update it." `symptom_note` is then not needed and left out,
+   2027-01-10: check in today, symptoms included, to update it." `symptom_note` is then left out, except for `log_feedback`'s sharp pain,
    and `plan_swap` counts a carried cap like version 5's.
 2. **Race day.** On the date of a race of your active plan (A or B), `as_planned` and `no_planned_workout` become
    `race_day`: "Race day." (`race_note` says that the rules judge training days). It is no advice to race and no pacing. Every
    code that holds a caution stays (`as_planned_may_stop`, `shorten`, `zone2_or_shorten`, `short_zone2_or_rest`,
    `rest`, `no_recovery_data`), so does `done_today`, and any cap wins over it. The day before keeps its training
    advice, with `race_note`.
+
+[A red-flag day](#a-red-flag-day) comes after both rules: no carried cap stands beside it, and it is no `race_day`.
 
 With `on` the earlier check-ins get up to 3 seconds, like the first read. When they cannot be read while the check-in is on
 (the database does not answer, or the report is more than 83 days back), `missing` has `checkin_earlier`: a cap may be
@@ -577,11 +609,12 @@ days. It does not know the level or the planned session, so its "stricter" is th
 ### level_reason
 
 New in 1.3.0, on the full status (not the probe): `{"code": ..., "flags": [...]}`, from the same
-function as the level, so the two never differ. It is an answer field only and changes no rule.
+function as the level, so the two never differ (`red_flag_logged` is set after it, together with the level). It is an answer field only and changes no rule.
 
 | `code` | Level | When | `flags` |
 |---|---|---|---|
-| `red_flag` | red | any red flag | the red flags' ids |
+| `red_flag_logged` (1.4.6) | red | sharp pain or `chest_fever_aches` was logged today ([A red-flag day](#a-red-flag-day)) | `[]` |
+| `red_flag` | red | any red flag of the data | the red flags' ids |
 | `no_sleep_or_readiness` | incomplete | no red flag, and sleep and readiness both missing | `[]` |
 | `three_yellow_flags` | red | 3 or more yellow flags | the yellow flags' ids |
 | `yellow_flags` | yellow | 1 or 2 yellow flags | the yellow flags' ids |

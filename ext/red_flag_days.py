@@ -18,7 +18,8 @@ red_flag_held(account, day) gives the kinds with a mark reported on `day`, whate
 this morning for yesterday's session holds today, and the hold ends when the day ends (a session of tomorrow done
 today holds nothing tomorrow). Removing a record (clear, clear_all) removes its own marks and no
 other record's. A mark is deleted MARK_DAYS after its date and its report, on the next mark, and by both stores' retention().
-No daily rule reads a mark: level, flags and recommendation never change with one.
+Since 1.4.6 a hold decides get_daily_status' level, recommendation and caps of that day (daily_status' apply_red_flag);
+no flag and no other day's answer reads a mark.
 """
 
 from __future__ import annotations

@@ -15,7 +15,7 @@ import unittest
 from unittest import mock
 
 import test_daily_status_shadow as shadow
-from test_daily_status_notes import race, tracking
+from test_daily_status_notes import assert_doctors_day, race, tracking
 from test_daily_status_support import (
     DAY,
     NEXT,
@@ -132,6 +132,24 @@ class CarriedCaps(Case):
         self.assertEqual(status["plan_swap"]["workout_key"], "20260318-run")
         self.assertEqual(ds.strongest_cap(status), "no_hard")
 
+    def test_a_red_flag_of_today_decides_over_a_carried_cap(self):
+        """Rules v6 keep their number; its carried cap, milder or older, does not stand beside the doctor's check."""
+        record = checkin(pain=6, pain_location="knee", sharp=True)
+        for earlier in ([], shadow.CHEST_2D, shadow.PAIN_1D, [day_ago(2, symptoms="nose_throat")]):
+            for races in ([], [race(0)]):
+                out = self.status(record, earlier, plans=tracking(races), client=fresh_hard())
+                assert_doctors_day(self, out)
+                self.assertEqual((out["rules_version"], len(out["caps"])), (6, 1))
+                self.assertNotIn("from", out["caps"][0])
+
+    def test_log_feedbacks_sharp_pain_is_asked_about(self):
+        """v6 carries a check-in's pain with its own advice, never log_feedback's."""
+        logged = tracking([])
+        logged.sharp_pain_days = lambda *a, **kw: [dt.date.fromisoformat(DAY) - dt.timedelta(days=2)]
+        self.assertEqual(self.status(plans=logged)["symptom_note"], ds.PAIN_NOTE_EN.format(date="2026-03-16"))
+        sharp = [day_ago(1, pain=6, pain_location="knee", sharp=True)]
+        self.assertNotIn("symptom_note", self.status(None, sharp, plans=tracking([])))
+
 
 class RaceDay(Case):
     def test_a_race_today_replaces_the_training_words(self):
@@ -157,13 +175,17 @@ class RaceDay(Case):
 
     def test_a_red_flag_on_race_day_is_rest(self):
         """In today's check-in or carried: the referral sentence first and whole, no race_day."""
-        for record, earlier in ((checkin(symptoms="chest_fever_aches"), []), (None, shadow.CHEST_2D)):
+        said = ds.RED_FLAG_DAY_EN["symptoms",]
+        for record, earlier, start in (
+            (checkin(symptoms="chest_fever_aches"), [], said),
+            (None, shadow.CHEST_2D, ds.RED_FLAG_REFERRAL_EN),
+        ):
             with self.subTest(record=record):
                 plans = tracking([race(0)])
                 out = self.status(record, earlier, plans=plans, client=fresh_hard(), text_format="markdown")
                 self.assertEqual(out["recommendation"], "rest")
                 first = next(line for line in out["text"].split("\n") if line.startswith("- "))
-                self.assertEqual(first, "- " + sc.md_escape(ds.RED_FLAG_REFERRAL_EN))
+                self.assertEqual(first, "- " + sc.md_escape(start))
                 self.assertIn(ds.RED_FLAG_REFERRAL_EN, out["caps"][0]["advice_en"])
 
     def test_it_works_with_the_check_in_off(self):

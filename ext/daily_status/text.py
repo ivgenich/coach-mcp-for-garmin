@@ -198,15 +198,18 @@ def _block_ends_txt(plan: Mapping[str, Any]) -> str:
     return f". {hint}" if isinstance(hint, str) and hint else ""
 
 
-def _pain_txt(pain: Dict[str, Any], short: bool = False) -> str:
+def _pain_txt(pain: Dict[str, Any], short: bool = False, bare: bool = False) -> str:
     """The "Pain" line: the logged pain behind the pain cap, its session (by its planned date: a session done a
     day early or late counts on the day it was done too), and the advice in short. short (compact text): the
-    pain and the advice only, so the line fits MAX_WORDS on a red day with many flags."""
+    pain and the advice only, so the line fits MAX_WORDS on a red day with many flags. bare: the pain only, on a day with
+    red_flag_note (1.4.6), whose sentence stands alone."""
     parts = [f"Pain {sc.num_txt(pain.get('pain'))}"]
     if pain.get("pain_location") and pain.get("pain_location") != "none":
         parts.append(str(pain["pain_location"]).replace("_", " "))
     if pain.get("sharp"):
         parts.append("sharp")
+    if bare:
+        return ", ".join(parts)
     if short:
         return f"{', '.join(parts)}: no hard session today; see a physiotherapist or doctor if it persists"
     if pain.get("source") == PAIN_FROM_CHECKIN:  # rules v5: the morning check-in's pain
@@ -353,7 +356,7 @@ def _daily_lines(status: Dict[str, Any], f: _Fmt, compact: int) -> Tuple[str, Li
             lines.append(("carried", f.esc(carried)))
     pain = status.get("pain_cap")
     if isinstance(pain, dict):
-        lines.append(("pain", f.esc(_pain_txt(pain, short=compact >= 1))))
+        lines.append(("pain", f.esc(_pain_txt(pain, compact >= 1, note_text(status, "red_flag_note") is not None))))
 
     # The "tomorrow" line only when tomorrow holds a hard or long workout.
     hard_tomorrow = [w for w in status.get("tomorrow") or [] if w.get("class") == "hard_or_long"]

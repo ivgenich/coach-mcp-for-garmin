@@ -51,7 +51,8 @@ class Run:
 class Health:
     """The week's health numbers. flags: weekly_status.evaluate_flags ids; today_level: daily_status' level
     today (None when not read); today_caps (v2): the kinds of daily_status' caps today (each item's "cap": rest,
-    no_hard, shorten; empty when none or not read)."""
+    no_hard, shorten; empty when none or not read). red_flag (1.4.6): a red flag was logged today, so A8 proposes nothing:
+    an easy session is a go-ahead too, and the day's answer is the doctor's check."""
 
     flags: Tuple[str, ...] = ()
     hrv_7d: Optional[float] = None
@@ -60,11 +61,14 @@ class Health:
     acwr: Optional[float] = None
     today_level: Optional[str] = None
     today_caps: Tuple[str, ...] = ()
+    red_flag: bool = False
 
 
 def a8_cap(health: Health, rules: Mapping[str, Any] = REVIEW_RULES) -> Optional[str]:
     """The strictest of today's daily caps that A8 reads (rules["daily_caps"]: rest, then no_hard), or None. A
-    shorten cap is not one: A8 keeps a session's length, which is not shortening."""
+    shorten cap is not one: A8 keeps a session's length, which is not shortening. None on a red-flag day."""
+    if health.red_flag:
+        return None
     return next((c for c in rules.get("daily_caps") or () if c in health.today_caps), None)
 
 

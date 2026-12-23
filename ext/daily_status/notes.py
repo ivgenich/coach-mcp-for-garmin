@@ -2,7 +2,8 @@
 
 red_flag_note (or unchecked_note), then symptom_note, then race_note, red_flag_note before the level, the others right after the
 recommendation and its caps. finish_status adds them
-once the cap stage has made the advice, so no note reads into a level, a flag, a cap or a recommendation, and a
+once the cap stage has made the advice, so no note reads into a level, a flag, a cap or a recommendation (since 1.4.6 the
+red flag itself does: rules.apply_red_flag, beside red_flag_note), and a
 note that cannot be worked out is left out, except that unchecked_note says so for red_flag_note. The texts are constants of consts.py: no note holds a pain, a symptom
 or a Garmin value, only a date and a race's letter.
 """
@@ -13,9 +14,9 @@ import datetime as dt
 from typing import Any, Collection, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from daily_status.consts import (
+    PAIN_NOTE_EN,
     RACE_NOTE_DAYS,
     RACE_NOTE_EN,
-    RED_FLAG_DAY_EN,
     RED_FLAG_REFERRAL_EN,
     SYMPTOM_NOTE_DAYS,
     SYMPTOM_NOTE_EN,
@@ -27,18 +28,12 @@ from daily_status.consts import (
 NOTE_KEYS = ("red_flag_note", "unchecked_note", "symptom_note", "race_note")
 
 
-def red_flag_note(
-    status: Mapping[str, Any],
-    record: Optional[Mapping[str, Any]],
-    held: Collection[str],
-) -> Optional[str]:
-    """The referral sentence for today's report when sharp pain or symptoms that mean rest were logged today: a mark
-    or a stored record says so (held, the kinds of red_flag_days.py), or, for the pain, today's check-in still does
-    (a record from before 1.4.5 has no mark; symptoms still stored are the rest cap). None when a rest
-    cap already gives the sentence (referral_said): it is said once."""
-    checked = record is not None and record.get("sharp") is True
-    kinds = tuple(k for k in ("pain", "symptoms") if k in held or (k == "pain" and checked))
-    return None if not kinds or referral_said(status) else RED_FLAG_DAY_EN[kinds]
+def red_flag_kinds(record: Optional[Mapping[str, Any]], held: Collection[str]) -> Tuple[str, ...]:
+    """The kinds of red flag logged today, () for none: a mark or a stored record says so (held, the kinds of
+    red_flag_days.py), or today's check-in still does (a record from before 1.4.5 has no mark)."""
+    answers = record or {}
+    stored = {"pain": answers.get("sharp") is True, "symptoms": answers.get("symptoms") == SYMPTOMS_BELOW}
+    return tuple(kind for kind in ("pain", "symptoms") if kind in held or stored[kind])
 
 
 def referral_said(status: Mapping[str, Any]) -> bool:
@@ -46,33 +41,67 @@ def referral_said(status: Mapping[str, Any]) -> bool:
     return any(RED_FLAG_REFERRAL_EN in str(cap.get("advice_en")) for cap in status.get("caps") or [])
 
 
-def symptom_note(
-    day: dt.date, record: Optional[Mapping[str, Any]], earlier: Any, held: Collection[str] = ()
-) -> Optional[str]:
-    """The sentence that asks for today's check-in when the latest earlier one that answered symptoms (`earlier`:
-    checkin.checkins_between's records) named a symptom group and is at most SYMPTOM_NOTE_DAYS days old, and today's
-    (`record`) has not answered them. A field left out is "not asked", never "gone". None while red_flag_note holds
-    for symptoms (`held`): it says to skip training, and this sentence that today's advice does not count them."""
-    if "symptoms" in held:
-        return None
-    if record is not None and record.get("symptoms") is not None:
-        return None
-    answered: List[Tuple[dt.date, Any]] = []
+def _latest_answer(earlier: Any, day: dt.date, field: str) -> Optional[Tuple[dt.date, Mapping[str, Any]]]:
+    """The latest of the check-ins `earlier` (checkin.checkins_between's records) before `day` that answered `field`. A
+    field left out is "not asked", never "gone"."""
+    answered: List[Tuple[dt.date, Mapping[str, Any]]] = []
     for row in earlier if isinstance(earlier, list) else []:
-        if not isinstance(row, Mapping) or row.get("symptoms") is None:
+        if not isinstance(row, Mapping) or row.get(field) is None:
             continue
         try:
             when = dt.date.fromisoformat(str(row.get("date")))
         except ValueError:
             continue
         if when < day:
-            answered.append((when, row["symptoms"]))
-    if not answered:
+            answered.append((when, row))
+    return max(answered, key=lambda item: item[0]) if answered else None
+
+
+def _symptoms_since(day: dt.date, earlier: Any) -> Optional[dt.date]:
+    """The date of the latest check-in that answered symptoms, when it named a symptom group."""
+    found = _latest_answer(earlier, day, "symptoms")
+    return found[0] if found is not None and found[1]["symptoms"] in (SYMPTOMS_ABOVE, SYMPTOMS_BELOW) else None
+
+
+def _sharp_pain_since(day: dt.date, earlier: Any, logged: Collection[dt.date], checkins: bool) -> Optional[dt.date]:
+    """The latest date sharp pain was logged for, in a check-in (`checkins`: count them) or with log_feedback (`logged`),
+    unless a later check-in answered pain without it. One of the same date does not end log_feedback's: the
+    session can have come after it."""
+    found = _latest_answer(earlier, day, "pain")
+    dates = [when for when in logged if when < day and (found is None or when >= found[0])]
+    if checkins and found is not None and found[1].get("sharp") is True:
+        dates.append(found[0])
+    return max(dates, default=None)
+
+
+def symptom_note(
+    day: dt.date,
+    record: Optional[Mapping[str, Any]],
+    earlier: Any,
+    held: Collection[str] = (),
+    logged: Collection[dt.date] = (),
+    carried: bool = False,
+) -> Optional[str]:
+    """What asks for today's check-in, for SYMPTOM_NOTE_DAYS days after symptoms or (1.4.6) sharp pain, or None: one
+    sentence for each, symptoms first. `earlier`: the check-ins of the days before (None: not known, so no note);
+    `logged`: the dates of log_feedback's sharp pain (plan_tracking.sharp_pain_days). Today's check-in (`record`)
+    ends the one it answers, and so does a kind that red_flag_note speaks of today (`held`): that one says to skip
+    training. `carried`: rules v6 is on and carries the check-ins' caps with their own advice, so only
+    log_feedback's pain is left to say."""
+    if not isinstance(earlier, list):
         return None
-    when, symptoms = max(answered, key=lambda item: item[0])
-    if symptoms not in (SYMPTOMS_ABOVE, SYMPTOMS_BELOW) or (day - when).days > SYMPTOM_NOTE_DAYS:
-        return None
-    return SYMPTOM_NOTE_EN.format(date=when.isoformat())
+    answers = record or {}
+    said = []
+    if "symptoms" not in held and answers.get("symptoms") is None and not carried:
+        said.append((SYMPTOM_NOTE_EN, _symptoms_since(day, earlier)))
+    if "pain" not in held and answers.get("pain") is None:
+        said.append((PAIN_NOTE_EN, _sharp_pain_since(day, earlier, logged, not carried)))
+    texts = [
+        text.format(date=when.isoformat())
+        for text, when in said
+        if when is not None and (day - when).days <= SYMPTOM_NOTE_DAYS
+    ]
+    return " ".join(texts) or None
 
 
 def race_note(races: Sequence[Mapping[str, Any]]) -> Optional[Dict[str, Any]]:

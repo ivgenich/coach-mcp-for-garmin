@@ -16,6 +16,7 @@ import status_common as sc
 from daily_status.consts import (
     PAIN_FROM_PLAN,
     PLAN_TIMEOUT_S,
+    SYMPTOM_NOTE_DAYS,
     log,
 )
 from daily_status.rules import (
@@ -226,6 +227,7 @@ def _daily_plan_lookup(
         Optional[Dict[str, Any]],
         Optional[Dict[str, Any]],
         Optional[Tuple[str, ...]],
+        Tuple[dt.date, ...],
     ]
 ]:
     pid = profile_id(payloads)
@@ -252,7 +254,9 @@ def _daily_plan_lookup(
     where = getattr(module, "plan_context", None)
     context = plan_context_out(where(store, account, day, state=state)) if where is not None else None
     held = _red_flags(store, account, today, zone, from_plan, pain) if day == today else ()
-    return session, ours, [s for s in sessions or [] if isinstance(s, dict)], pain, context, held
+    sharp = getattr(module, "sharp_pain_days", None) if day == today else None  # 1.4.6, for symptom_note only
+    days = sharp(store, account, day - dt.timedelta(days=SYMPTOM_NOTE_DAYS), day, state=state) if sharp else ()
+    return session, ours, [s for s in sessions or [] if isinstance(s, dict)], pain, context, held, tuple(days)
 
 
 def _red_flags(
@@ -303,7 +307,8 @@ class PlanFacts(NamedTuple):
     own hard or long session is still to do today, and the workout_key of today's session the weekly review's A8
     can ease (the A8 pointer; None on another day's report). races: the active plan's races from the report's
     date on (plan_context's, also on a day without a session), which only race_note reads. red_flag: on today's report the kinds of
-    red flag logged today (_red_flags; None: not known), which only the notes read."""
+    red flag logged today (_red_flags; None: not known), which the notes and apply_red_flag read. sharp_days: on
+    today's report the dates of the last days log_feedback's sharp pain is for, which only symptom_note reads."""
 
     pain: Optional[Dict[str, Any]]
     planned: Optional[List[Dict[str, Any]]]
@@ -311,6 +316,7 @@ class PlanFacts(NamedTuple):
     swap_key: Optional[str]
     races: Sequence[Mapping[str, Any]] = ()
     red_flag: Optional[Tuple[str, ...]] = ()
+    sharp_days: Tuple[dt.date, ...] = ()
 
 
 def plan_hard_key(
@@ -377,7 +383,7 @@ async def add_plan(
     )
     if found is None:
         return PlanFacts(None, None, False, None, red_flag=None)  # not known
-    session, ours, sessions, pain, context, held = found
+    session, ours, sessions, pain, context, held, sharp_days = found
     status["plan"] = session
     if session is not None and context is not None:
         # 1.2.4: where today sits in the plan, and whether the pain cap applies today; never read by the rules
@@ -402,4 +408,4 @@ async def add_plan(
     # the A8 pointer: only a session the review's A8 can ease, and only on today's report (A8 acts on today only)
     swap = plan_swap_key(sessions, done, a8_swappable()) if day == today else None
     races = context["races"] if context is not None else ()
-    return PlanFacts(pain, planned, hard is not None, swap, races, held)
+    return PlanFacts(pain, planned, hard is not None, swap, races, held, sharp_days)
