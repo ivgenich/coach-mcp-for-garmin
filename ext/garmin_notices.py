@@ -242,6 +242,7 @@ class Recorder:
 # --- /readyz ----------------------------------------------------------------------------------------------------
 
 LOGIN_EXPIRED = {"garmin_login": "expired"}
+LOGIN_RETRYING = {"garmin_login": "retrying"}
 
 
 def login_expired(outcomes: Outcomes, since: float) -> bool:
@@ -251,11 +252,16 @@ def login_expired(outcomes: Outcomes, since: float) -> bool:
     return outcomes.failing and outcomes.last_fail_group == LOGIN and at is not None and at >= since
 
 
-def install_readyz(outcomes: Callable[[], Outcomes], clock: Callable[[], float] = time.time) -> None:
+def install_readyz(
+    outcomes: Callable[[], Outcomes],
+    clock: Callable[[], float] = time.time,
+    retrying: Callable[[], bool] = lambda: False,
+) -> None:
     """Upstream's /readyz knows only the login at the start: add LOGIN_EXPIRED to its body once Garmin has refused
     the login since. The status code stays upstream's (200): a restart would not bring the login back. Anyone may
     read /readyz, so it says that and nothing else (no time, no other failure); upstream's own body already tells
-    everyone "failed" when the same login is refused at a start. No Garmin call, and no wait for the database (the
+    everyone "failed" when the same login is refused at a start. While the login at the start got no answer and is tried
+    again (`retrying`, login_retry.py), the 503 "failed" says LOGIN_RETRYING too: nobody has to sign in. No Garmin call, and no wait for the database (the
     app's guard answers from its copy). Raises RuntimeError when upstream moved the function."""
     import garmin_mcp
 
@@ -270,6 +276,8 @@ def install_readyz(outcomes: Callable[[], Outcomes], clock: Callable[[], float] 
         with contextlib.suppress(Exception):  # a probe never fails for this
             if code == 200 and login_expired(outcomes(), since):
                 return code, {**body, **LOGIN_EXPIRED}
+            if code == 503 and body.get("status") == "failed" and retrying():
+                return code, {**body, **LOGIN_RETRYING}
         return code, body
 
     readiness._coach_original = original  # type: ignore[attr-defined]

@@ -2,6 +2,7 @@
 classify_exception() for an exception."""
 
 import re
+from typing import Any
 
 import text_hygiene
 
@@ -265,7 +266,7 @@ def _text_status(prepared):
     return int(next(g for g in m.groups() if g)) if m else None
 
 
-def _response_status(chain):
+def _response_status(chain: Any) -> Any:
     """The HTTP status of the answer an exception of the chain carries (requests' and garminconnect's
     `response.status_code`, or a `status_code` of its own), outermost first; None when none does."""
     for link in chain:
@@ -337,7 +338,7 @@ def classify_text(text) -> tuple:
 # --- exceptions --------------------------------------------------------------------------------------
 
 
-def _chain(exc):
+def _chain(exc: Any) -> list[BaseException]:
     """exc, then each __cause__ (else __context__ when not suppressed); at most 6 links, stops on a repeat."""
     chain: list[BaseException] = []
     seen = set()
@@ -357,7 +358,7 @@ def _mro(exc):
     return mro if isinstance(mro, tuple) else ()
 
 
-def _named(exc, name):
+def _named(exc: Any, name: str) -> bool:
     return any(_attr(cls, "__name__") == name for cls in _mro(exc))
 
 

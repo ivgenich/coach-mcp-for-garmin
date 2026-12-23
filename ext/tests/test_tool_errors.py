@@ -1643,7 +1643,7 @@ class LocalClientText(unittest.TestCase):
 
     def test_texts(self):
         full, key = te.client_text(te.LOGIN), te.client_text(te.LOGIN, key_mode=True)
-        self.assertIn("run coach-garmin-login in a terminal", full)
+        self.assertTrue(full.endswith(" coach-garmin-login"), full)
         self.assertIn("this server's settings in Claude", key)
         for text in (full, key):
             self.assertTrue(text.isascii() and text.isprintable())

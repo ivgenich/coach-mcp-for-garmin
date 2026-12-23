@@ -1718,7 +1718,7 @@ do_check() {
 				if [[ $code == 200 ]]; then
 					info "/readyz: 200, ready"
 				elif [[ $code == 503 && $auth == full ]]; then
-					problem "/readyz: 503: no Garmin login yet (or it is still loading)." "docker compose exec app garmin-mcp-auth --token-path /data/tokens, then wait 30 seconds."
+					problem "/readyz: 503: no Garmin login yet, or it is still loading, or Garmin did not answer (docker compose logs app then says 'garmin login: ... tried again')." "docker compose exec app garmin-mcp-auth --token-path /data/tokens, then wait 30 seconds."
 				elif [[ $code == 503 ]]; then
 					problem "/readyz: 503: Garmin refused the key." "Make a new key (docs/maintenance.md, Renew the Garmin key)."
 				else

@@ -492,16 +492,8 @@ def _garmin_section(page: SetupPage, session: Mapping[str, Any]) -> str:
     csrf = _csrf(page, session)
     present = setup_garmin.tokens_present(login.token_path)
     state = page.login_state()
-    if present and state == "ready":
-        status = '<p class="ok">Garmin is connected.</p>'
-    elif present:
-        status = (
-            '<p class="warn">Garmin tokens are stored, but the server has not loaded a working login'
-            + (" yet (it is still starting)." if state == "pending" else ". Log in again below.")
-            + "</p>"
-        )
-    else:
-        status = '<p class="warn">Garmin is not connected yet. Log in below.</p>'
+    css, text = setup_garmin.login_status(present, state)
+    status = f'<p class="{css}">{html.escape(text)}</p>'
     written = setup_garmin.token_time(login.token_path)
     if written is not None:
         day = datetime.datetime.fromtimestamp(written, datetime.timezone.utc).date()

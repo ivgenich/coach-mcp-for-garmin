@@ -95,6 +95,10 @@ TEXT_BUSY_OTHER = (
     "to Garmin. That login ends ten minutes after its password; then log in with the form below. "
     "To end it now, press Sign out everywhere and sign in again."
 )
+TEXT_RETRYING = (
+    "Garmin did not answer when the server started. The stored login is kept and the server tries again by itself, so "
+    "you need not log in again. Reload this page in a few minutes."
+)
 TEXT_CLOSED = (
     "Garmin is limiting logins for this account. This page is closed for Garmin logins until {when}. "
     "More tries now make the limit longer."
@@ -225,6 +229,18 @@ def tokens_present(token_path: str) -> bool:
         return os.path.exists(token_path)
     except OSError:
         return False
+
+
+def login_status(present: bool, state: str) -> Tuple[str, str]:
+    """(CSS class, text) of the dashboard's login line: `present` is tokens_present(), `state` login_retry's."""
+    if not present:
+        return "warn", "Garmin is not connected yet. Log in below."
+    if state == "ready":
+        return "ok", "Garmin is connected."
+    if state == "retrying":
+        return "warn", TEXT_RETRYING
+    stored = "Garmin tokens are stored, but the server has not loaded a working login"
+    return "warn", stored + (" yet (it is still starting)." if state == "pending" else ". Log in again below.")
 
 
 def token_time(token_path: str) -> Optional[float]:

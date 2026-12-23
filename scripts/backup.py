@@ -11,8 +11,9 @@ way is refused, never kept (ext/export_file.py). A backup is checked as the impo
 
 The file is what deploy.sh saves before a deploy: one JSON line, mode 600, plans-<UTC time>.json in
 ~/.local/state/coach-mcp/exports (DEPLOY_EXPORT_DIR or --dir changes the folder; never one inside this clone). It holds
-health numbers: it is never printed, only counted. DEPLOY_SERVICE or --service names the app's service (default
-coach-mcp-for-garmin). For the restore drill, BACKUP_DATABASE_URL points both commands at another database than the
+health numbers: it is never printed, only counted. It asks the service this clone is linked to
+(`railway status` names it); --service or DEPLOY_SERVICE names another one.
+For the restore drill, BACKUP_DATABASE_URL points both commands at another database than the
 server's own (docs/maintenance.md#restore-drill-about-45-minutes); its address goes to the server on stdin, never on a
 command line.
 
@@ -65,7 +66,7 @@ def server(service, *args, text=None):
         text = url.strip() + "\n" + text
     try:
         done = subprocess.run(
-            ["railway", "ssh", "--service", service, "--", *remote],
+            ["railway", "ssh", *(["--service", service] if service else []), "--", *remote],
             input=text.encode("ascii"),
             env={k: v for k, v in os.environ.items() if k != "BACKUP_DATABASE_URL"},
             capture_output=True,
@@ -84,7 +85,10 @@ def said(messages, otherwise):
     return messages[-1] if messages else otherwise
 
 
-NO_ANSWER = "railway ssh gave no answer of the server (try `railway ssh --service <name>` by hand)"
+NO_ANSWER = (
+    "railway ssh gave no answer of the server (`railway status` names the linked service; when that is not the app, "
+    "add --service <name>)"
+)
 
 
 def fetch(service):
@@ -169,7 +173,8 @@ def main(argv=None):
     state = os.environ.get("XDG_STATE_HOME") or "~/.local/state"
     folder = os.environ.get("DEPLOY_EXPORT_DIR") or f"{state}/coach-mcp/exports"
     parser.add_argument("--dir", default=folder, help="the folder to keep a backup in")
-    parser.add_argument("--service", default=os.environ.get("DEPLOY_SERVICE") or "coach-mcp-for-garmin")
+    service = os.environ.get("DEPLOY_SERVICE") or ""  # empty: the service this clone is linked to
+    parser.add_argument("--service", default=service, help="the app's service (default: the linked one)")
     sub = parser.add_subparsers(dest="command")
     one = sub.add_parser("save", help="save a backup (the default)")
     one.add_argument("--dir", default=argparse.SUPPRESS, help="the folder to keep it in")

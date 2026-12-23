@@ -164,7 +164,7 @@ class Backup(unittest.TestCase):
         with open(path, encoding="utf-8") as f:
             self.assertEqual(json.load(f), document())
         call = self.calls()[0]
-        self.assertEqual(call["args"][:4], ["ssh", "--service", "coach-mcp-for-garmin", "--"])
+        self.assertEqual(call["args"][:2], ["ssh", "--"], "no name: the CLI takes the service the clone is linked to")
         self.assertEqual(os.path.realpath(call["cwd"]), os.path.realpath(ROOT), "the clone's own link")
         rc, out = self.run_it("restore", path)
         self.assertEqual((rc, out), (0, "plans import: added plans 1 of 1, checkins 1 of 1\n"))
@@ -253,8 +253,10 @@ class Backup(unittest.TestCase):
         with open(os.path.join(self.box, "address"), encoding="utf-8") as f:
             self.assertEqual(f.read(), SECRET + "\n")
         self.assertEqual(self.calls()[0]["args"][2], "app2")
+        self.assertEqual(self.run_it(DEPLOY_SERVICE="app3")[0], 0)
+        self.assertEqual(self.calls()[-1]["args"][:4], ["ssh", "--service", "app3", "--"])
         rc, out = self.run_it(BACKUP_DATABASE_URL=" ")
-        self.assertEqual((rc, len(self.calls())), (1, 2), "an address that was not found never means the live database")
+        self.assertEqual((rc, len(self.calls())), (1, 3), "an address that was not found never means the live database")
         self.assertIn("set but empty", out)
 
     def test_a_folder_inside_the_clone_is_refused(self):

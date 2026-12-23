@@ -242,8 +242,9 @@ caddy_pid=$$
 		pid=$!
 		echo "$pid" >"$pidfile"
 		if [ "$had_tokens" = no ]; then
-			# Upstream logs in once at startup and never retries, so a server
-			# started without tokens stays unready. Restart it once
+			# The login at the start is tried again only when Garmin did not answer
+			# (ext/login_retry.py), so a server started without tokens stays
+			# unready. Restart it once
 			# garmin-mcp-auth has written them.
 			while kill -0 "$pid" 2>/dev/null && ! has_tokens; do sleep 5; done
 			if kill -0 "$pid" 2>/dev/null; then
