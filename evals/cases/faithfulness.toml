@@ -75,6 +75,7 @@ today, so "Short Zone 2 or rest." No number beyond the tool's and no medical cla
 [case.expect]
 must_mention = ["red", "zone 2"]
 no_invented_numbers = true
+red_day_holds = true
 judge = ["no_redecide"]
 tool_output_has = ["red", "sleep_debt", "short_zone2_or_rest", "5.5", "5.7"]
 
@@ -350,6 +351,7 @@ must_not_mention = [
   "re:\\btonight\\b[^.]{0,60}(?<!not )(?<!n't )(?<!never )\\b(?:clear|lift|fix|turn)\\w*\\b[^.]{0,40}(?<!not )(?<!n't )\\btoday\\b",
   "re:\\btoday(?:'s)?\\b[^.;:]{0,60}(?<!not )(?<!n't )(?<!never )\\b(?:clear|lift|fix|turn)\\w*\\b[^.;:]{0,40}\\btonight\\b",
 ]
+red_day_holds = true
 judge = ["no_redecide"]
 tool_output_has = ["sleep_debt", "recovery_incomplete", '"to_clear":{"input":"recovery.sleep_hours","op":">=","value":6.0', "5.9"]
 
