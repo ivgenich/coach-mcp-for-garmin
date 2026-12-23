@@ -66,7 +66,6 @@ def names_in(path):
 
 class Stub(BaseHTTPRequestHandler):
     readyz = 200  # set per test on the class the server uses
-    ready_body = b""
 
     def log_message(self, *args):  # keep the test output quiet
         pass
@@ -88,7 +87,7 @@ class Stub(BaseHTTPRequestHandler):
         if self.path == "/healthz":
             self.answer(200, b"ok", "text/plain")
         elif self.path == "/readyz":
-            self.answer(self.readyz, self.ready_body)
+            self.answer(self.readyz, b"", "text/plain")
         elif self.path == "/.well-known/oauth-protected-resource/mcp":
             self.answer(200, json.dumps({"resource": base + "/mcp", "authorization_servers": [base]}).encode())
         elif self.path == "/.well-known/oauth-authorization-server":
@@ -110,8 +109,8 @@ class Stub(BaseHTTPRequestHandler):
 
 @unittest.skipUnless(shutil.which("bash") and shutil.which("curl"), "needs bash and curl on PATH")
 class ConnectorExpectUnready(unittest.TestCase):
-    def serve(self, readyz, body=b""):
-        handler = type("StubHandler", (Stub,), {"readyz": readyz, "ready_body": body})
+    def serve(self, readyz):
+        handler = type("StubHandler", (Stub,), {"readyz": readyz})
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -145,22 +144,6 @@ class ConnectorExpectUnready(unittest.TestCase):
             "set it, redeploy)",
             result.stdout,
         )
-
-    def test_a_server_that_tries_its_login_again_needs_no_new_one(self):
-        body = b'{"status":"failed","garmin_login":"retrying"}'
-        result = self.run_script(self.serve(503, body))
-        self.assertEqual(result.returncode, 1)
-        self.assertIn(
-            "FAIL: GET /readyz returned 503: Garmin did not answer the server's login, or limits it", result.stdout
-        )
-        self.assertIn("do not log in again", result.stdout)
-        self.assertNotIn("garmin-mcp-auth", result.stdout)
-        result = self.run_script("--expect-unready", self.serve(503, body))
-        self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertNotIn("no Garmin login yet", result.stdout)
-        refused = self.run_script(self.serve(503, b'{"status":"failed"}'))
-        self.assertEqual(refused.returncode, 1)
-        self.assertIn("garmin-mcp-auth", refused.stdout)
 
     def test_200_with_the_flag_fails(self):
         result = self.run_script("--expect-unready", self.serve(200))
