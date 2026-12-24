@@ -34,7 +34,7 @@
    "reason": "not available with a Garmin Personal API key"
   }
  ],
- "rules_version": 1,
+ "rules_version": 2,
  "sets": [
   {
    "fade_s": 3.9,

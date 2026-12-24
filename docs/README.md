@@ -39,6 +39,7 @@ Docker are the tested paths.
 |---|---|
 | [Maintenance](maintenance.md) | Garmin re-login, key renewal, new secrets and tokens, a backup before a deploy, the pre-race freeze, uninstall and revoke |
 | [Updates and versions](updates.md) | What's new, versions, the public API, updating, rolling back |
+| [What was new in 1.2](updates-1.2.md) | The releases from 1.2.0 to 1.2.8 |
 | [Troubleshooting](troubleshooting.md) | Symptoms, causes and fixes, and the common problems on each platform |
 | [Tracing](tracing.md) | Optional: traces and metrics with no health values, the dashboard and alerts |
 | [History worker](history-worker.md) | Optional: the Postgres, worker and scheduler services, the job queue |

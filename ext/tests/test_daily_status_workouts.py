@@ -406,3 +406,48 @@ class ValuelessTargets(unittest.TestCase):
         )
         self.assertEqual((cls["class"], cls["hard"]), ("easy", False))
         self.assertIn("intensity unknown: targets without values", cls["reason"])
+
+
+class MainHardPart(unittest.TestCase):
+    """The reason names the part with the most hard work, not a short step that comes first."""
+
+    def ride(self, *steps):
+        return classify(steps, sport="cycling", secs=3600, athlete={"ftp_w": 200.0})
+
+    def test_a_short_build_step_does_not_hide_the_main_set(self):
+        def power(seconds, watts):
+            return step("interval", value=seconds, target="power.zone", low=watts - 5, high=watts + 5)
+
+        w = self.ride(power(60.0, 200), power(60.0, 220), repeat(3, power(600.0, 250), power(60.0, 300)))
+        self.assertTrue(w["hard"])
+        self.assertEqual(w["reason"], "interval step power range at 125% of FTP (1800 s); hard work 2100 s")
+
+    def test_seconds_and_meters_are_weighed_by_the_minimums(self):
+        zone = {"target": "heart.rate.zone"}
+        steps = [step("interval", value=300.0, zone=4, **zone), step("interval", "distance", 3000.0, zone=5, **zone)]
+        self.assertIn("HR zone 5 (3000 m); hard work 300 s + 3000 m", classify(steps, secs=3600)["reason"])
+
+
+class RestsCountedAsMeters(unittest.TestCase):
+    """TrainingPeaks swims whose estimate adds the rests' seconds to the meters."""
+
+    def swim(self, meters, sport="swimming", details=True):
+        steps = [
+            step("warmup", "distance", 400.0),
+            repeat(24, step("interval", "distance", 100.0), step("rest", value=30.0)),
+            step("cooldown", "lap.button", None),
+        ]
+        return classify(steps, sport=sport, meters=meters, details=details)
+
+    def test_the_steps_distance_is_used_and_said(self):
+        w = self.swim(3520.0)  # 2800 m + 720 s
+        self.assertEqual((w["km"], w["long"], w["class"]), (2.8, False, "easy"))
+        self.assertIn("Garmin's 3.5 km counts the rests' seconds as meters; the steps add up to 2.8 km", w["reason"])
+
+    def test_any_other_difference_keeps_garmins_estimate(self):
+        for w in (self.swim(3600.0), self.swim(3520.0, details=False)):
+            self.assertEqual(w["long"], True)
+            self.assertNotIn("rests' seconds", w["reason"])
+        self.assertEqual(self.swim(2800.0)["km"], 2.8)
+        self.assertNotIn("rests' seconds", self.swim(2800.0)["reason"])
+        self.assertEqual(self.swim(3520.0, sport="running")["km"], 3.5)

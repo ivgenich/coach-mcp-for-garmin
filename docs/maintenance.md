@@ -287,8 +287,10 @@ run (an expired `railway login`, say) only writes to the log, so look now and th
 
 **What was tried.** The export over `railway ssh` has run before each deploy to a real service since 1.3.1. The packed
 form and the import were tried on a real Postgres with a file of 10.8 MB, through a terminal that cuts long lines and
-does not pass the end of the input on, but not yet on Railway. The [restore drill](#restore-drill-about-45-minutes)
-checks that.
+does not pass the end of the input on. On 23 December 2026 the newest backup of a real server was restored with 1.4.6's
+import into an empty Postgres 17 on a computer: every row came back, a second restore added nothing, and an export of
+the copy was the same as the backup. The import over `railway ssh` into a Railway database has not been tried yet: the
+[restore drill](#restore-drill-about-45-minutes) checks that.
 
 ### What the import does
 

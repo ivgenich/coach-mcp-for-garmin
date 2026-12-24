@@ -63,6 +63,8 @@ OWNER_PAGES = ("claude-surface-check",)
 REPORT_PAGES = ("evals-report", "evals-case-study")
 # Offline lab tools (1.3.1): linked from the docs index, not from the README; the lab never ships in the image.
 LAB_PAGES = ("backtest",)
+# Old "What's new" sections (1.4.7), moved out of updates.md: linked from it and from the docs index.
+HISTORY_PAGES = ("updates-1.2",)
 
 
 # The link and anchor checker: GitHub's rules, standard library only.
@@ -313,9 +315,11 @@ class DocIndex(unittest.TestCase):
 
     def test_docs_holds_exactly_the_doc_pages_and_readme_links_them(self):
         present = sorted(os.path.basename(p)[:-3] for p in glob.glob(os.path.join(DOCS_DIR, "*.md")))
-        self.assertEqual(present, sorted(DOC_PAGES + PENDING_PAGES + OWNER_PAGES + REPORT_PAGES + LAB_PAGES))
+        self.assertEqual(
+            present, sorted(DOC_PAGES + PENDING_PAGES + OWNER_PAGES + REPORT_PAGES + LAB_PAGES + HISTORY_PAGES)
+        )
         index = {t.partition("#")[0] for t in link_targets(read(doc("README")))}
-        for page in OWNER_PAGES + LAB_PAGES:
+        for page in OWNER_PAGES + LAB_PAGES + HISTORY_PAGES:
             with self.subTest(index_page=page):
                 self.assertIn("%s.md" % page, index)
         for page in REPORT_PAGES:

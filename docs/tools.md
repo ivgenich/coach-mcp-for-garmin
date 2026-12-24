@@ -354,7 +354,7 @@ one. `end_date` may not be after today and the range is at most 366 days.
 
 Upstream's answers are Garmin's data as JSON and are not this project's public API
 ([updates](updates.md)). Where they are easy to misread, the server adds fields (never removes or
-renames one, and skips a field upstream already sends) and ends the tool's description with a short
+renames one, and skips a field upstream already sends), corrects the record names below and ends the tool's description with a short
 note (`TOOL_NOTES` and `ANSWER_ADDITIONS` in `ext/tool_answers.py`):
 
 - `get_progress_summary_between_dates`: `unit`, Garmin's raw unit of `sum`, `avg`, `min` and `max`
@@ -368,6 +368,12 @@ note (`TOOL_NOTES` and `ANSWER_ADDITIONS` in `ext/tool_answers.py`):
 - `get_lactate_threshold`: `running_threshold_power_watts`, the same value as
   `functional_threshold_power_watts` when Garmin's threshold power record is a running one (`sport`
   `RUNNING`): that is running power, not a cycling FTP (`get_cycling_ftp` has the FTP).
+- `get_personal_record`: upstream's names for Garmin's record types are its own estimate, and some
+  are wrong. The server corrects `record_type` and `value` by `type_id`: 10 is the best 20-minute
+  power (watts, not a 100 km time), 20 the fastest 400 m pool swim, 22 the fastest 750 m (likely, and
+  its `note` says so), 23 the fastest 1,000 m and 25 the fastest 1,500 m. For 19 and 21 the `note` says
+  that the distance is not known. `raw_value` stays Garmin's own, and a name upstream has corrected
+  itself is left alone.
 - Description notes only: `get_body_battery` event and `get_activity_splits` lap `start_time` are
   GMT; `get_activities` and `get_activities_by_date` `start_time` and `get_training_readiness`
   `timestamp` are local time; `get_vo2max_trend` returns one sport by default

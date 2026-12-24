@@ -11,7 +11,11 @@ from typing import Any, Dict, List
 
 LOG = logging.getLogger("garmin_ext.analyze")
 
-ANALYSIS_RULES_VERSION = 1
+ANALYSIS_RULES_VERSION = 2
+# A planned workout done on another day is looked for from this many days after it to this many before it, as
+# get_weekly_status counts a moved session (its PLAN_EARLY_DAYS and PLAN_LATE_DAYS).
+MOVED_EARLY_DAYS = 1
+MOVED_LATE_DAYS = 2
 
 RULES: Dict[str, Any] = {
     "band_near_pct": 5.0,

@@ -222,7 +222,7 @@ class SharpPainIsStoredAtOnce(unittest.TestCase):
     def test_every_line_that_waits_for_a_yes_before_logging_makes_the_exception(self) -> None:
         waits = re.compile(r"only after my yes|after I confirm|after my yes, then say back")
         lines = [x for x in read(PROJECT).splitlines() if waits.search(x) and re.search("log_|read the fields", x)]
-        self.assertEqual(len(lines), 3)
+        self.assertEqual(len(lines), 4)  # the fourth is a fever's offer (1.4.7)
         for line in lines:
             self.assertRegex(
                 line,
@@ -370,6 +370,71 @@ class MemoryAndTone(unittest.TestCase):
         ):
             self.assertIn(words, part)
         self.assertIn("[privacy and memory](#privacy-and-memory)", readme)
+
+
+class SaidAsTheServerWorks(unittest.TestCase):
+    """1.4.7: what a review of the text found missing or unlike the server: two plans on one day, the notes, a week's
+    dates, a triathlon, a review change without plan_apply_changes."""
+
+    def setUp(self) -> None:
+        self.text = read(PROJECT)
+        self.level = section(self.text, "## Today's level")
+        self.lines = self.text.splitlines()
+
+    def line(self, start: str) -> str:
+        return next(x for x in self.lines if x.startswith(start))
+
+    def test_two_plans_are_named_and_never_added(self) -> None:
+        line = next(x for x in self.level.splitlines() if x.startswith("- Two plans:"))
+        for words in (
+            '"calendar" and "server plan"',
+            "never add the two together",
+            "If my COACH line says",
+            "ask me once",
+        ):
+            self.assertIn(words, line)
+        for field in ("today", "plan", "plans", "recommendation_plan"):
+            self.assertIn(f"`{field}`", line)
+            self.assertIn(f'"{field}"', read(DAILY_STATUS))
+        self.assertLess(self.level.index("- Two plans:"), self.level.index("`recommendation_en`"))
+
+    def test_every_note_of_the_daily_status_is_passed_on(self) -> None:
+        notes = module_constant(DAILY_STATUS, "NOTE_KEYS")
+        self.assertIn("red_flag_note", notes)
+        for note in notes:
+            self.assertIn(f"`{note}`", self.level)
+        # The doctor sentence stays first.
+        self.assertLess(self.level.index("`red_flag_note`"), self.level.index("`unchecked_note`"))
+
+    def test_a_label_of_garmins_own_is_reported_without_a_verdict(self) -> None:
+        for field in ("acwr_status", "hrv_status", "readiness_level", "recovery_hours", "recovery_hours_at"):
+            self.assertIn(f"`{field}`", self.level)
+            self.assertIn(f'"{field}"', read(DAILY_STATUS))
+        self.assertIn("as Garmin's label", self.level)
+
+    def test_a_week_names_its_dates(self) -> None:
+        line = self.line('- "How am I today?"')
+        order = [line.index(x) for x in ("get_weekly_status first", "compare_periods with the same explicit dates")]
+        self.assertEqual(order, sorted(order))
+        self.assertIn("Always say which dates.", line)
+
+    def test_a_triathlon_is_in_the_intake(self) -> None:
+        intake = self.line("- Training plan (only if")
+        for words in ("a triathlon (sport tri): sprint, olympic, 70.3 or full", "my own leg distances", "a brick day"):
+            self.assertIn(words, intake)
+        self.assertIn("brick_day: str", read(PLAN_TOOLS))
+
+    def test_accepted_changes_have_a_way_in_without_plan_apply_changes(self) -> None:
+        review = self.line("- Weekly plan review")
+        self.assertIn("If plan_apply_changes is not in your tool list", review)
+        self.assertIn("after my yes call plan_activate with that plan_id and version", review)
+        self.assertIn("def plan_activate(", read(os.path.join(REPO, "ext", "plan_activate.py")))
+
+    def test_a_fever_is_offered_once_and_stored_only_after_a_yes(self) -> None:
+        part = section(self.text, "## Morning check-in")
+        self.assertIn(
+            "say the sentence, then offer once to store it with log_checkin, and store it only after my yes", part
+        )
 
 
 class MyDetails(unittest.TestCase):

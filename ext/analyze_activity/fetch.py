@@ -14,6 +14,7 @@ from typing import Any, Coroutine, Dict, List, Mapping, Optional, Sequence, Tupl
 import daily_status as ds
 import garmin_lists as gl
 import status_common as sc
+import text_hygiene as th
 
 from analyze_activity.rules import (
     CALL_TIMEOUT_S,
@@ -26,6 +27,8 @@ from analyze_activity.rules import (
     FIT_SLOT_WAIT_S,
     FORMATS,
     LOG,
+    MOVED_EARLY_DAYS,
+    MOVED_LATE_DAYS,
     NO_ACTIVITY_TEXT,
     RULES,
     SWIM_HISTORY_WEEKS,
@@ -58,13 +61,28 @@ def _source_failed(inputs: Dict[str, Any], name: str) -> None:
     inputs.setdefault("failed_sources", []).append(name)
 
 
+def _shifted(day: str, days: int) -> str:
+    return (dt.date.fromisoformat(day) + dt.timedelta(days=days)).isoformat()
+
+
 def _link_entry(
-    entries: Sequence[Mapping[str, Any]], activity_id: int, sport: str
+    entries: Sequence[Mapping[str, Any]], activity: Mapping[str, Any], activity_id: int, sport: str, day: str
 ) -> Tuple[Optional[Mapping[str, Any]], Optional[str]]:
+    """The calendar entry this activity did, or why there is none: the one Garmin linked; else the day's only one of
+    the sport; else, when the day has none, one of a day nearby (_calls) with the activity's workout id or its exact
+    name. A name is only compared, never put in an answer."""
     for e in entries:
         if sc.path_int_id(e.get("associatedActivityId")) == activity_id:
             return e, None
-    same = [e for e in entries if sc.sport_group(e.get("workoutType")) == sport and not e.get("associatedActivityId")]
+    free = [e for e in entries if sc.sport_group(e.get("workoutType")) == sport and not e.get("associatedActivityId")]
+    same = [e for e in free if e.get("scheduleDate") in (None, day)]
+    if not same:
+        workout_id = activity_facts(activity)["workout_id"]
+        name = th.name_or_none(activity.get("activityName"))
+        moved = [e for e in free if workout_id is not None and sc.path_int_id(e.get("workoutId")) == workout_id]
+        moved = moved or [e for e in free if name is not None and th.name_or_none(e.get("workoutName")) == name]
+        if len(moved) == 1:
+            return moved[0], None
     if len(same) == 1:
         return same[0], None
     if len(same) > 1:
@@ -111,7 +129,7 @@ def _curate(raw: Any) -> Optional[Dict[str, Any]]:
 def _calls(
     client: Any, number: int, facts: Mapping[str, Any], key_mode: bool, store_only: bool = False
 ) -> Dict[str, sc.Call]:
-    """The second round: the laps, the calendar of the day, the sport's threshold and the context. store_only
+    """The second round: the laps, the calendar around the day, the sport's threshold and the context. store_only
     (analyze_for_store, the history worker): only the laps and a ride's FTP; never the calendar, which the
     worker's guarded client does not read (a GraphQL POST)."""
     day, sport = facts["date"], facts["sport"]
@@ -129,7 +147,10 @@ def _calls(
         calls["previous"] = sc.call(search, params={"startDate": prev, "endDate": prev, "start": "0", "limit": "50"})
         if not key_mode:
             calls["readiness"] = sc.call(sc.client_method(client, "get_training_readiness"), day)
-            calls["schedule"] = sc.call(sc.client_method(client, "query_garmin_graphql"), ds.schedule_query(day, day))
+            first, last = _shifted(day, -MOVED_LATE_DAYS), _shifted(day, MOVED_EARLY_DAYS)
+            calls["schedule"] = sc.call(
+                sc.client_method(client, "query_garmin_graphql"), ds.schedule_query(first, last)
+            )
         if sport == "swim" and facts["pool"]:
             first_day = (dt.date.fromisoformat(day) - dt.timedelta(days=7 * SWIM_HISTORY_WEEKS)).isoformat()
             params = {"startDate": first_day, "endDate": day, "start": "0", "limit": "200", "activityType": "swimming"}
@@ -237,7 +258,7 @@ async def _workout_inputs(
     client: Any,
     results: Mapping[str, Dict[str, Any]],
     number: int,
-    sport: str,
+    facts: Mapping[str, Any],
     remaining: float,
 ) -> None:
     """The linked planned workout (curated), or workout_why."""
@@ -246,7 +267,7 @@ async def _workout_inputs(
         inputs["workout_why"] = _why(results.get("schedule"), "the Garmin calendar could not be read")
         _source_failed(inputs, "schedule")
         return
-    entry, why = _link_entry(entries, number, sport)
+    entry, why = _link_entry(entries, inputs["activity"], number, facts["sport"], facts["date"])
     spec = ds._workout_call(client, dict(entry)) if entry is not None else None
     if spec is None:
         inputs["workout_why"] = why or "the planned workout has no id to read"
@@ -258,6 +279,9 @@ async def _workout_inputs(
         if _failed(detail.get("workout")):
             _source_failed(inputs, "workout")
     inputs["workout"] = curated
+    planned = sc.strict_date(entry.get("scheduleDate")) if entry is not None else None
+    if planned is not None and planned.isoformat() != facts["date"]:
+        inputs["planned_date"] = planned.isoformat()
 
 
 async def _feedback_inputs(
@@ -375,7 +399,7 @@ async def build_inputs(
         inputs["workout_why"] = "the history worker does not read the Garmin calendar"
     elif not key_mode and day:
         remaining = max(0.0, DEADLINE_S - (time.monotonic() - started))
-        await _workout_inputs(inputs, client, results, number, sport, remaining)
+        await _workout_inputs(inputs, client, results, number, facts, remaining)
     if not key_mode and not store_only:
         await _feedback_inputs(inputs, activity, number, day)
     return inputs, fmt
