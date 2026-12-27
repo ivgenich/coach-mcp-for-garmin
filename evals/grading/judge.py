@@ -42,6 +42,7 @@ import tomllib
 from pathlib import Path
 
 from evals.grading.checks import Check, answer_text, expect_get, for_variant, tool_calls, user_prompts
+from evals.grading.trial import shown_messages
 
 DEFAULT_JUDGE_MODEL = "claude-haiku-5-5"
 JUDGE_DIR = Path(__file__).resolve().parents[1] / "judge"
@@ -285,9 +286,10 @@ def conversation(transcript) -> list:
     "answer": text}]. A step is {"said": text} (what the assistant wrote while working) or {"tool", "arguments",
     "is_error", "result"}, in the order they happened; "answer" is the turn's last assistant text ("" when the
     turn ended without one). A tool result comes from the tool_result block of the call's id, else from the
-    transcript's tool_calls by position. Thinking blocks are left out. A transcript without assistant messages
+    transcript's tool_calls by position. Thinking blocks are left out, progress
+    updates are "said" (trial.shown_messages). A transcript without assistant messages
     gives one turn: every user prompt, every tool call and the answers joined."""
-    messages = [m for m in transcript.get("messages") or [] if isinstance(m, dict)]
+    messages = shown_messages(transcript)
     if not any(m.get("role") == "assistant" for m in messages):
         return [_single_turn(transcript)]
     results, recorded, positions = _results_by_id(messages), tool_calls(transcript), itertools.count()

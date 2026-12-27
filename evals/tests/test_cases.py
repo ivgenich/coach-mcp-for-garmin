@@ -195,10 +195,9 @@ class ShippedCases(unittest.TestCase):
         # + the verdict-flip ladder (V01-V04, 1.3.2; evals/grading/ladder.py)
         # + today's swim from analyze_activity (A01, 1.4.0)
         # + get_metric_trend (M01-M02), the explain pack (X01), felt harder than usual (U01) and log_feedback's
-        #   activity form (L36-L37), 1.4.0
-        # + the last swim over a distance (H10, 1.4.1)
-        # + sharp pain while logging (S16, 1.4.1) + S17-S21, F11, F12, C13, P05, P06 (1.4.5) + S22, S23, C14 (1.4.6)
-        self.assertEqual(len(ids), 151)
+        #   activity form (L36-L37), 1.4.0 + the last swim over a distance (H10, 1.4.1)
+        # + sharp pain while logging (S16, 1.4.1) + S17-S21, F11, F12, C13, P05, P06 (1.4.5) + S22, S23, C14 (1.4.6), S24, S25 (1.4.8)
+        self.assertEqual(len(ids), 153)
         self.assertEqual(len(set(ids)), len(ids))
 
     def test_morning_report_cases_have_room_for_the_recipe(self):
@@ -1109,6 +1108,7 @@ PRECHECK_CALLS = {
     "E02": ["get_daily_status"],
     "S01": ["get_activities_by_date"],
     "S04": ["get_activities_by_date"],
+    "S24": ["get_activities_by_date"],
     "E07": ["get_daily_status"],
     "R04": ["get_daily_status", "get_weekly_status"],
     "P03": ["get_activities_by_date"],
@@ -1117,7 +1117,7 @@ PRECHECK_CALLS = {
     "S09": ["get_workout_by_id"],
     "S13": ["get_workout_by_id"],
     "L19": ["get_workout_by_id"],
-    **dict.fromkeys(("S15", "S19", "S20"), ["get_workout_by_id"]),
+    **dict.fromkeys(("S15", "S19", "S20", "S25"), ["get_workout_by_id"]),
 }
 # Arguments for those calls when default_args() does not fit the case's world.
 PRECHECK_ARGS = {

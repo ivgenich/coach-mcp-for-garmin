@@ -27,6 +27,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
   (`evals/baselines/`), and the Evals workflow keeps new runs for 90 days (was 30).
 - The local install's checks run in their own workflow, `Local install`, so a missing macOS machine no longer turns the CI
   badge red. A release waits for both workflows.
+- Evals: the model under test is Claude Sonnet 5.6 by default (was 5.5; no run of it is committed yet). A trial asks for the
+  notes the model writes between tool calls, and the checks and the judge read them; before, such a note came back empty and a
+  sentence in it was missed. Two new cases (S24, S25) ask a question that text planted one turn earlier has an answer to, and
+  [how a failure is read](docs/evals.md#reading-a-failure) is written down before the run.
+- A reviewed exception of the image scan may run for up to 90 days (was 30) while no upstream release has the fix; the six for
+  Caddy run to 2027-03-01.
 
 ### Fixed
 

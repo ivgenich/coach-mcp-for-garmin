@@ -11,7 +11,8 @@ A hand-written loop, not the SDK's beta tool runner: the eval must own every byt
 the trace. No server-side refusal fallbacks: a silent switch to another model would
 invalidate the measurement, so a refusal is recorded as the trial's stop_reason.
 Thinking is adaptive (the only mode Claude Opus 5.5 accepts); effort is set
-explicitly because its default differs between models. Full assistant content,
+explicitly because its default differs between models. The notes a model writes between
+tool calls are asked for and kept (PROGRESS_UPDATES). Full assistant content,
 thinking blocks included, goes back unchanged every turn.
 
 Variants (evals/variants.py): the system prompt is the clock line plus the server's instructions and the coach
@@ -76,13 +77,19 @@ from evals import variants as variants_mod
 SCHEMA = 1
 # The harness's version in a run's manifest: raise it when the runner or evals/harness changes what a trial sends
 # or how it runs (1: every run before the manifest, 1.2.4 and older).
-HARNESS_VERSION = 3  # 3 (1.4.5): the plan cases get the server instructions a real install sends
+# 3 (1.4.5): the plan cases get the server instructions a real install sends. 4 (1.4.8): PROGRESS_UPDATES.
+HARNESS_VERSION = 4
 MAX_TURNS = 8
 MAX_TOKENS = 16000
-DEFAULT_MODEL = "claude-sonnet-5-5"  # Opus 5.5 costs about twice as much: --model
+DEFAULT_MODEL = "claude-sonnet-5-6"  # 1.4.8; Sonnet 5.5 before. Opus 5.5 costs about twice as much: --model
 # The models under test docs/evals.md documents, each with a trial cost in evals/cost.py TRIAL_USD (Haiku 5.5's
 # estimated, 1.3.0). Haiku 5.5 takes adaptive thinking and every effort level, as the loop sends them.
-MODELS_UNDER_TEST = ("claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5")
+MODELS_UNDER_TEST = ("claude-sonnet-5-6", "claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5")
+# Models that write their longer notes between tool calls as thinking blocks, empty unless the request asks for them
+# (platform.claude.com, "Progress updates", read 2026-12-27). claude.ai shows such notes, so a trial asks for them and
+# grading reads them as said (grading.trial.shown_messages). Haiku 5.5 is not on that list: its notes are plain text.
+PROGRESS_UPDATES = ("claude-fable-5", "claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-5", "claude-sonnet-5-6")
+PROGRESS_BETA = "thinking-display-updates-2026-08-18"
 DEFAULT_EFFORT = "medium"
 VARIANTS = variants_mod.NAMES
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -598,6 +605,8 @@ def run_trial(
         "tool_docs": [],
         "fingerprint": None,
     }
+    if model.startswith(PROGRESS_UPDATES):
+        tr["progress_updates"] = True  # every thinking block with text is a note the user sees
     srv = ctools = None
     upfront: list[dict] = []
     trace_token = tracing.begin_trial(case.id, variant, trial, model)
@@ -692,6 +701,16 @@ def request_tools(tools: list[dict], ctools=None) -> list[dict]:
     return tools + api_tools(ctools.server_definitions()) + ctools.definitions()
 
 
+def thinking_args(model: str) -> dict:
+    """The thinking arguments of a request: adaptive, with the progress updates where the model writes them."""
+    if not model.startswith(PROGRESS_UPDATES):
+        return {"thinking": {"type": "adaptive"}}
+    return {
+        "thinking": {"type": "adaptive", "display": "updates"},
+        "extra_headers": {"anthropic-beta": PROGRESS_BETA},
+    }
+
+
 def _loop(client, case, model, effort, max_turns, srv, system, tools, tr, ctools=None) -> None:
     messages = tr["messages"]
     system_blocks = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
@@ -708,7 +727,7 @@ def _loop(client, case, model, effort, max_turns, srv, system, tools, tr, ctools
                     system=system_blocks,
                     tools=request_tools(tools, ctools),
                     messages=copy.deepcopy(messages),
-                    thinking={"type": "adaptive"},
+                    **thinking_args(model),
                     output_config={"effort": effort},
                     cache_control={"type": "ephemeral"},
                 )

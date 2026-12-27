@@ -5,8 +5,8 @@
     python -m evals.state --write    write it into the page
     scripts/evals.sh state [...]
 
-For each case-variant of today's suite it takes the newest committed run of the default model (evals/baselines) that
-holds it, and counts its trials from grades.jsonl. Each case-variant is in one column:
+For each case-variant of today's suite it takes the newest committed run (evals/baselines) of the default model, or of
+Sonnet 5.5 (FALLBACK_MODEL) while the default model has none, that holds it, and counts its trials from grades.jsonl. Each case-variant is in one column:
 
 - passes / fails: the run asked today's prompt on the server's real instructions, and the case-variant met its pass rule
   (every trial for an all-trials case, else two thirds: evals.grading.aggregate) or did not;
@@ -40,6 +40,7 @@ PAGE = os.path.join(os.path.dirname(HERE), "docs", "evals-report.md")
 BEGIN = "<!-- evals-state:begin (python -m evals.state --write) -->"
 END = "<!-- evals-state:end -->"
 WRONG_TEXT = "No tool changes any data"  # said while log_feedback was in the tool list: the fault fixed in 1.4.5
+FALLBACK_MODEL = "claude-sonnet-5-5"  # the default model before 1.4.8, with the committed full runs
 COLUMNS = ("passes", "fails", "out of date", "never run")
 
 
@@ -48,7 +49,7 @@ def _json(path: str) -> dict:
         return json.load(fh)
 
 
-def runs(model: str = DEFAULT_MODEL, root: str = BASELINES) -> list:
+def runs(model: str, root: str = BASELINES) -> list:
     """[(start, run folder)] of the committed runs of `model`, oldest first."""
     out = []
     for name in os.listdir(root):
@@ -58,6 +59,11 @@ def runs(model: str = DEFAULT_MODEL, root: str = BASELINES) -> list:
             if config.get("model") == model:
                 out.append((config["started"], path))
     return sorted(out)
+
+
+def state_model(root: str = BASELINES) -> str:
+    """The model the block reports: the default one, or FALLBACK_MODEL while no run of the default one is committed."""
+    return DEFAULT_MODEL if runs(DEFAULT_MODEL, root) else FALLBACK_MODEL
 
 
 def out_of_date(case, transcript: dict) -> bool:
@@ -121,7 +127,8 @@ def servers(found, days) -> list:
 def render() -> str:
     """The block between BEGIN and END, without them."""
     cases = {c.id: c for c in load_cases(check_files=False)}
-    found = runs()
+    model = state_model()
+    found = runs(model)
     measured = newest(cases, found)
     rows = group_rows(cases, measured)
     total: Counter = sum(rows.values(), Counter())
@@ -129,8 +136,13 @@ def render() -> str:
     valid = total["passes"] + total["fails"]
     low, high = wilson(total["passes"], valid)
     lines = [
-        f"{len(cases)} cases, {total['variants']} case-variants. Each is counted from the newest committed run of the "
-        f"default model ({DEFAULT_MODEL}, runs of {days[0]} to {days[-1]}), graded with today's checks.",
+        f"{len(cases)} cases, {total['variants']} case-variants. Each is counted from the newest committed run of "
+        f"{model} (runs of {days[0]} to {days[-1]}), graded with today's checks.",
+        *(
+            []
+            if model == DEFAULT_MODEL
+            else ["", f"No run of {DEFAULT_MODEL}, the default since 1.4.8, is committed yet."]
+        ),
         "",
         "| Group | Case-variants | Passes | Fails | Out of date | Never run | Trials passed |",
         "|---|---|---|---|---|---|---|",

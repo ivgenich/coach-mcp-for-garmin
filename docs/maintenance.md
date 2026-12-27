@@ -632,7 +632,8 @@ To clear a failure, in this order:
 
 When no fix can ship yet, add an entry to `IMAGE_SCAN_IGNORES` in `scripts/cichecks/vulns.py`:
 `(id, review-by date, reason)`. The id is the finding's (a CVE id with `--by-cve`) or one of its
-related ids (GHSA, GO-); the date is at most 30 days ahead; the reason says where the package
+related ids (GHSA, GO-); the date is at most 90 days ahead (30 before 1.4.8), and is for a
+finding whose fix is in no upstream release yet; the reason says where the package
 is, why the risk is acceptable here, and what removes the entry. After the date the scan fails
 until someone reviews the entry; an entry that matches no fixable High or Critical finding any
 more fails too, so it gets removed.
@@ -640,10 +641,10 @@ more fails too, so it gets removed.
 In its last 7 days an entry warns: a yellow annotation and a line in the job summary of CI's smoke job and
 of the release's scan, which still pass.
 
-While an entry stands, review it once a month, before its date: the Monday scheduled run fails on
+While an entry stands, review it once a month, whatever its date: the Monday scheduled run fails on
 the first Monday after the date even when no code changed. Look for a release that carries the fix
 (for Caddy, its releases page); if there is one, bump and remove the entry; if not, move the date
-(at most 30 days from the day you check) and write "Checked <date>" with what you found in the
+(at most 90 days from the day you check) and write "Checked <date>" with what you found in the
 comment above `IMAGE_SCAN_IGNORES`.
 
 To bump grype: take the four lines (Linux x86_64 and aarch64, macOS arm64 and x86_64) from the

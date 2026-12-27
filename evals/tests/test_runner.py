@@ -267,7 +267,7 @@ class ToolLoop(unittest.TestCase):
         self.run_one(client, harness=h, effort="high")
         req = client.requests[0]
         self.assertEqual(req["model"], MODEL)
-        self.assertEqual(req["thinking"], {"type": "adaptive"})
+        self.assertEqual(req["thinking"], {"type": "adaptive", "display": "updates"})
         self.assertEqual(req["output_config"], {"effort": "high"})
         self.assertEqual(req["cache_control"], {"type": "ephemeral"})
         self.assertEqual([t["name"] for t in req["tools"]], ["get_daily_status", "get_stats"])

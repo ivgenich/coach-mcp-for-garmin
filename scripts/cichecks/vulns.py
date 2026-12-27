@@ -33,30 +33,29 @@ AUDIT_IGNORES: tuple[tuple[str, str, str], ...] = ()
 # date, reason). The date is at most IMAGE_SCAN_REVIEW_DAYS ahead; after it the scan fails until someone
 # reviews the entry: a bump that fixes it (then remove the entry) or a new date. docs/maintenance.md, "Image
 # scan findings". All are in the Go binary /usr/bin/caddy (its modules or the Go standard library it was built
-# with), and the image copies the official binary unchanged. Checked 2026-12-24: caddy 2.11.9 (2026-11-05, built
+# with), and the image copies the official binary unchanged. Checked 2026-12-27: caddy 2.11.9 (2026-11-05, built
 # with go 1.27.3) is still the newest release; caddy's master branch has the module fixes (compress 1.20.3, x/net
 # 0.65.0) but no release carries them. The reasons were checked in caddy 2.11.9's source against the Caddyfile.
-# 2027-01-23 is the furthest date the rule above allows (IMAGE_SCAN_REVIEW_DAYS, counted from the day of the
-# review): the entries let the scan pass up to that day. Check Caddy again before it: bump Caddy if a release
-# carries the fixes, else move the date (at most IMAGE_SCAN_REVIEW_DAYS from that day).
+# The entries let the scan pass up to their date, 2027-03-01. Look for a Caddy release once a month all the same, and
+# bump Caddy as soon as one carries the fixes; else move the date (at most IMAGE_SCAN_REVIEW_DAYS from that day).
 IMAGE_SCAN_IGNORES: tuple[tuple[str, str, str], ...] = (
     (
         "CVE-2026-116591",
-        "2027-01-23",
+        "2027-03-01",
         "GO-2026-6865, github.com/klauspost/compress 1.20.1 in /usr/bin/caddy (fixed in 1.20.2): a panic when "
         "decoding a two-block frame. The image's Caddyfile has no encode directive and decodes no request or "
         "response body; remove once a caddy release carries 1.20.2 or later.",
     ),
     (
         "CVE-2026-78661",
-        "2027-01-23",
+        "2027-03-01",
         "GO-2026-6860, golang.org/x/net 0.60.0 in /usr/bin/caddy (fixed in 0.62.0): slow HTML parsing of many "
         "short text runs. The image's Caddyfile parses no HTML (no templates, no markdown); remove once a caddy "
         "release carries x/net 0.62.0 or later.",
     ),
     (
         "CVE-2026-97044",
-        "2027-01-23",
+        "2027-03-01",
         "GO-2026-7051, golang.org/x/net 0.60.0 and the Go 1.27.3 standard library in /usr/bin/caddy (fixed in 0.64.0 "
         "and 1.27.5): slow IDNA conversion of a long invalid host name. Caddy converts host names of its own "
         "configuration and of TLS certificates; the image's Caddyfile matches no host, has auto_https off and one "
@@ -64,14 +63,14 @@ IMAGE_SCAN_IGNORES: tuple[tuple[str, str, str], ...] = (
     ),
     (
         "CVE-2026-97047",
-        "2027-01-23",
+        "2027-03-01",
         "GO-2026-7052, the Go 1.27.3 standard library in /usr/bin/caddy (fixed in 1.27.5): a malicious backend that "
         "answers with very many trailers. The only backend is this image's own server on 127.0.0.1, which sends no "
         "trailers; remove once a caddy release is built with Go 1.27.5 or later.",
     ),
     (
         "CVE-2026-97048",
-        "2027-01-23",
+        "2027-03-01",
         "GO-2026-7037, the Go 1.27.3 standard library in /usr/bin/caddy (fixed in 1.27.5): excessive allocations when "
         "parsing a crafted Content-Type or Content-Disposition. Caddy's proxy parses only the Content-Type of the "
         "answers of this image's own server, never a request's, and parses no form; remove once a caddy release is "
@@ -79,13 +78,15 @@ IMAGE_SCAN_IGNORES: tuple[tuple[str, str, str], ...] = (
     ),
     (
         "CVE-2026-97050",
-        "2027-01-23",
+        "2027-03-01",
         "GO-2026-7038, the Go 1.27.3 standard library in /usr/bin/caddy (fixed in 1.27.5): crafted JSON costs CPU and "
         "memory in encoding/json. Caddy reads JSON only as its own configuration, and the image's Caddyfile has admin "
         "off; no request body is decoded. Remove once a caddy release is built with Go 1.27.5 or later.",
     ),
 )
-IMAGE_SCAN_REVIEW_DAYS = 30
+# 90 since 1.4.8 (30 before): caddy went 52 days without a release, and a date that ends in a week without a deploy
+# stops every build for a finding nobody can fix yet.
+IMAGE_SCAN_REVIEW_DAYS = 90
 # From this many days before its date an entry warns (image_scan_ending()); every run and the Monday one show it.
 IMAGE_SCAN_WARN_DAYS = 7
 IMAGE_SCAN_BLOCKING = ("Critical", "High")

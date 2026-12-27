@@ -48,6 +48,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import stat
 import sys
 
@@ -451,10 +452,24 @@ def run_stdio(cmd, work, hook, mcpb, timeout):
     if os.name == "posix" and os.path.isfile(db_file):
         mode = stat.S_IMODE(os.stat(db_file).st_mode)
         results.append((mode == 0o600, f"the database file is owner-only ({oct(mode)})"))
+    if os.path.isfile(db_file):
+        copies = stored_copies(db_file)
+        results.append((copies > 0, f"get_daily_status kept a copy of the planned workouts ({copies})"))
     results += grep_results(log, hook, "the server's stderr")
     if not all(ok for ok, _ in results):
         sys.stderr.write(_redact(log, hook)[-6000:])
     return crossed_midnight(results, today)
+
+
+def stored_copies(db_file):
+    """How many copies of planned workouts the local database holds (ext/workout_copies.py)."""
+    conn = sqlite3.connect(db_file)
+    try:
+        return conn.execute("SELECT count(*) FROM records WHERE kind = 'workout.copies'").fetchone()[0]
+    except sqlite3.Error:
+        return 0
+    finally:
+        conn.close()
 
 
 def grep_results(log, hook, where):

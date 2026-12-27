@@ -52,7 +52,7 @@ class Current(unittest.TestCase):
 
 class Columns(unittest.TestCase):
     def test_each_case_variant_is_in_one_column(self):
-        for name, row in state.group_rows(CASES, state.newest(CASES, state.runs())).items():
+        for name, row in state.group_rows(CASES, state.newest(CASES, state.runs(state.state_model()))).items():
             with self.subTest(group=name):
                 self.assertEqual(sum(row[c] for c in state.COLUMNS), row["variants"])
 
@@ -89,7 +89,7 @@ class CaseStudy(unittest.TestCase):
 
     def test_its_figures(self):
         text = page("evals-case-study.md")
-        rows = state.group_rows(CASES, state.newest(CASES, state.runs()))
+        rows = state.group_rows(CASES, state.newest(CASES, state.runs(state.state_model())))
         total = sum(rows.values(), Counter())
         spent, full = 0.0, 0.0
         folders = sorted(glob.glob(os.path.join(state.BASELINES, "*", "config.json")))

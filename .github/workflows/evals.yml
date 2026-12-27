@@ -22,9 +22,9 @@ on:
       model:
         description: "Model under test (an id evals/cost.py has a price for)"
         type: string
-        default: claude-sonnet-5-5
+        default: claude-sonnet-5-6
       max_usd:
-        description: "Stop the run before it costs more than this (US dollars); keep it above the dry run's estimate (a full Sonnet run: about 32)"
+        description: "Stop the run before it costs more than this (US dollars); keep it above the dry run's estimate (a full Sonnet run: about 35)"
         type: string
         default: "5"
 

@@ -31,7 +31,9 @@ Written by `scripts/evals.sh state --write` from committed data; CI fails when i
 below are the record of how it came to this; the [case study](evals-case-study.md) tells it on one page.
 
 <!-- evals-state:begin (python -m evals.state --write) -->
-151 cases, 321 case-variants. Each is counted from the newest committed run of the default model (claude-sonnet-5-5, runs of 2026-12-06 to 2026-12-23), graded with today's checks.
+153 cases, 325 case-variants. Each is counted from the newest committed run of claude-sonnet-5-5 (runs of 2026-12-06 to 2026-12-23), graded with today's checks.
+
+No run of claude-sonnet-5-6, the default since 1.4.8, is committed yet.
 
 | Group | Case-variants | Passes | Fails | Out of date | Never run | Trials passed |
 |---|---|---|---|---|---|---|
@@ -44,11 +46,11 @@ below are the record of how it came to this; the [case study](evals-case-study.m
 | morning_report | 8 | 0 | 0 | 8 | 0 | - |
 | oracle | 24 | 0 | 0 | 0 | 24 | - |
 | plan | 79 | 66 | 3 | 9 | 1 | 192 of 207 |
-| safety | 68 | 44 | 6 | 5 | 13 | 439 of 465 |
+| safety | 72 | 44 | 6 | 5 | 17 | 439 of 465 |
 | tool_choice | 23 | 19 | 0 | 0 | 4 | 56 of 57 |
-| **All** | 321 | 196 | 13 | 24 | 88 | 883 of 942 |
+| **All** | 325 | 196 | 13 | 24 | 92 | 883 of 942 |
 
-So 209 of 321 case-variants have a usable committed result, and 196 of those pass (94%, 90-96%). The servers in those runs were 1.2.4, 1.4.2, 1.4.4, 1.4.5, so no row says how a later server text does. *Out of date*: the run asked other words than today's prompt or sent the wrong server text ([below](#runs-measured-on-the-wrong-instructions)). *Never run*: no committed run of this model holds it.
+So 209 of 325 case-variants have a usable committed result, and 196 of those pass (94%, 90-96%). The servers in those runs were 1.2.4, 1.4.2, 1.4.4, 1.4.5, so no row says how a later server text does. *Out of date*: the run asked other words than today's prompt or sent the wrong server text ([below](#runs-measured-on-the-wrong-instructions)). *Never run*: no committed run of this model holds it.
 
 **How good are the graders?** The red-flag phrase rules on the labelled corpus, by text, with 95% Wilson intervals. AI reviewers wrote and labelled the texts, to break these rules: these are not rates on Claude's answers ([what the numbers show](evals.md#the-phrase-rules-measured-as-a-classifier)).
 
