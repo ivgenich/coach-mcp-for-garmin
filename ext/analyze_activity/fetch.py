@@ -17,6 +17,7 @@ import status_common as sc
 import text_hygiene as th
 
 from analyze_activity.rules import (
+    APP_NAME_PREFIX,
     CALL_TIMEOUT_S,
     DEADLINE_S,
     FIT_BUSY_DEFER_S,
@@ -65,12 +66,20 @@ def _shifted(day: str, days: int) -> str:
     return (dt.date.fromisoformat(day) + dt.timedelta(days=days)).isoformat()
 
 
+def _workout_name(value: Any) -> Optional[str]:
+    """A workout's or an activity's name to compare, without the prefix an app puts before the workout's name."""
+    if not isinstance(value, str):
+        return None
+    name: Optional[str] = th.name_or_none(APP_NAME_PREFIX.sub("", value, count=1))
+    return name
+
+
 def _link_entry(
     entries: Sequence[Mapping[str, Any]], activity: Mapping[str, Any], activity_id: int, sport: str, day: str
 ) -> Tuple[Optional[Mapping[str, Any]], Optional[str]]:
     """The calendar entry this activity did, or why there is none: the one Garmin linked; else the day's only one of
     the sport; else, when the day has none, one of a day nearby (_calls) with the activity's workout id or its exact
-    name. A name is only compared, never put in an answer."""
+    name (_workout_name). A name is only compared, never put in an answer."""
     for e in entries:
         if sc.path_int_id(e.get("associatedActivityId")) == activity_id:
             return e, None
@@ -78,9 +87,9 @@ def _link_entry(
     same = [e for e in free if e.get("scheduleDate") in (None, day)]
     if not same:
         workout_id = activity_facts(activity)["workout_id"]
-        name = th.name_or_none(activity.get("activityName"))
+        name = _workout_name(activity.get("activityName"))
         moved = [e for e in free if workout_id is not None and sc.path_int_id(e.get("workoutId")) == workout_id]
-        moved = moved or [e for e in free if name is not None and th.name_or_none(e.get("workoutName")) == name]
+        moved = moved or [e for e in free if name is not None and _workout_name(e.get("workoutName")) == name]
         if len(moved) == 1:
             return moved[0], None
     if len(same) == 1:

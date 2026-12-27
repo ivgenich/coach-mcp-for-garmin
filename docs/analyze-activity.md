@@ -17,7 +17,7 @@ analyze_activity(activity_id, response_format="concise")
   1,500 tokens) or `detailed` (also every rep, or every length of a swim, up to 300 rows; past them a swim's
   `fins_suspected` lengths still come, and `rows_not_shown` counts the rest).
 
-Every answer carries `rules_version` (`ANALYSIS_RULES_VERSION`, its own number: 2 since 1.4.7, 1 before),
+Every answer carries `rules_version` (`ANALYSIS_RULES_VERSION`, its own number: 3 since 1.4.8, 2 in 1.4.7, 1 before),
 `thresholds_used` (every rule value it applied) and `missing`: each value Garmin did not give, with a
 reason. A missing value is never estimated.
 A value Garmin sent with the wrong type counts as missing too: `laps` or `swim.lengths` then names the laps or lengths
@@ -30,19 +30,19 @@ At most 1,000 laps and 5,000 pool lengths are read; in `full` mode `missing` say
 |---|---|
 | `activity` | Type key, sport, local date and start time, lap count, where the laps came from (`splits` in full mode, `fit` in key mode), and for a swim with heart rate the HR source |
 | `totals` | Duration, moving time, distance, average and max HR, load; for a ride average and normalised power |
-| `workout` | Whether a planned workout is linked, and how the laps met its steps (`step_index` or `lap_order`); `planned_date` when it was planned for another day |
+| `workout` | Whether a planned workout is linked, and how the laps met its steps (`step_index` or `lap_order`); `planned_date` when it was planned for another day; `power_share_pct` when the whole ride was at another share of its targets ([below](#a-ride-at-another-ftp)) |
 | `sets` | One row per set: reps, rep size, `first_lap` and `last_lap`, target, mean, % of target, bands, spread, fade, HR drift. A swim set: rep distance (in yards in a yard pool: `"100 yd"`), mean time, pace per 100 m, spread and fade in seconds, HR drift, fins-suspected lengths |
 | `reps` | How many reps, how many are in sets, and the bands of all of them (runs, rides) |
 | `swim` | Pool length in metres; lengths counted as `normal`, `fins_suspected`, `drill`, `rest`; kick and length-error lengths; the normal lengths' median time, strokes and SWOLF per 25 m and best 25, 50 and 100 m; the first 10 fins-suspected lengths, each with its number `n` and lap |
 | `thresholds` | The sport's threshold with its value, date and source |
 | `context` | Last night's sleep, the morning's readiness, the day before's activities and load (an activity with load 0 counts as 0) |
 | `feedback` | Only with `ACTIVITY_FEEDBACK=on` and a record for this activity: rpe, sRPE, equipment, the usual rpe and `felt_harder_than_usual` ([How it felt](#how-it-felt)) |
-| `flags` | `fins_suspected`, `length_errors_suspected`, `kick_lengths_suspected`, `wrist_hr_in_water_low_confidence`, `felt_harder_than_usual` |
+| `flags` | `targets_scaled_suspected`, `fins_suspected`, `length_errors_suspected`, `kick_lengths_suspected`, `wrist_hr_in_water_low_confidence`, `felt_harder_than_usual` |
 
 A concise example (a synthetic pool swim, shortened):
 
 ```json
-{"kind": "activity_analysis", "rules_version": 2, "format": "concise",
+{"kind": "activity_analysis", "rules_version": 3, "format": "concise",
  "activity": {"id": 9100000001, "type": "lap_swimming", "sport": "swim", "date": "2026-03-17",
               "start_local": "07:00", "laps": 62, "source": "splits", "hr_source": "wrist_assumed"},
  "totals": {"duration_min": 60.4, "moving_min": 58.6, "distance_m": 1300, "avg_hr": 104, "max_hr": 128, "load": 41.0},
@@ -62,7 +62,7 @@ A concise example (a synthetic pool swim, shortened):
  "workout": {"linked": false, "match": null}, "missing": []}
 ```
 
-## Analysis rules v2
+## Analysis rules v3
 
 The rules live in `ext/analyze_activity/` (the package's docstring, and `RULES` in `rules.py`). Any change
 to a rule or a value raises `ANALYSIS_RULES_VERSION`, and the CHANGELOG lists the old and the new values.
@@ -70,7 +70,8 @@ to a rule or a value raises `ANALYSIS_RULES_VERSION`, and the CHANGELOG lists th
 **The planned workout.** The Garmin calendar entry of the activity's day that Garmin linked to this
 activity; else the one entry of the same sport that day with no activity linked. Two or more: no link, and
 `missing` says why. When the day has none (since 1.4.7, rules version 2), the one entry of the same sport from two
-days before to one day after with the activity's workout id, or else with exactly its name, and no activity linked;
+days before to one day after with the activity's workout id, or else with exactly its name, and no activity linked.
+The "Zwift - " that Zwift puts before a workout's name does not count (since 1.4.8, rules version 3).
 `planned_date` then says its day. Laps meet steps by the step number Garmin puts on each lap; when the laps carry none
 (Zwift writes one lap per block), by order, when there are as many laps as steps run (a last lap under 60 s
 may be extra) and at least 80% of the timed or measured steps are within 15% (or 5 s) of their lap. Key mode
@@ -81,6 +82,20 @@ the step's own range on Garmin: watts (a % FTP range times the FTP), pace, or he
 of max HR is not a target here. `pct` is the lap's average over the target's midpoint, in whole percent; the
 band is `in_range` inside Garmin's range, `near` outside it by at most 5% of the midpoint, else `off`. These
 bands are this server's own, not TrainingPeaks' colours.
+
+### A ride at another FTP
+
+New in 1.4.8 (rules version 3). A workout from TrainingPeaks reaches Garmin in watts, made from the FTP set there. Zwift
+runs the same workout from the FTP set in Zwift. When the two differ, every lap misses Garmin's watts by the same share,
+and "0 of 40 in range" would be wrong. So a ride gets no `pct` and no bands when all of these hold:
+
+- at least 8 laps, easy ones too, have a power target, and the highest target is at least 1.5 times the lowest;
+- at least 80% of those laps are within 10% of their median share of the target;
+- that median is more than 10% away from the target.
+
+The answer then keeps the planned targets, gives the share in `workout.power_share_pct`, and has the flag
+`targets_scaled_suspected`. The server cannot tell another FTP from an intensity changed in the trainer app. A rider who
+misses only the hard laps still meets the easy ones, so their reps are judged as before.
 
 **No planned workout.** Laps of at least 10 s split into work and easy by power (a ride with power) or speed
 at the largest gap, when the work laps average at least 1.25 times the easy ones; otherwise every lap is work.
@@ -172,7 +187,7 @@ With `ACTIVITY_FEEDBACK=on` (full mode; [Training plans: feedback per
 activity](training-plan.md#feedback-per-activity)) and a `log_feedback` record for this activity, the answer
 changes in two places:
 
-- A pool swim's lengths follow the athlete's declared lengths and equipment ([the rules](#analysis-rules-v2)).
+- A pool swim's lengths follow the athlete's declared lengths and equipment ([the rules](#analysis-rules-v3)).
   When the record declares something about the swim (equipment given, even empty, or declared lengths), the
   `swim` block gains `fins` and `kick` counts and a `feedback` part: `lengths_declared`, and `fins`, which
   says where the fins lengths come from (`declared` or `suspected`, null when there are none). A declared length

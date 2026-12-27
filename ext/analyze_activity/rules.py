@@ -11,11 +11,14 @@ from typing import Any, Dict, List
 
 LOG = logging.getLogger("garmin_ext.analyze")
 
-ANALYSIS_RULES_VERSION = 2
+ANALYSIS_RULES_VERSION = 3
 # A planned workout done on another day is looked for from this many days after it to this many before it, as
 # get_weekly_status counts a moved session (its PLAN_EARLY_DAYS and PLAN_LATE_DAYS).
 MOVED_EARLY_DAYS = 1
 MOVED_LATE_DAYS = 2
+# Zwift names the activity of a workout "Zwift - <the workout's name>"; the calendar has the name alone. Only this
+# prefix is left out of the comparison: another app's is added when a real activity shows it.
+APP_NAME_PREFIX = re.compile(r"\A\s*Zwift\s+-\s+")
 
 RULES: Dict[str, Any] = {
     "band_near_pct": 5.0,
@@ -26,6 +29,12 @@ RULES: Dict[str, Any] = {
     "step_order_tolerance_s": 5.0,
     "step_order_min_share": 0.8,
     "step_order_tail_lap_max_s": 60.0,
+    # A ride whose laps all have about the same share of their power targets, hard and easy laps alike: the targets
+    # were set for another FTP than the trainer app used (scaled_share).
+    "scaled_min_laps": 8,
+    "scaled_min_target_ratio": 1.5,
+    "scaled_tolerance_pct": 10.0,
+    "scaled_min_share": 0.8,
     "swim_set_rest_max_s": 180.0,
     "median_min_lengths": 8,
     "kick_strokes_max": 2,
@@ -46,6 +55,7 @@ RULES: Dict[str, Any] = {
 }
 # The rules each kind of answer reports in thresholds_used.
 _RULES_INTERVALS = ("band_near_pct", "min_lap_s", "unlinked_split_ratio", "similar_rep_pct")
+_RULES_SCALED = ("scaled_min_laps", "scaled_min_target_ratio", "scaled_tolerance_pct", "scaled_min_share")
 _RULES_SWIM = (
     "swim_set_rest_max_s",
     "median_min_lengths",
@@ -91,6 +101,11 @@ FIT_BUSY_TEXT = "other activity files are being read; try again in a minute"
 NO_ACTIVITY_TEXT = (
     "No data: Garmin has no activity with this id. Check the id (ids come from get_activities or "
     "get_activities_by_date); repeating the same call will not help."
+)
+# No verdict on a ride's reps (reps.scaled_share); the server cannot tell which of the two it was.
+SCALED_TEXT = (
+    "the laps, hard and easy alike, are at about {share}% of their power targets: the trainer app likely used another "
+    "FTP than the targets were set for, or a changed intensity, so no rep is judged by them"
 )
 # The most laps and pool lengths read from Garmin's splits, as analyze_fit reads from the file (MAX_LAPS,
 # MAX_LENGTHS there): no real activity has more, and the answer says when some were left out.

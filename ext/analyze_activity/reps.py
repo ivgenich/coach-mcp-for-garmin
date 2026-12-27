@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import statistics
 from fractions import Fraction
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -207,6 +208,43 @@ def intervals(
         _miss(missing, "reps.actual", f"{_laps_text(no_actual)}: Garmin gave no value of the rep's measure")
     _group_sets(reps, laps, sport)
     return reps, _set_rows(reps, sport)
+
+
+def scaled_share(
+    laps: Sequence[Mapping[str, Any]], steps: Sequence[Optional[Mapping[str, Any]]], ftp: Optional[float]
+) -> Optional[int]:
+    """The share (whole %) of their power targets that a ride's laps have in common, when it is far from 100: the
+    trainer app then ran the workout with another FTP, or at another intensity, than the targets were made for, so
+    no lap can be judged by them. None otherwise. It takes scaled_min_laps laps with a power target, easy ones too,
+    targets that differ by scaled_min_target_ratio, and scaled_min_share of the laps within scaled_tolerance_pct of the
+    median share: a rider who misses the hard laps still meets the easy ones, and is not taken for this."""
+    shares, middles = [], []
+    for lap, step in zip(laps, steps):
+        if step is None:
+            continue
+        target = step["_resolved"] if "_resolved" in step else rep_target(step, "bike", ftp)[0]
+        value = _metric_of(lap, "power")
+        if target is None or target["kind"] != "power" or value is None or not value > 0:
+            continue
+        middle = (target["low"] + target["high"]) / 2.0
+        if middle > 0:
+            shares.append(value / middle)
+            middles.append(middle)
+    if len(shares) < RULES["scaled_min_laps"] or max(middles) < min(middles) * RULES["scaled_min_target_ratio"]:
+        return None
+    median, tolerance = statistics.median(shares), RULES["scaled_tolerance_pct"] / 100.0
+    if abs(median - 1.0) <= tolerance:
+        return None
+    close = sum(1 for share in shares if abs(share - median) <= median * tolerance)
+    return int(round(median * 100.0)) if close >= len(shares) * RULES["scaled_min_share"] else None
+
+
+def without_verdicts(reps: Sequence[Dict[str, Any]], sets: Sequence[Dict[str, Any]]) -> None:
+    """Take pct and the bands out of the reps and sets: the targets stay, as planned, with no verdict."""
+    for rep in reps:
+        rep["pct"] = rep["band"] = None
+    for row in sets:
+        row["pct"] = row["bands"] = None
 
 
 def _laps_text(numbers: Sequence[int], shown: int = 10) -> str:

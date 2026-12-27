@@ -8,6 +8,15 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Fixed
+
+- `analyze_activity` did not compare a Zwift ride done on another day than planned with its targets: Zwift names the
+  activity "Zwift - " and the workout's name, and the names had to be the same. That prefix is now left out. Analysis rules
+  version 3 (was 2).
+- `analyze_activity` no longer calls every rep of a ride off target when the trainer app ran the whole workout with another
+  FTP than Garmin's watts were made for: all laps, hard and easy, are then at about the same share of their targets. The
+  answer gives that share (`workout.power_share_pct`) and the flag `targets_scaled_suspected`, with no `pct` or bands.
+
 ## [1.4.7] - 2026-12-24
 
 ### Changed

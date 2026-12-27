@@ -31,7 +31,9 @@ in_range inside Garmin's own range, near outside by at most band_near_pct of the
 HR per rep. Without a link: laps of at least min_lap_s split into work and easy by the lap metric (power on a ride
 with power, else speed) at the largest gap between two groups (Otsu), only when the work group's mean is at least
 unlinked_split_ratio times the easy group's; else every lap is work. Every rep of an unlinked activity has a null
-target (never invented) and its set gets no pct or band.
+target (never invented) and its set gets no pct or band. Nor does a ride whose laps, hard and easy alike, are all at
+about the same share of their power targets, far from 100% (scaled_share): workout.power_share_pct and the flag
+targets_scaled_suspected say so.
 
 Sets. Consecutive reps (easy laps between them allowed) with the same target and a duration or distance within
 similar_rep_pct of the first rep's (a ride: duration only) form a set (2 reps or more). Per set: mean, spread (max - min), fade = first
@@ -163,6 +165,7 @@ from analyze_activity.reps import (
     _unlinked_kind as _unlinked_kind,
     band as band,
     intervals as intervals,
+    scaled_share as scaled_share,
     rep_target as rep_target,
     unit_of as unit_of,
     work_laps as work_laps,

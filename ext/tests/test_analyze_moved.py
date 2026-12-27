@@ -53,6 +53,31 @@ class MovedWorkout(unittest.TestCase):
         self.assertEqual(out["workout"]["planned_date"], "2026-03-18")
         self.assertTrue(all(s["target"] for s in out["sets"]))
 
+    def test_zwift_puts_its_name_before_the_workouts(self):
+        """Every workout ridden in Zwift comes to Garmin as "Zwift - <name>"; the calendar has the name alone."""
+        for name in ("Zwift - " + NAME, "  Zwift  -  " + NAME):
+            with self.subTest(name=name):
+                out = self.analyse("2026-03-18", name=name)
+                self.assertEqual(out["workout"]["planned_date"], "2026-03-18")
+                self.assertTrue(all(s["target"] for s in out["sets"]))
+        both = self.analyse("2026-03-18", name="Zwift - " + NAME, workoutName="Zwift - " + NAME)
+        self.assertTrue(both["workout"]["linked"])
+        long = "Long name " * 30  # longer than a name is kept: the prefix goes first, so both are cut at the same place
+        self.assertTrue(self.analyse("2026-03-18", name="Zwift - " + long, workoutName=long)["workout"]["linked"])
+
+    def test_only_zwifts_prefix_is_left_out(self):
+        for name in (
+            "Zwift - ",
+            "Zwift",
+            "Zwift - Another ride",
+            "Morning - " + NAME,
+            NAME + " - Zwift",
+            "Zwift" + NAME,
+        ):
+            with self.subTest(name=name):
+                self.assert_not_linked(self.analyse("2026-03-18", name=name))
+        self.assert_not_linked(self.analyse("2026-03-18", name="Zwift - ", workoutName="Zwift - "))
+
     def test_a_ride_done_late_and_one_named_by_its_workout_id(self):
         self.assertEqual(self.analyse("2026-03-15")["workout"]["planned_date"], "2026-03-15")
         by_id = self.analyse("2026-03-18", name="Other", workout_id=9200000001)
