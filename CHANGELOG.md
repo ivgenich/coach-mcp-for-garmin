@@ -15,6 +15,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   and `analyze_activity` read (new table `history.workout_copies`, migration 009) and uses the copy with the activity's
   workout id or exact name; `workout.source` is then `server_saved_copy`. A workout it never read before Garmin dropped it
   has no copy.
+- `analyze_activity` lists the legs of a triathlon or a brick recorded as one activity (`legs`: type, time, distance and
+  the leg's own id to analyse), and no longer reads its laps as reps. `get_weekly_status` (`multisport_note`) and
+  `compare_periods` (`multisport`) say that such an activity counts once, under other.
 
 ### Changed
 
@@ -33,6 +36,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - `analyze_activity` no longer calls every rep of a ride off target when the trainer app ran the whole workout with another
   FTP than Garmin's watts were made for: all laps, hard and easy, are then at about the same share of their targets. The
   answer gives that share (`workout.power_share_pct`) and the flag `targets_scaled_suspected`, with no `pct` or bands.
+- Local install: with an empty or mistyped time zone the status tools answered "Internal server error". They now say to set
+  the time zone, and the server's log has the line at the start. `coach-garmin-login` run without a terminal says so
+  instead of ending in a traceback.
 
 ## [1.4.7] - 2026-12-24
 

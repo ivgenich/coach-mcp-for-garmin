@@ -195,8 +195,9 @@ class Dependencies(unittest.TestCase):
         calls = []
         fake = types.ModuleType("launch")
         fake.main = lambda *a, **k: calls.append((a, k))
+        clock = types.SimpleNamespace(check_report_tz=lambda environ: ["REPORT_TZ is not set: x"])
         with (
-            mock.patch.dict(sys.modules, {"launch": fake}),
+            mock.patch.dict(sys.modules, {"launch": fake, "status_common": clock}),
             mock.patch.dict(os.environ, {}, clear=False),
             mock.patch.object(module, "_ext_on_path"),
             mock.patch.object(sys, "stderr", io.StringIO()),
@@ -208,6 +209,7 @@ class Dependencies(unittest.TestCase):
             # stderr is reworded; stdout, the MCP protocol, is left as it is.
             self.assertIsInstance(sys.stderr, module.Reworded)
             self.assertIsInstance(sys.stdout, io.StringIO)
+            self.assertIn("coach-garmin: REPORT_TZ is not set", sys.stderr.getvalue())  # said, and started all the same
         self.assertEqual(calls, [((), {"local_install": True})])
 
     def test_upstream_wording_names_this_projects_command(self):
@@ -270,6 +272,16 @@ class Dependencies(unittest.TestCase):
             module.login_main()
         self.assertEqual(out.getvalue(), "Run 'coach-garmin-login' without --verify to authenticate.\n")
         self.assertEqual(err.getvalue(), "Run: coach-garmin-login\n")
+
+    def test_the_login_without_a_terminal_says_so(self):
+        module = load("coach_garmin_eof_test", "packaging/coach_garmin/__init__.py")
+        cli = types.SimpleNamespace(main=mock.Mock(side_effect=EOFError))
+        compat = types.SimpleNamespace(register_finder=lambda: None)
+        fakes = {"garmin_mcp": types.ModuleType("garmin_mcp"), "garmin_mcp.auth_cli": cli, "mcp2_compat": compat}
+        with mock.patch.dict(sys.modules, fakes), mock.patch.object(module, "_ext_on_path"):
+            with mock.patch.object(module, "reword_streams"), self.assertRaises(SystemExit) as stop:
+                module.login_main()
+        self.assertIn("run it in a terminal", str(stop.exception.code))
 
     def test_from_the_sources_ext_and_vendor_go_on_the_path(self):
         """Run from a checkout or the .mcpb folder (no coach_garmin/ext/): ROOT/ext, and ROOT/vendor when

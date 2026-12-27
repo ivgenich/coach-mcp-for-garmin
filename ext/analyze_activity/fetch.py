@@ -38,6 +38,7 @@ from analyze_activity.rules import (
     _FIT_SLOTS,
 )
 from analyze_activity.laps import _bad, activity_facts, lap_gaps, laps_from_splits
+from analyze_activity.legs import is_multisport, leg_calls, read_legs
 from analyze_activity.answer import analysis_from, swim_estimate
 from analyze_activity.stored import _swim_feedback, derive, extract_from
 
@@ -186,6 +187,8 @@ def _calls(
     calls: Dict[str, sc.Call] = {
         "laps": sc.call(sc.client_method(client, "download_activity" if key_mode else "get_activity_splits"), number)
     }
+    if not store_only and is_multisport(facts["activity"]):
+        calls.update(leg_calls(client, facts["activity"]))
     if store_only:
         if not key_mode and sport == "bike":
             calls["ftp"] = sc.call(sc.client_method(client, "get_cycling_ftp"))
@@ -420,7 +423,9 @@ async def build_inputs(
     day, sport = facts["date"], facts["sport"]
     remaining = max(0.0, DEADLINE_S - (time.monotonic() - started))
     results = await sc.fetch_all(
-        _calls(client, number, facts, key_mode, store_only), timeout_s=CALL_TIMEOUT_S, deadline_s=remaining
+        _calls(client, number, {**facts, "activity": activity}, key_mode, store_only),
+        timeout_s=CALL_TIMEOUT_S,
+        deadline_s=remaining,
     )
     inputs: Dict[str, Any] = {
         "activity": activity,
@@ -430,6 +435,8 @@ async def build_inputs(
         "missing": [],
     }
     await _lap_inputs(inputs, results, key_mode, store_only)
+    if not store_only and is_multisport(activity):
+        inputs["legs"] = read_legs(activity, results)
     inputs["thresholds"] = {
         "ftp": sc.data_of(results.get("ftp")),
         "ftp_why": sc.NOT_WITH_KEY if key_mode else _why(results.get("ftp"), "Garmin gave no cycling FTP"),
@@ -456,7 +463,7 @@ async def build_inputs(
     }
     if store_only and not key_mode:
         inputs["workout_why"] = "the history worker does not read the Garmin calendar"
-    elif not key_mode and day:
+    elif not key_mode and day and "legs" not in inputs:
         remaining = max(0.0, DEADLINE_S - (time.monotonic() - started))
         await _workout_inputs(inputs, client, results, number, facts, remaining)
     if not key_mode and not store_only:

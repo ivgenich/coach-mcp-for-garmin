@@ -130,6 +130,11 @@ class SystemicFailure(tool_errors.KnownFailure):
 # claude.ai may not deliver the server instructions that would otherwise explain the gaps (not verified:
 # docs/claude-surface-check.md).
 NOT_WITH_KEY = "not available with a Garmin Personal API key"
+# get_weekly_status and compare_periods, when a week or period holds a multisport activity.
+MULTISPORT_NOTE_EN = (
+    "A multisport activity (a triathlon or a brick recorded as one) counts once, under other: its swim, ride and run "
+    "are not in those sports' totals. analyze_activity lists its legs."
+)
 KEY_MODE_NOTE = (
     "This server reads Garmin through a Personal API key, so training readiness, training status and "
     "load, planned workouts, devices and gear are not available and are listed as missing."

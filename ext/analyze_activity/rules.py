@@ -19,6 +19,8 @@ MOVED_LATE_DAYS = 2
 # workout.source when the planned workout came from the server's own copy (workout_copies.py), and the longest wait.
 SAVED_COPY = "server_saved_copy"
 COPY_TIMEOUT_S = 4.0
+# The legs of a multisport activity read, one Garmin call each: a triathlon has 5 with its transitions.
+LEGS_MAX = 10
 # Zwift names the activity of a workout "Zwift - <the workout's name>"; the calendar has the name alone. Only this
 # prefix is left out of the comparison: another app's is added when a real activity shows it.
 APP_NAME_PREFIX = re.compile(r"\A\s*Zwift\s+-\s+")

@@ -231,6 +231,21 @@ class Service(unittest.TestCase):
                 self.assertNotIn(value, logs.output[0])
 
 
+class Registration(unittest.TestCase):
+    def test_the_analysis_store_switch_turns_the_copies_on(self):
+        import analysis_tools
+
+        self.addCleanup(wct.configure, None)
+        self.addCleanup(analysis_tools.configure, None)
+        wct.configure(None)
+        store = ast.MemoryAnalysisStore(today=lambda: TODAY)
+        store.workout_copies = wc.MemoryWorkoutCopies(today=lambda: TODAY)
+        analysis_tools.register(lambda *a, **k: None, None, store=store, today=lambda: TODAY)
+        self.assertTrue(wct.on())
+        entry = {"scheduleDate": DAY.isoformat(), "workoutId": WORKOUT_ID, "workoutType": "cycling"}
+        self.assertEqual(wct.keep([(entry, curated())], PROFILE), 1)
+
+
 class ThroughTheTools(Service):
     """The daily status of the ride's day keeps the workout; then the calendar is empty."""
 

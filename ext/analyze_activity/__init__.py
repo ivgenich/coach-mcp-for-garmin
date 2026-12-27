@@ -35,6 +35,9 @@ target (never invented) and its set gets no pct or band. Nor does a ride whose l
 about the same share of their power targets, far from 100% (scaled_share): workout.power_share_pct and the flag
 targets_scaled_suspected say so.
 
+A multisport activity (a triathlon, a brick recorded as one) gets no reps or sets: its laps are its legs. The answer
+lists the legs Garmin names, each with its own activity id, to be analysed one by one (legs.py).
+
 Sets. Consecutive reps (easy laps between them allowed) with the same target and a duration or distance within
 similar_rep_pct of the first rep's (a ride: duration only) form a set (2 reps or more). Per set: mean, spread (max - min), fade = first
 minus last as a percent of the first (positive: the last rep was lower in power or slower) and HR drift = last
@@ -103,6 +106,7 @@ import mcp2_compat
 import status_common as sc
 
 from analyze_activity.rules import (
+    LEGS_MAX as LEGS_MAX,
     MOVED_EARLY_DAYS as MOVED_EARLY_DAYS,
     MOVED_LATE_DAYS as MOVED_LATE_DAYS,
     _DATE_RE as _DATE_RE,
@@ -189,6 +193,10 @@ from analyze_activity.swim import (
     swim_sets as swim_sets,
     YARD_M as YARD_M,
     YARD_POOLS_M as YARD_POOLS_M,
+)
+from analyze_activity.legs import (
+    is_multisport as is_multisport,
+    leg_ids as leg_ids,
 )
 from analyze_activity.answer import (
     _clean_rep as _clean_rep,

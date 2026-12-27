@@ -138,6 +138,21 @@ _LOCAL_LOGIN_TEXTS = {
     ),
 }
 _LOCAL = {"on": False}
+# Its time zone setting: hosted servers refuse to start without a good one (--check-config); a local install starts, so
+# the user reads this in the chat in place of an internal error.
+_LOCAL_TIME_ZONE_TEXT = (
+    "Error: this server's time zone is missing or not a known name, so this tool cannot tell which day is today. "
+    "Retrying will not help. Tell the user to set REPORT_TZ (Time zone in the extension's settings) to a name such as "
+    "Europe/London, then restart Claude."
+)
+_TIME_ZONE_STARTS = ("REPORT_TZ is not set", "REPORT_TZ: unknown time zone")
+
+
+def local_time_zone_text(text: object) -> str | None:
+    """The local install's text for a failure whose own text is status_common's about REPORT_TZ, else None."""
+    if not _LOCAL["on"] or not isinstance(text, str):
+        return None
+    return _LOCAL_TIME_ZONE_TEXT if text.removeprefix("Error: ").startswith(_TIME_ZONE_STARTS) else None
 
 
 def use_local_texts(on: bool) -> None:

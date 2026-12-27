@@ -120,6 +120,11 @@ def main() -> None:
     _ext_on_path()
     import launch
 
+    import status_common
+
+    for line in status_common.check_report_tz(os.environ):
+        # The server starts all the same: the tools that need the day say it in the chat (tool_errors).
+        print(f"coach-garmin: {line}", file=sys.stderr)
     # local_install: the login error names coach-garmin-login, not the hosted server's garmin-mcp-auth.
     launch.main(local_install=True)  # type: ignore[no-untyped-call]  # launch is not in mypy.ini's strict list yet
 
@@ -133,4 +138,7 @@ def login_main() -> None:
     mcp2_compat.register_finder()  # type: ignore[no-untyped-call]  # nor mcp2_compat
     from garmin_mcp.auth_cli import main as upstream_login
 
-    upstream_login()
+    try:
+        upstream_login()
+    except EOFError:  # no terminal to type in (a pipe, a task runner): not a traceback
+        sys.exit("coach-garmin-login asks for your Garmin email, password and code: run it in a terminal.")

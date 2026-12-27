@@ -32,6 +32,7 @@ At most 1,000 laps and 5,000 pool lengths are read; in `full` mode `missing` say
 | `totals` | Duration, moving time, distance, average and max HR, load; for a ride average and normalised power |
 | `workout` | Whether a planned workout is linked, and how the laps met its steps (`step_index` or `lap_order`); `planned_date` when it was planned for another day; `source` when it came from the server's own copy; `power_share_pct` when the whole ride was at another share of its targets ([below](#a-ride-at-another-ftp)) |
 | `sets` | One row per set: reps, rep size, `first_lap` and `last_lap`, target, mean, % of target, bands, spread, fade, HR drift. A swim set: rep distance (in yards in a yard pool: `"100 yd"`), mean time, pace per 100 m, spread and fade in seconds, HR drift, fins-suspected lengths |
+| `legs` | A multisport activity only: one row per leg with its own activity id ([below](#a-triathlon-or-a-brick)) |
 | `reps` | How many reps, how many are in sets, and the bands of all of them (runs, rides) |
 | `swim` | Pool length in metres; lengths counted as `normal`, `fins_suspected`, `drill`, `rest`; kick and length-error lengths; the normal lengths' median time, strokes and SWOLF per 25 m and best 25, 50 and 100 m; the first 10 fins-suspected lengths, each with its number `n` and lap |
 | `thresholds` | The sport's threshold with its value, date and source |
@@ -92,6 +93,15 @@ the step's own range on Garmin: watts (a % FTP range times the FTP), pace, or he
 of max HR is not a target here. `pct` is the lap's average over the target's midpoint, in whole percent; the
 band is `in_range` inside Garmin's range, `near` outside it by at most 5% of the midpoint, else `off`. These
 bands are this server's own, not TrainingPeaks' colours.
+
+### A triathlon or a brick
+
+Garmin records a multisport activity as one parent activity with an activity of its own per leg. Since 1.4.8 (rules
+version 3) the answer for the parent has no `sets` or `reps` (its laps are the legs, not reps) and lists `legs`, in order:
+type, sport, start, time, distance, average HR and power, and the leg's `id`. Call `analyze_activity` with that id for the
+leg's own analysis. The transitions are legs too. At most 10 legs are read, one Garmin call each. When Garmin names no
+legs, `legs` is in `missing`; Garmin Connect then shows each leg with its own id. The field the ids come from
+(`metadataDTO.childIds`) is not documented by Garmin.
 
 ### A ride at another FTP
 

@@ -24,6 +24,7 @@ from analyze_activity.rules import (
     _RULES_SWIM,
 )
 from analyze_activity.laps import _date10, _load, _miss, _pos, _r, activity_facts, match_steps, type_unreadable
+from analyze_activity.legs import is_multisport, legs_part
 from analyze_activity.reps import intervals, scaled_share, without_verdicts
 from analyze_activity.swim import _pool_m, swim_block, swim_set_rows
 
@@ -306,7 +307,12 @@ def analysis_from(
     ftp = sc.num(sc.dig(thresholds, "ftp_w", "value"))
     detail: List[Dict[str, Any]] = []
     workout: Dict[str, Any] = {"linked": False, "match": None}
-    if not isinstance(laps, list):
+    if is_multisport(inputs.get("activity")):
+        out["sets"] = []
+        legs = legs_part(inputs, missing)
+        if legs is not None:
+            out["legs"] = legs
+    elif not isinstance(laps, list):
         _miss(missing, "laps", inputs.get("laps_why") or "Garmin gave no laps for this activity")
         out["sets"] = []
     elif sport == "swim" and facts["pool"]:
