@@ -134,7 +134,7 @@ jobs:
         with:
           name: evals-${{ github.run_id }}-${{ github.run_attempt }}
           path: evals/runs/
-          retention-days: 30
+          retention-days: 90
           if-no-files-found: warn
       # The release gate on this run (docs/evals.md, "The release gate"). It only reports until a full baseline is
       # named in evals/gate.toml (release_baseline), and its output says so; from then on a failed gate fails the job.

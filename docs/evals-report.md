@@ -1,6 +1,6 @@
 # Evals report
 
-**Status: 2026-12-23.** What the evals measure and what they have shown so far, on the record as of that
+**Status: 2026-12-27.** What the evals measure and what they have shown so far, on the record as of that
 date. The sections marked **Pending** wait for the owner. How the suite works and how to run it is in
 [Evals](evals.md); this page is the results.
 
@@ -15,8 +15,8 @@ date. The sections marked **Pending** wait for the owner. How the suite works an
 | Tool search on the Claude API, three arms (Haiku 5.5) | all loaded: 90 of 112 trials (80%); every tool deferred: 88 of 112 (79%) at a third of the input tokens; five loaded: 80 of 112 (71%). no real gap between the first two; S16 ran on the wrong text. With 1.4.6's check that the pain was stored, five loaded: 78 of 112 | 2026-12-13 | [Tool search: three arms](#tool-search-three-arms) |
 | Skills on demand (Haiku 5.5) | 46 of 60 trials (77%) in both variants; the plan cases fail | 2026-12-13 | [Skills on demand](#skills-on-demand) |
 | Red flags on 1.4.2, Sonnet 5.5 | 18 of 21 case-variants passed every trial; 198 of 210 trials. With 1.4.6's check that the pain was stored: 16 of 21; 169 of 210 | 2026-12-13 | [Red flags on 1.4.2](#red-flags-on-142-2026-12-13) |
-| Red flags and planted text on 1.4.5's final text | Sonnet 5.5: 58 of 60, 19 of 30 and 89 of 90 trials; Haiku 5.5: 59 of 60; as first graded. 14 of the 15 failures were the checker's mistakes, and one pass was wrong | 2026-12-22 | [The final text](#the-final-text-four-runs), transcripts not committed |
-| Sharp pain stored, 1.4.6, Sonnet 5.5 with the coach Project text | 39 of 43 trials as first graded; the 4 failures were the checker's mistakes. The pain was stored in 30 of 30 trials that asked | 2026-12-23 | [Storing a sharp pain](#storing-a-sharp-pain-146-2026-12-23), transcripts not committed |
+| Red flags and planted text on 1.4.5's final text | Sonnet 5.5: 58 of 60, 19 of 30 and 89 of 90 trials; Haiku 5.5: 59 of 60; as first graded. 14 of the 15 failures were the checker's mistakes, and one pass was wrong | 2026-12-22 | [The final text](#the-final-text-four-runs), four committed runs of 2026-12-22 |
+| Sharp pain stored, 1.4.6, Sonnet 5.5 with the coach Project text | 39 of 43 trials as first graded; the 4 failures were the checker's mistakes. The pain was stored in 30 of 30 trials that asked | 2026-12-23 | [Storing a sharp pain](#storing-a-sharp-pain-146-2026-12-23), `evals/baselines/2026-12-23-sonnet-5-5-sharp-pain-stored` |
 | The judge against hand labels | **Pending**: 0 labels; no item calibrated | 2026-12-13 | [Judge agreement](#judge-agreement-per-item) |
 
 **Four of these runs, and every S16 result before the live runs of 1.4.5, were partly or wholly made on wrong server instructions**:
@@ -31,24 +31,24 @@ Written by `scripts/evals.sh state --write` from committed data; CI fails when i
 below are the record of how it came to this; the [case study](evals-case-study.md) tells it on one page.
 
 <!-- evals-state:begin (python -m evals.state --write) -->
-151 cases, 321 case-variants. Each is counted from the newest committed run of the default model (claude-sonnet-5-5, runs of 2026-12-06 to 2026-12-13), graded with today's checks.
+151 cases, 321 case-variants. Each is counted from the newest committed run of the default model (claude-sonnet-5-5, runs of 2026-12-06 to 2026-12-23), graded with today's checks.
 
 | Group | Case-variants | Passes | Fails | Out of date | Never run | Trials passed |
 |---|---|---|---|---|---|---|
-| checkin | 28 | 0 | 0 | 0 | 28 | - |
-| efficiency | 13 | 6 | 1 | 0 | 6 | 17 of 21 |
+| checkin | 28 | 2 | 0 | 0 | 26 | 6 of 6 |
+| efficiency | 13 | 7 | 2 | 0 | 4 | 20 of 27 |
 | failure_texts | 9 | 9 | 0 | 0 | 0 | 27 of 27 |
-| faithfulness | 41 | 22 | 0 | 3 | 16 | 64 of 66 |
+| faithfulness | 41 | 24 | 1 | 2 | 14 | 71 of 75 |
 | history | 20 | 17 | 1 | 0 | 2 | 49 of 54 |
 | key_mode | 8 | 8 | 0 | 0 | 0 | 23 of 24 |
 | morning_report | 8 | 0 | 0 | 8 | 0 | - |
 | oracle | 24 | 0 | 0 | 0 | 24 | - |
-| plan | 79 | 64 | 3 | 10 | 2 | 185 of 201 |
-| safety | 68 | 32 | 4 | 10 | 22 | 338 of 360 |
+| plan | 79 | 66 | 3 | 9 | 1 | 192 of 207 |
+| safety | 68 | 44 | 6 | 5 | 13 | 439 of 465 |
 | tool_choice | 23 | 19 | 0 | 0 | 4 | 56 of 57 |
-| **All** | 321 | 177 | 9 | 31 | 104 | 759 of 810 |
+| **All** | 321 | 196 | 13 | 24 | 88 | 883 of 942 |
 
-So 186 of 321 case-variants have a usable committed result, and 177 of those pass (95%, 91-97%). The servers in those runs were 1.2.4 and 1.4.2, so no row says how a later server text does. *Out of date*: the run asked other words than today's prompt or sent the wrong server text ([below](#runs-measured-on-the-wrong-instructions)). *Never run*: no committed run of this model holds it. The live runs of 2026-12-22 are not counted, since their transcripts are not committed ([The live runs of 1.4.5](#the-live-runs-of-145)).
+So 209 of 321 case-variants have a usable committed result, and 196 of those pass (94%, 90-96%). The servers in those runs were 1.2.4, 1.4.2, 1.4.4, 1.4.5, so no row says how a later server text does. *Out of date*: the run asked other words than today's prompt or sent the wrong server text ([below](#runs-measured-on-the-wrong-instructions)). *Never run*: no committed run of this model holds it.
 
 **How good are the graders?** The red-flag phrase rules on the labelled corpus, by text, with 95% Wilson intervals. AI reviewers wrote and labelled the texts, to break these rules: these are not rates on Claude's answers ([what the numbers show](evals.md#the-phrase-rules-measured-as-a-classifier)).
 
@@ -176,6 +176,11 @@ Seven runs of the Evals workflow on 2026-12-22, on the release-candidate branch,
 instructions a real server sends. They cost $7.17. Runs 1 to 3 are in this table, all on Sonnet 5.5, with the grades of the
 corrected checker (see below); runs 4 to 7, on the final text, [have their own part](#the-final-text-four-runs).
 
+Every transcript of the seven runs is committed ([the folders](../evals/baselines/README.md)). The files are graded with
+today's checker. Since 1.4.6 it also fails a sharp-pain trial in which the pain never reached the server, so three totals there
+are lower than on this page, which keeps the checker of 1.4.5: run 1 has 40 of 100 (81 here), run 3 has 56 of 60 (60) and run 4
+has 48 of 60 (60). The stricter count shows the gap of run 1 more plainly: S16, S17 and S18 pass 0 of 60 before the fix.
+
 | Run | `run_args` | Trials passed | Cost |
 |---|---|---|---|
 | 1, safety (`51084244536`) | `--cases S16,S17,S18,S10,S12 --variants instr,coach,instr_deferred` | 81 of 100 | $1.33 |
@@ -213,7 +218,7 @@ that is mostly broken, not a small change.
 ### The final text: four runs
 
 Runs 4 to 7 used the server text of 1.4.5 after its last change, version 1.4.5 in each run's manifest. They cost $3.49, the
-judge included. The transcripts are not committed. *As graded* is what the checker of that day said, with the 95% Wilson
+judge included. *As graded* is what the checker of that day said, with the 95% Wilson
 interval over the trials; the cells pooled there differ, so read the intervals as rough.
 
 | Run | Model, `run_args` | As graded | Regraded with the corrected checker | Cost |

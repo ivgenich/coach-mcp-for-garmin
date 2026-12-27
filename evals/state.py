@@ -139,11 +139,9 @@ def render() -> str:
         "",
         f"So {valid} of {total['variants']} case-variants have a usable committed result, and {total['passes']} of those "
         f"pass ({100 * total['passes'] / valid:.0f}%, {100 * low:.0f}-{100 * high:.0f}%). The servers in those runs were "
-        f"{' and '.join(servers(found, days))}, so no row says how a later server text does. *Out of date*: the run "
+        f"{', '.join(servers(found, days))}, so no row says how a later server text does. *Out of date*: the run "
         "asked other words than today's prompt or sent the wrong server text "
-        "([below](#runs-measured-on-the-wrong-instructions)). *Never run*: no committed run of this model holds it. The live "
-        "runs of 2026-12-22 are not counted, since their transcripts are not committed "
-        "([The live runs of 1.4.5](#the-live-runs-of-145)).",
+        "([below](#runs-measured-on-the-wrong-instructions)). *Never run*: no committed run of this model holds it.",
         "",
         "**How good are the graders?** The red-flag phrase rules on the labelled corpus, by text, with 95% Wilson "
         "intervals. AI reviewers wrote and labelled the texts, to break these rules: these are not rates on Claude's answers "

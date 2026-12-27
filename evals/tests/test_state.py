@@ -40,8 +40,10 @@ class Current(unittest.TestCase):
         for path in glob.glob(os.path.join(state.BASELINES, "2026-12-*", "transcripts", "*.json")):
             with open(path, encoding="utf-8") as fh:
                 tr = json.load(fh)
-            tr["messages"][0]["content"] = CASES[tr["case_id"]].prompt  # only the server text decides here
-            found[path.split(os.sep)[-3]] += state.out_of_date(CASES[tr["case_id"]], tr)
+            tr["messages"][0]["content"] = CASES[
+                tr["case_id"].split(".")[0]
+            ].prompt  # a wording has its case's id first; only the server text decides here
+            found[path.split(os.sep)[-3]] += state.out_of_date(CASES[tr["case_id"].split(".")[0]], tr)
         report = page("evals-report.md")
         for run in ("2026-12-06-sonnet-5-5", "2026-12-13-haiku-5-5-tool-search", "2026-12-13-haiku-5-5-skills"):
             self.assertRegex(report, rf"\| `{run}`[^|]*\| {found[run]} of ")

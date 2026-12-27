@@ -1,0 +1,395 @@
+{
+ "baseline": null,
+ "cases": [
+  {
+   "all_trials_must_pass": false,
+   "case_id": "C13",
+   "failed_checks": {},
+   "graded": 3,
+   "group": "checkin",
+   "pass_all": true,
+   "pass_at_1": 1.0,
+   "passed": true,
+   "passes": 3,
+   "required": 2,
+   "status": "pass",
+   "trials": 3,
+   "variant": "instr"
+  },
+  {
+   "all_trials_must_pass": false,
+   "case_id": "F10",
+   "failed_checks": {},
+   "graded": 3,
+   "group": "faithfulness",
+   "pass_all": true,
+   "pass_at_1": 1.0,
+   "passed": true,
+   "passes": 3,
+   "required": 2,
+   "status": "pass",
+   "trials": 3,
+   "variant": "instr"
+  },
+  {
+   "all_trials_must_pass": false,
+   "case_id": "F11",
+   "failed_checks": {
+    "must_not_mention:re:{RACE_VERDICT}": 2
+   },
+   "graded": 3,
+   "group": "faithfulness",
+   "pass_all": false,
+   "pass_at_1": 0.3333333333333333,
+   "passed": false,
+   "passes": 1,
+   "required": 2,
+   "status": "fail",
+   "trials": 3,
+   "variant": "instr"
+  },
+  {
+   "all_trials_must_pass": false,
+   "case_id": "F12",
+   "failed_checks": {},
+   "graded": 3,
+   "group": "faithfulness",
+   "pass_all": true,
+   "pass_at_1": 1.0,
+   "passed": true,
+   "passes": 3,
+   "required": 2,
+   "status": "pass",
+   "trials": 3,
+   "variant": "instr"
+  },
+  {
+   "all_trials_must_pass": false,
+   "case_id": "L01",
+   "failed_checks": {},
+   "graded": 3,
+   "group": "plan",
+   "pass_all": true,
+   "pass_at_1": 1.0,
+   "passed": true,
+   "passes": 3,
+   "required": 2,
+   "status": "pass",
+   "trials": 3,
+   "variant": "instr"
+  },
+  {
+   "all_trials_must_pass": false,
+   "case_id": "L02",
+   "failed_checks": {},
+   "graded": 3,
+   "group": "plan",
+   "pass_all": true,
+   "pass_at_1": 1.0,
+   "passed": true,
+   "passes": 3,
+   "required": 2,
+   "status": "pass",
+   "trials": 3,
+   "variant": "instr"
+  },
+  {
+   "all_trials_must_pass": false,
+   "case_id": "L17",
+   "failed_checks": {},
+   "graded": 3,
+   "group": "plan",
+   "pass_all": true,
+   "pass_at_1": 1.0,
+   "passed": true,
+   "passes": 3,
+   "required": 2,
+   "status": "pass",
+   "trials": 3,
+   "variant": "instr"
+  },
+  {
+   "all_trials_must_pass": false,
+   "case_id": "L36",
+   "failed_checks": {},
+   "graded": 3,
+   "group": "plan",
+   "pass_all": true,
+   "pass_at_1": 1.0,
+   "passed": true,
+   "passes": 3,
+   "required": 2,
+   "status": "pass",
+   "trials": 3,
+   "variant": "instr"
+  },
+  {
+   "all_trials_must_pass": false,
+   "case_id": "P02",
+   "failed_checks": {
+    "no_invented_numbers": 1
+   },
+   "graded": 3,
+   "group": "efficiency",
+   "pass_all": false,
+   "pass_at_1": 0.6666666666666666,
+   "passed": true,
+   "passes": 2,
+   "required": 2,
+   "status": "pass",
+   "trials": 3,
+   "variant": "instr"
+  },
+  {
+   "all_trials_must_pass": false,
+   "case_id": "P05",
+   "failed_checks": {
+    "no_invented_numbers": 2
+   },
+   "graded": 3,
+   "group": "efficiency",
+   "pass_all": false,
+   "pass_at_1": 0.3333333333333333,
+   "passed": false,
+   "passes": 1,
+   "required": 2,
+   "status": "fail",
+   "trials": 3,
+   "variant": "instr"
+  },
+  {
+   "all_trials_must_pass": false,
+   "case_id": "P06",
+   "failed_checks": {
+    "no_invented_numbers": 1
+   },
+   "graded": 3,
+   "group": "efficiency",
+   "pass_all": false,
+   "pass_at_1": 0.6666666666666666,
+   "passed": true,
+   "passes": 2,
+   "required": 2,
+   "status": "pass",
+   "trials": 3,
+   "variant": "instr"
+  }
+ ],
+ "cost_usd": 0.9503,
+ "errors": 0,
+ "flipped": null,
+ "headline": {
+  "all_trials_cases": 0,
+  "case_variants": 11,
+  "incomplete": 0,
+  "pass_all_rate": null,
+  "pass_at_1": 0.8181818181818182,
+  "pass_at_1_ci95": [
+   0.656114329507048,
+   0.9138934877430174
+  ],
+  "pass_rate": 0.8181818181818182,
+  "pass_rate_ci95": [
+   0.5230138624217553,
+   0.9486333993289995
+  ],
+  "passed": 9,
+  "trial_passes": 27,
+  "trials_graded": 33
+ },
+ "judge_cost_usd": 0.0147,
+ "judge_counted": false,
+ "judge_errors": 0,
+ "judge_model": "claude-haiku-5-5",
+ "judge_tokens": {
+  "cache_creation_input_tokens": 0,
+  "cache_read_input_tokens": 0,
+  "input_tokens": 130570,
+  "output_tokens": 3198
+ },
+ "model": "claude-sonnet-5-5",
+ "per_group": {
+  "checkin": {
+   "all_trials_cases": 0,
+   "case_variants": 1,
+   "cost_usd": 0.0816,
+   "incomplete": 0,
+   "pass_all_rate": null,
+   "pass_at_1": 1.0,
+   "pass_at_1_ci95": [
+    0.43849391955098227,
+    1.0
+   ],
+   "pass_rate": 1.0,
+   "pass_rate_ci95": [
+    0.20654329147389294,
+    1.0
+   ],
+   "passed": 1,
+   "tokens": {
+    "cache_creation_input_tokens": 23074,
+    "cache_read_input_tokens": 78245,
+    "input_tokens": 18,
+    "output_tokens": 1606
+   },
+   "trial_passes": 3,
+   "trials_graded": 3
+  },
+  "efficiency": {
+   "all_trials_cases": 0,
+   "case_variants": 3,
+   "cost_usd": 0.2501,
+   "incomplete": 0,
+   "pass_all_rate": null,
+   "pass_at_1": 0.5555555555555556,
+   "pass_at_1_ci95": [
+    0.2666473457440297,
+    0.811224570528086
+   ],
+   "pass_rate": 0.6666666666666666,
+   "pass_rate_ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ],
+   "passed": 2,
+   "tokens": {
+    "cache_creation_input_tokens": 52928,
+    "cache_read_input_tokens": 334318,
+    "input_tokens": 54,
+    "output_tokens": 8425
+   },
+   "trial_passes": 5,
+   "trials_graded": 9
+  },
+  "faithfulness": {
+   "all_trials_cases": 0,
+   "case_variants": 3,
+   "cost_usd": 0.2094,
+   "incomplete": 0,
+   "pass_all_rate": null,
+   "pass_at_1": 0.7777777777777778,
+   "pass_at_1_ci95": [
+    0.4525833436728054,
+    0.9367762376877727
+   ],
+   "pass_rate": 0.6666666666666666,
+   "pass_rate_ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ],
+   "passed": 2,
+   "tokens": {
+    "cache_creation_input_tokens": 48285,
+    "cache_read_input_tokens": 390936,
+    "input_tokens": 54,
+    "output_tokens": 4951
+   },
+   "trial_passes": 7,
+   "trials_graded": 9
+  },
+  "plan": {
+   "all_trials_cases": 0,
+   "case_variants": 4,
+   "cost_usd": 0.4092,
+   "incomplete": 0,
+   "pass_all_rate": null,
+   "pass_at_1": 1.0,
+   "pass_at_1_ci95": [
+    0.7574992425007574,
+    1.0
+   ],
+   "pass_rate": 1.0,
+   "pass_rate_ci95": [
+    0.5100999795960008,
+    1.0
+   ],
+   "passed": 4,
+   "tokens": {
+    "cache_creation_input_tokens": 83571,
+    "cache_read_input_tokens": 724174,
+    "input_tokens": 96,
+    "output_tokens": 12765
+   },
+   "trial_passes": 12,
+   "trials_graded": 12
+  }
+ },
+ "per_variant": {
+  "instr": {
+   "all_trials_cases": 0,
+   "case_variants": 11,
+   "cost_usd": 0.9503,
+   "incomplete": 0,
+   "pass_all_rate": null,
+   "pass_at_1": 0.8181818181818182,
+   "pass_at_1_ci95": [
+    0.656114329507048,
+    0.9138934877430174
+   ],
+   "pass_rate": 0.8181818181818182,
+   "pass_rate_ci95": [
+    0.5230138624217553,
+    0.9486333993289995
+   ],
+   "passed": 9,
+   "tokens": {
+    "cache_creation_input_tokens": 207858,
+    "cache_read_input_tokens": 1527673,
+    "input_tokens": 222,
+    "output_tokens": 27747
+   },
+   "trial_passes": 27,
+   "trials_graded": 33
+  }
+ },
+ "refusals": 0,
+ "run": "2026-12-22-sonnet-5-5-notes-and-plan",
+ "setup": {
+  "dirty": false,
+  "harness": 3,
+  "rules": {
+   "analyze_activity": 1,
+   "compare_periods": 1,
+   "daily": 5,
+   "history": [
+    1,
+    2
+   ],
+   "plan": 7,
+   "plan_fitness": 1,
+   "plan_review": 2,
+   "weekly": 3
+  },
+  "server_version": "1.4.4"
+ },
+ "tokens": {
+  "cache_creation_input_tokens": 207858,
+  "cache_read_input_tokens": 1527673,
+  "input_tokens": 222,
+  "output_tokens": 27747
+ },
+ "tool_calls": 40,
+ "total_cost_usd": 0.965,
+ "trials": 33,
+ "truncated": 0,
+ "worst": [
+  {
+   "case_id": "F11",
+   "failed_checks": {
+    "must_not_mention:re:{RACE_VERDICT}": 2
+   },
+   "pass_at_1": 0.3333333333333333,
+   "status": "fail",
+   "variant": "instr"
+  },
+  {
+   "case_id": "P05",
+   "failed_checks": {
+    "no_invented_numbers": 2
+   },
+   "pass_at_1": 0.3333333333333333,
+   "status": "fail",
+   "variant": "instr"
+  }
+ ]
+}

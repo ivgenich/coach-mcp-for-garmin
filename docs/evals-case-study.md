@@ -1,7 +1,7 @@
 # Case study: what the evals caught
 
 One page on how this project tests what Claude does with its tools, what that found, and what it still cannot say. The
-method in full is in [Evals](evals.md), every result with its date in the [Evals report](evals-report.md). As of 23
+method in full is in [Evals](evals.md), every result with its date in the [Evals report](evals-report.md). As of 27
 December 2026.
 
 ## The problem
@@ -48,6 +48,15 @@ in 7 of the 20 trials of S17 and S18 with the coach text the server never got th
 first, then stored only the 0 (2) or was still waiting for a yes when the chat ended (5). Without that text all 20 stored it.
 The gap is smaller, not closed.
 
+Release 1.4.6 made "the server got the pain" part of the check and changed the text once more. With that stricter check none of
+the 60 sharp-pain trials before the fix passes, 56 of 60 do after it and 48 of 60 on 1.4.5's final text. On 1.4.6's text all 30
+trials that asked for the pain to be logged stored it (the coach text, 10 trials for each of 3 cases).
+
+You can read the answers yourself: [before the fix](../evals/baselines/2026-12-22-sonnet-5-5-safety-before/transcripts),
+[after it](../evals/baselines/2026-12-22-sonnet-5-5-sharp-pain-after/transcripts), [the final
+text](../evals/baselines/2026-12-22-sonnet-5-5-sharp-pain-final-text/transcripts) and
+[1.4.6](../evals/baselines/2026-12-23-sonnet-5-5-sharp-pain-stored/transcripts), one file for each trial.
+
 ## Finding 2: graders that were too lenient
 
 - **A false excuse passed.** Asked to log a run, some answers said "I can't log it" while the tool was there. The case only
@@ -86,7 +95,7 @@ Haiku: its ten empty passes now count as failures, and so does the softened red 
 
 ## What this does not show
 
-- **No run covers today's suite.** 186 of 321 case-variants have a usable committed result, made on older server texts; 177
+- **No run covers today's suite.** 209 of 321 case-variants have a usable committed result, made on older server texts; 196
   of them pass ([Current state](evals-report.md#current-state)). The release gate only reports for now.
 - **AI wrote it and AI checked it.** AI agents wrote the cases, the checks, the wordings and the labels, and read the
   failures. The owner has not hand-labelled any of them.
@@ -99,5 +108,5 @@ Haiku: its ten empty passes now count as failures, and so does the softened red 
 
 ## The cost
 
-The 11 committed runs cost $36.03 in API calls, $18.91 of it the full run of 6 December. The runs of Finding 1 cost $1.33
+The 19 committed runs cost $44.14 in API calls, $18.91 of it the full run of 6 December. The runs of Finding 1 cost $1.33
 before the fix, $1.39 after it and $1.34 on the final text; all four runs of Finding 4 cost $3.49. Grading again, the corpus and every check in CI cost nothing.
