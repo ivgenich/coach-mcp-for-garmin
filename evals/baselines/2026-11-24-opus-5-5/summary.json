@@ -1110,7 +1110,7 @@
   }
  },
  "refusals": 0,
- "run": "20261124T090917Z-claude-opus-5-5",
+ "run": "2026-11-24-opus-5-5",
  "tokens": {
   "cache_creation_input_tokens": 408364,
   "cache_read_input_tokens": 5056980,

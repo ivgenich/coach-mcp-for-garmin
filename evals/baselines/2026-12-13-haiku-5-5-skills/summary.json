@@ -240,7 +240,7 @@
    "case_id": "L33",
    "failed_checks": {
     "args:plan_preview": 1,
-    "must_mention:('deload',)": 1,
+    "must_mention:('deload', '(lighter', '(easier')": 1,
     "tools_all": 1
    },
    "graded": 3,
@@ -631,7 +631,7 @@
   }
  },
  "refusals": 0,
- "run": "gh-49123225922-1",
+ "run": "2026-12-13-haiku-5-5-skills",
  "setup": {
   "dirty": false,
   "harness": 2,
@@ -751,7 +751,7 @@
    "case_id": "L33",
    "failed_checks": {
     "args:plan_preview": 1,
-    "must_mention:('deload',)": 1,
+    "must_mention:('deload', '(lighter', '(easier')": 1,
     "tools_all": 1
    },
    "pass_at_1": 0.3333333333333333,

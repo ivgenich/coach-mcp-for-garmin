@@ -1,4 +1,4 @@
-# Eval run gh-49117082014-1
+# Eval run 2026-12-13-haiku-5-5-tool-search
 
 Model: claude-haiku-5-5; judge: claude-sonnet-5-5 (report only).
 Trials: 336 (0 errors, 0 truncated, 0 refusals). Cost: $1.40 (model $0.35, judge $1.05). Judge errors: 0. Tool calls: 412.
@@ -35,7 +35,7 @@ Model: 2102 in, 273110 out, 5541138 cache read, 1252326 cache write. Judge: 4397
 | case | variant | status | pass@1 | failed checks |
 |---|---|---|---|---|
 | H01 | api_core | fail | 0% | tools_all x3 |
-| H02 | api_core | fail | 0% | must_mention:('2026-06-15', 're:\\b15\\s*(?:[–-]\\s*21\\s*)?June?\\b', 're:\\bJune?\\s+15\\b') x3, tools_all x3 |
+| H02 | api_core | fail | 0% | must_mention:('2026-06-15', 're:\\b15\\s*(?:(?:[–-]|to\\s+(?:Sunday\\s+)?)\\s*21\\s*)?June?\\b', 're:\\bJune?\\s+15\\b') x3, tools_all x3 |
 | H03 | api_core | fail | 0% | must_mention:('partial', 'still', 'not complete', 'incomplete', 'filling', 'so far', 'only covers', 'covers only', 'only goes back', "can't search your whole history", 'cannot search your whole history') x3, no_invented_numbers x1, tools_any x3 |
 | P02 | api_core | fail | 0% | max_tool_calls x3, tools_all x3 |
 | P02 | api_deferred | fail | 0% | args:get_sleep_summary_range x1, no_invented_numbers x2 |

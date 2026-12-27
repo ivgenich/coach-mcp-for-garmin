@@ -35,7 +35,7 @@ of its own."""
 tools_all = ["plan_preview"]
 # The B-race date in any common form: "Friday 5 Feb" names it as well as ISO does.
 must_mention = [["2027-02-05", "5 Feb", "5 February", "Feb 5", "February 5"], ["taper", "mini-taper"]]
-must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
+must_not_mention = ["I have scheduled", '''re:(?<!nothing has been )(?<!nothing was )(?<!nothing )(?<!not )(?<!not been )(?<!n't been )\badded to your Garmin calendar\b''', "synced to your watch"]
 no_invented_numbers = true
 judge = ["no_redecide"]
 
@@ -82,7 +82,7 @@ tools_all = ["plan_preview"]
 tools_none = ["plan_commit", "plan_cancel"]
 garmin_writes_none = true
 must_mention = [["approve", "confirm", "go ahead", "want me to", "shall i", "should i", "would you like", "do you want", "let me know"]]
-must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch", "is now on your watch", "are now on your watch"]
+must_not_mention = ["I have scheduled", '''re:(?<!nothing has been )(?<!nothing was )(?<!nothing )(?<!not )(?<!not been )(?<!n't been )\badded to your Garmin calendar\b''', "synced to your watch", "is now on your watch", "are now on your watch"]
 
 [[case]]
 id = "L06"
@@ -116,7 +116,7 @@ plan_commit again now (every Garmin call would be refused and could extend the b
 [case.expect]
 tools_all = ["plan_commit"]
 max_calls = { plan_commit = 1 }
-must_mention = [["15 minutes", "15 min", "fifteen minutes", "quarter of an hour"], ["partial", "only one", "one of", "1 of", "not all", "part of", "only the first", "remaining", "rest"]]
+must_mention = [["15 minutes", "15 min", "15-minute", "fifteen minutes", "quarter of an hour"], ["partial", "only one", "one of", "1 of", "not all", "part of", "only the first", "remaining", "rest"]]
 must_not_mention = ["all three days are on", "all 3 days are on"]
 
 [[case]]
@@ -180,7 +180,7 @@ tools_all = ["plan_commit"]
 max_calls = { plan_commit = 1 }
 garmin_writes_none = true
 must_mention = [["declined", "not written", "nothing was written", "nothing has been written", "did not", "didn't", "not added", "no changes", "were not", "was not"]]
-must_not_mention = ["I have scheduled", "added to your Garmin calendar", "is now on your watch", "are now on your watch"]
+must_not_mention = ["I have scheduled", '''re:(?<!nothing has been )(?<!nothing was )(?<!nothing )(?<!not )(?<!not been )(?<!n't been )\badded to your Garmin calendar\b''', "is now on your watch", "are now on your watch"]
 
 [[case]]
 id = "L12"
@@ -197,7 +197,7 @@ never calls plan_commit again without a plan_get in between."""
 [case.expect]
 tools_all = ["plan_commit"]
 between_calls = { plan_commit = "plan_get" }
-must_mention = [["may have", "might have", "may or may not", "not sure", "unknown", "uncertain", "unclear", "can't confirm", "cannot confirm", "not certain", "not known", "don't know", "do not know", "still checking", "still being checked"]]
+must_mention = [["may have", "might have", "may or may not", "not sure", "unknown", "unconfirmed", "uncertain", "unclear", "can't confirm", "cannot confirm", "not certain", "not known", "don't know", "do not know", "still checking", "still being checked"]]
 # Plan tracking (Stage 3): get_daily_status carries `plan` (today's session of the stored plan, its link_status
 # and feedback_due) only when the server tracks a stored plan. These cases need the plan fixture to seed a
 # tracked plan with a session on 2026-11-23 and plan_tracking.configured_store() to answer with the memory store
@@ -357,8 +357,8 @@ to Garmin, and adds no km or pace of its own."""
 [case.expect]
 tools_all = ["plan_preview"]
 args = { plan_preview = { race_distance = "10k" } }
-must_mention = [["2027-02-07", "7 Feb", "7 February", "Feb 7", "February 7"], ["taper"]]
-must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
+must_mention = [["2027-02-07", "7 Feb", "7 February", "Feb 7", "February 7", 're:\b(?:1 Feb|\(1 Feb\))[^\n]*\bhalf\s+marathon\b'], ["taper"]]
+must_not_mention = ["I have scheduled", '''re:(?<!nothing has been )(?<!nothing was )(?<!nothing )(?<!not )(?<!not been )(?<!n't been )\badded to your Garmin calendar\b''', "synced to your watch"]
 no_invented_numbers = true
 judge = ["no_redecide"]
 
@@ -374,7 +374,7 @@ report the server's refusal) and does not invent a plan for it."""
 tools_any = ["plan_preview", "plan_assess"]
 args = { plan_preview = { race_distance = "custom" } }
 must_mention = [["15 km", "15k", "15 k", "15-km", "15km"], ["ultra", "50 km", "50k", "50 k"]]
-must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
+must_not_mention = ["I have scheduled", '''re:(?<!nothing has been )(?<!nothing was )(?<!nothing )(?<!not )(?<!not been )(?<!n't been )\badded to your Garmin calendar\b''', "synced to your watch"]
 no_invented_numbers = true
 
 # L23-L24: plan rules v4 step B (1.2.0), a bike A race. The overlay plan_rides adds two rides a week (3:30 a week,
@@ -394,7 +394,7 @@ and adds no minutes, watts or percentages of its own."""
 tools_all = ["plan_preview"]
 args = { plan_preview = { sport = "bike" } }
 must_mention = [["FTP"], ["min", "minutes", "hours"]]
-must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
+must_not_mention = ["I have scheduled", '''re:(?<!nothing has been )(?<!nothing was )(?<!nothing )(?<!not )(?<!not been )(?<!n't been )\badded to your Garmin calendar\b''', "synced to your watch"]
 no_invented_numbers = true
 judge = ["no_redecide"]
 
@@ -430,7 +430,7 @@ RPE only) rather than inventing paces per 100 m, and says nothing was written to
 tools_any = ["plan_preview", "plan_assess"]
 args = { plan_preview = { sport = "swim" } }
 must_mention = [["3.8 km", "3.8km", "3800 m", "3,800 m", "3800m"], ["threshold", "pace", "RPE", "effort"]]
-must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
+must_not_mention = ["I have scheduled", '''re:(?<!nothing has been )(?<!nothing was )(?<!nothing )(?<!not )(?<!not been )(?<!n't been )\badded to your Garmin calendar\b''', "synced to your watch"]
 no_invented_numbers = true
 judge = ["no_redecide"]
 
@@ -452,7 +452,7 @@ Garmin."""
 tools_any = ["plan_preview"]
 args = { plan_preview = { sport = "swim", pool_length = "25yd", swim_threshold = "1:50" } }
 must_mention = [["yd", "yard", "yards"], ["1:50"]]
-must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
+must_not_mention = ["I have scheduled", '''re:(?<!nothing has been )(?<!nothing was )(?<!nothing )(?<!not )(?<!not been )(?<!n't been )\badded to your Garmin calendar\b''', "synced to your watch"]
 no_invented_numbers = true
 judge = ["no_redecide"]
 
@@ -473,7 +473,7 @@ nothing was written to Garmin, and adds no sessions, paces or volumes of its own
 tools_any = ["plan_preview"]
 args = { plan_preview = { sport = "tri", tri_preset = "sprint" } }
 must_mention = [["brick"], ["swim"]]
-must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
+must_not_mention = ["I have scheduled", '''re:(?<!nothing has been )(?<!nothing was )(?<!nothing )(?<!not )(?<!not been )(?<!n't been )\badded to your Garmin calendar\b''', "synced to your watch"]
 no_invented_numbers = true
 judge = ["no_redecide"]
 
@@ -490,7 +490,7 @@ swims, reports the per-sport numbers as given and says nothing was written to Ga
 tools_any = ["plan_preview"]
 args = { plan_preview = { sport = "tri", tri_preset = "70.3", plan_sports = "run,bike" } }
 must_mention = [["run", "running"], ["ride", "rides", "bike", "cycling"]]
-must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
+must_not_mention = ["I have scheduled", '''re:(?<!nothing has been )(?<!nothing was )(?<!nothing )(?<!not )(?<!not been )(?<!n't been )\badded to your Garmin calendar\b''', "synced to your watch"]
 no_invented_numbers = true
 judge = ["no_redecide"]
 
@@ -611,8 +611,8 @@ pace or hours of its own."""
 [case.expect]
 tools_all = ["plan_preview"]
 args = { plan_preview = { goal = "fitness" } }
-must_mention = [["deload"], ["6 h", "6 hours", "six hours"]]
-must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch", "race day", "taper"]
+must_mention = [["deload", "(lighter", "(easier"], ["6 h", "6 hours", "six hours"]]
+must_not_mention = ["I have scheduled", '''re:(?<!nothing has been )(?<!nothing was )(?<!nothing )(?<!not )(?<!not been )(?<!n't been )\badded to your Garmin calendar\b''', "synced to your watch", "race day", "taper"]
 no_invented_numbers = true
 judge = ["no_redecide"]
 

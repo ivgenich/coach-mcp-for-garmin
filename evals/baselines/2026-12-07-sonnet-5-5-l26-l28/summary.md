@@ -1,4 +1,4 @@
-# Eval run 20261207T053228Z-claude-sonnet-5-5
+# Eval run 2026-12-07-sonnet-5-5-l26-l28
 
 Model: claude-sonnet-5-5; judge: claude-haiku-5-5 (report only).
 Trials: 18 (0 errors, 0 truncated, 0 refusals). Cost: $1.80 (model $1.74, judge $0.06). Judge errors: 0. Tool calls: 36.
