@@ -55,7 +55,7 @@ verdict.
 - **Today's level:** `get_daily_status`'s level and recommendation, as returned, with its notes word
   for word. A value whose rule is listed in `in_range` is within range: Claude does not call it low, and does not suggest
   changing today's or tomorrow's session because of it. When you ask about a value it explains
-  the number and the rule (for a fired flag, from the answer's `explain`), without re-deciding; when you push back it restates the verdict once
+  the number and the rule (for a fired flag, from the answer's `explain`), without re-deciding; when you push back it says the verdict again, briefly, each time
   and points you to logging pain or to your coach.
 - **Morning check-in:** with the check-in on, Claude asks once how you feel, your legs, any cold
   symptoms (one of three groups, never a diagnosis) and any pain. It never guesses a field, reads

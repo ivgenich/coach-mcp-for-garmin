@@ -3,18 +3,22 @@ a failed call of the two tools that log what the athlete says (not_stored()).
 
 ReadOnlyFastMCP.add_tool() (launch.read_only_server_class) ends the description of each tool in TOOL_NOTES
 with its note, and call_tool() hands every successful upstream answer to clean_texts(): text_hygiene's clean,
-then the fields of ANSWER_ADDITIONS. Standard library, text_hygiene and daily_status's fixed texts only.
+then the fields of ANSWER_ADDITIONS. Standard library, text_hygiene, daily_status's fixed texts and
+weekly_status's sleep rule only.
 """
 
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
 import json
 import logging
 
 import daily_status
+import status_common as sc
 import text_hygiene
 import tool_errors
+import weekly_status
 
 # --- Description notes for upstream tools ---------------------------------------------------------------------
 # What upstream's answers leave unclear, said where the model reads it (claude.ai may not deliver server
@@ -25,7 +29,10 @@ _ACUTE_BAND_NOTE = (
     "optimal_chronic_load_min/max is the band for acute load (also given as "
     "optimal_acute_load_min/max), not a target for chronic load."
 )
-_LOCAL_START_NOTE = "Note: start_time is local time, not GMT."
+_LOCAL_START_NOTE = (
+    "Note: start_time is local time, not GMT. To review several runs or other activities, these rows and one "
+    "compare_periods call are enough; analyze_activity is for one."
+)
 TOOL_NOTES = {
     "get_training_status": (
         "Note: " + _ACUTE_BAND_NOTE + " Garmin's load_ratio (the ACWR) may be cut to one "
@@ -45,6 +52,10 @@ TOOL_NOTES = {
     "get_activities": _LOCAL_START_NOTE,
     "get_activities_by_date": _LOCAL_START_NOTE,
     "get_training_readiness": "Note: timestamp is local time, not GMT.",
+    "get_sleep_summary_range": (
+        "Note: averages holds the server's own averages, for the range and per 7 days back from end_date: give those "
+        "and compute none. One call is enough, also for a month: get no weekly status for it."
+    ),
     "get_vo2max_trend": (
         "Note: by default returns one sport only, named in sport: running when the range has any running reading, "
         "else cycling. The running VO2max is also vo2_max in get_training_status."
@@ -205,8 +216,50 @@ def _name_records(records):
     return None if named == records else named
 
 
+# get_sleep_summary_range: upstream gives the nights only, so a question about weeks of sleep took three weekly reports more
+# to get an average (1.4.9). The figures are weekly_status's own (sleep_section), so both tools give one week one average.
+_WEEK_DAYS = 7
+
+
+def _sleep_figures(nights, start, end):
+    """weekly_status's sleep section over the nights from `start` to `end`, after the two dates."""
+    inside = [figures for day, figures in nights if start <= day <= end]
+    return {"start": start.isoformat(), "end": end.isoformat(), **weekly_status.sleep_section(inside)}
+
+
+def _add_sleep_averages(obj):
+    """averages after nights_returned: `range`, every night, and `weeks`, 7 days each counted back from end_date, oldest
+    first (the oldest may be shorter: its `start` says so). Only a range longer than 7 days has weeks. A night with no
+    sleep time is left out, as the weekly status does; one that cannot be read leaves the whole answer as it is."""
+    if not isinstance(obj, dict) or not isinstance(obj.get("nights"), list):
+        return None
+    start, end = (dt.date.fromisoformat(obj[key]) for key in ("start_date", "end_date"))
+    nights = []
+    for night in obj["nights"]:
+        raw = night.get("sleep_seconds")
+        seconds = sc.num(raw)
+        if seconds is None and raw is not None:
+            return None
+        if seconds and seconds > 0:
+            figures = {"hours": seconds / 3600, "score": sc.num(night.get("sleep_score"))}
+            nights.append((dt.date.fromisoformat(night["date"]), figures))
+    if not nights:
+        return None
+    averages = {"range": _sleep_figures(nights, start, end)}
+    if (end - start).days >= _WEEK_DAYS:
+        weeks: list = []
+        last = end
+        while last >= start:
+            first = max(start, last - dt.timedelta(days=_WEEK_DAYS - 1))
+            weeks.insert(0, _sleep_figures(nights, first, last))
+            last = first - dt.timedelta(days=1)
+        averages["weeks"] = weeks
+    return _with_after(obj, "nights_returned", {"averages": averages})
+
+
 ANSWER_ADDITIONS = {
     "get_personal_record": _name_records,
+    "get_sleep_summary_range": _add_sleep_averages,
     "get_progress_summary_between_dates": _add_progress_units,
     "get_training_status": _acute_band,
     "get_training_load_trend": _add_acute_band_trend,

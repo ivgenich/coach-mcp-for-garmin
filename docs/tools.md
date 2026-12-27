@@ -372,13 +372,18 @@ note (`TOOL_NOTES` and `ANSWER_ADDITIONS` in `ext/tool_answers.py`):
 - `get_lactate_threshold`: `running_threshold_power_watts`, the same value as
   `functional_threshold_power_watts` when Garmin's threshold power record is a running one (`sport`
   `RUNNING`): that is running power, not a cycling FTP (`get_cycling_ftp` has the FTP).
+- `get_sleep_summary_range` (from 1.4.9): `averages`, the server's own averages of the nights: `range` (every night) and,
+  for more than 7 days, `weeks` (7 days each, counted back from `end_date`, oldest first; the oldest may be shorter). Each
+  has `start`, `end`, `avg_h`, `avg_hhmm`, `nights`, `nights_under_6h` and `avg_score`, by the weekly status's rule. A night
+  with no sleep time is left out.
 - `get_personal_record`: upstream's names for Garmin's record types are its own estimate, and some
   are wrong. The server corrects `record_type` and `value` by `type_id`: 10 is the best 20-minute
   power (watts, not a 100 km time), 20 the fastest 400 m pool swim, 22 the fastest 750 m (likely, and
   its `note` says so), 23 the fastest 1,000 m and 25 the fastest 1,500 m. For 19 and 21 the `note` says
   that the distance is not known. `raw_value` stays Garmin's own, and a name upstream has corrected
   itself is left alone.
-- Description notes only: `get_body_battery` event and `get_activity_splits` lap `start_time` are
+- Description notes only: `get_activities` and `get_activities_by_date` say that the list and one `compare_periods` call
+  are enough to review several workouts; `get_body_battery` event and `get_activity_splits` lap `start_time` are
   GMT; `get_activities` and `get_activities_by_date` `start_time` and `get_training_readiness`
   `timestamp` are local time; `get_vo2max_trend` returns one sport by default
   (running when the range has any running reading, else cycling; `sport` picks `running`, `cycling` or

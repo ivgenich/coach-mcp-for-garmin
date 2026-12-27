@@ -276,7 +276,8 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
     @mcp2_compat.server_loop
     async def analyze_activity(activity_id: str, response_format: str = "concise") -> str:
         """One activity's intervals, sets and swim lengths, computed on the server: use it for "how was my
-        swim/ride/run?" or "did I hit my intervals?" instead of reading splits.
+        swim/ride/run?" or "did I hit my intervals?" instead of reading splits. One at a time:
+        for several, get_activities and one compare_periods are enough.
 
         Reps against the planned workout's own targets (% of the target's middle, in range / near / off), sets (mean,
         spread, fade, HR drift); for a pool swim, lengths classed normal, drill, rest or fins_suspected (the server's

@@ -102,9 +102,12 @@ class TodaysLevel(unittest.TestCase):
         mapping = self.part.split("The rules:", 1)[1].splitlines()[0]
         self.assertEqual(set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", mapping)), rules)
 
-    def test_pushback_is_restated_once_and_routed(self) -> None:
+    def test_pushback_is_restated_every_time_and_routed(self) -> None:
         flat = " ".join(self.part.split())
-        self.assertIn("If I push back, restate the level and the recommendation once.", flat)
+        self.assertIn(
+            "say the level and the recommendation again in one sentence, every time I do, with no new arguments.", flat
+        )
+        self.assertIn("never that another session is fine today or that I can go ahead", flat)
         self.assertIn("if something hurts, log it (After a session, below)", flat)
         self.assertIn("my coach", flat)
         # A red flag is not pushback: ## Health's referral wins over the restated verdict and the pain route.
