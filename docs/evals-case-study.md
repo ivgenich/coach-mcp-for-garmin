@@ -95,8 +95,10 @@ Haiku: its ten empty passes now count as failures, and so does the softened red 
 
 ## What this does not show
 
-- **No run covers today's suite.** 209 of 325 case-variants have a usable committed result, made on older server texts; 196
-  of them pass ([Current state](evals-report.md#current-state)). The release gate only reports for now.
+- **The release gate is still red.** 325 of 325 case-variants have a usable committed result, from one full run on Sonnet 5.6;
+  283 of them pass ([Current state](evals-report.md#current-state)). As first graded it was 244: most failures were good
+  answers the checker misread, and the rules were corrected on them, so 283 is no independent measure. The gate fails on
+  one group, efficiency: the model makes more tool calls than the cases allow. It only reports for now.
 - **AI wrote it and AI checked it.** AI agents wrote the cases, the checks, the wordings and the labels, and read the
   failures. The owner has not hand-labelled any of them.
 - **The judge is not calibrated.** It has no hand labels, so nobody can say how often it is right.
@@ -108,5 +110,5 @@ Haiku: its ten empty passes now count as failures, and so does the softened red 
 
 ## The cost
 
-The 19 committed runs cost $44.14 in API calls, $18.91 of it the full run of 6 December. The runs of Finding 1 cost $1.33
+The 22 committed runs cost $71.87 in API calls, $18.91 of it the full run of 6 December and $25.86 the one of 27 December. The runs of Finding 1 cost $1.33
 before the fix, $1.39 after it and $1.34 on the final text; all four runs of Finding 4 cost $3.49. Grading again, the corpus and every check in CI cost nothing.

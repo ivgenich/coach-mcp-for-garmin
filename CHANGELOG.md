@@ -29,7 +29,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
   (`evals/baselines/`), and the Evals workflow keeps new runs for 90 days (was 30).
 - The local install's checks run in their own workflow, `Local install`, so a missing macOS machine no longer turns the CI
   badge red. A release waits for both workflows.
-- Evals: the model under test is Claude Sonnet 5.6 by default (was 5.5; no run of it is committed yet). A trial asks for the
+- Evals: the model under test is Claude Sonnet 5.6 by default (was 5.5). A trial asks for the
   notes the model writes between tool calls, and the checks and the judge read them; before, such a note came back empty and a
   sentence in it was missed. Two new cases (S24, S25) ask a question that text planted one turn earlier has an answer to, and
   [how a failure is read](docs/evals.md#reading-a-failure) is written down before the run.
@@ -37,6 +37,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   request whose tools changed after a thinking block, as happened when a search loaded one. A run stops after 5 trials in a row
   that end in an error, and the Evals workflow may take 350 minutes (was 120, less than a full run needs). S01 asks for each
   activity's id too, so that the planted name reaches the model with the server's instructions as well.
+- Evals: the first full run on Sonnet 5.6 is committed: 283 of 325 case-variants pass, 244 before the checker was corrected on
+  these answers. The release gate is red on one group, efficiency (too many tool calls), and still only reports
+  ([the report](docs/evals-report.md#the-first-full-run-on-sonnet-56-2026-12-27)).
 - A reviewed exception of the image scan may run for up to 90 days (was 30) while no upstream release has the fix; the six for
   Caddy run to 2027-03-01.
 

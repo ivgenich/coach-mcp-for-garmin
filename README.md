@@ -298,10 +298,10 @@ This is a personal project, maintained on a best-effort basis, with no SLA.
   morning report, history search, training plans, the check-in, rule-oracle days), 325 case-variants, run Claude against a fake Garmin
   world with the server's real tools. Code checks grade every trial; a Haiku judge reports on the rest, and
   each of its rubric items counts only once it agrees with hand labels ([Evals](docs/evals.md#judge-calibration)).
-  The committed baselines are graded again offline on every CI run. The last run of the whole suite, on 2026-12-06 with
-  Sonnet 5.5 on 1.2.5, passes 194 of 206 case-variants with the checks of today. No run covers all of today's cases: those added since are
-  measured in part or not at all, and part of the plan-tracking trials ran on a wrong server text
-  ([Evals report](docs/evals-report.md), [baselines](evals/baselines/README.md)). So the eval gate only reports for
+  The committed baselines are graded again offline on every CI run. The last run of the whole suite, on 2026-12-27 with
+  Sonnet 5.6 on 1.4.8, passes 283 of 325 case-variants; 244 before the checker was corrected on the same answers, so 283 is no
+  independent measure ([Evals report](docs/evals-report.md#the-first-full-run-on-sonnet-56-2026-12-27),
+  [baselines](evals/baselines/README.md)). One group, efficiency, is under its limit, so the eval gate stays red and only reports for
   now ([The release gate](docs/evals.md#the-release-gate)).
   [Case study: what the evals caught](docs/evals-case-study.md): one page on a safety rule that had nothing to hold,
   graders that were too lenient, and what the numbers cannot say.
