@@ -463,6 +463,9 @@ than 90 days. Before you roll back, remove them with `log_checkin`'s `clear_all`
 `HISTORY_FORGET=yes` to delete the whole history database
 ([Forgetting](history-search.md#forgetting)).
 
+A rollback from 1.4.8 to an earlier 1.4 release leaves the table of migration 009 (`workout_copies`) in the database: the
+earlier release never reads it and never deletes its rows, and `HISTORY_FORGET=yes` removes it with the rest.
+
 A rollback from 1.4.0 to 1.3.1 or earlier, with a history database:
 
 - Queued `analysis_*` jobs stay in `history.jobs`: 1.3.1 never claims them, so the queue's oldest-job age

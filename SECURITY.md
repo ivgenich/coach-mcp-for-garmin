@@ -48,7 +48,7 @@ In scope, this repository's code and configuration:
   check-in value in a log line, an error text or a trace.
   [How the check-in behaves](#how-the-check-in-behaves).
 - The stored activity analyses (`ANALYSIS_STORE=on`): any way to store Garmin text (a name, note or
-  description) in `history.activity_analysis`, to read another account's analyses, to keep one past
+  description) in `history.activity_analysis` or `history.workout_copies`, to read another account's analyses, to keep one past
   the history's retention, or to make the backfill call Garmin outside the call guard.
   [How the analysis store behaves](#how-the-analysis-store-behaves).
 - Tool arguments: any way to make a tool read a Garmin address other than its own (for example a
@@ -505,6 +505,10 @@ only the app's own database, never Garmin, and adds one read-only tool, `get_met
 - **What is stored.** Numbers, booleans and code words only: `analysis_store.check_extract` keeps a fixed
   set of keys and words, and `clean_result` drops every string outside a list of code keys and every
   string that is not a lower-case code word, so no Garmin text reaches the table.
+- **Copies of planned workouts** (`history.workout_copies`, from 1.4.8). `workout_copies.check_steps` keeps a fixed set
+  of step numbers and code words, and refuses the whole workout when one is anything else. The workout's name is
+  kept as an HMAC-SHA256 under the account fingerprint, to compare it with an activity's name: it does not show the
+  name, but whoever has the database can check a guess. The account, retention and forgetting rules here hold for them.
 - **The account.** Rows are keyed by the history index's account fingerprint, and every read and live
   write first checks that `history.meta` flags no other account, as for the check-ins. An activity whose
   owner, as Garmin names it, is another profile (someone else's public or shared activity) is not stored.

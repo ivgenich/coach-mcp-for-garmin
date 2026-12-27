@@ -8,6 +8,14 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- `analyze_activity` keeps its targets after Garmin drops a finished workout from the calendar, as it does with workouts
+  a coach's service synced. With `ANALYSIS_STORE=on` the server keeps the numbers of the planned workouts `get_daily_status`
+  and `analyze_activity` read (new table `history.workout_copies`, migration 009) and uses the copy with the activity's
+  workout id or exact name; `workout.source` is then `server_saved_copy`. A workout it never read before Garmin dropped it
+  has no copy.
+
 ### Changed
 
 - The README starts with the problem, one result, a diagram and a recorded example; its lab line gives the cost of both runs

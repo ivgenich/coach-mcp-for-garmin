@@ -146,7 +146,8 @@
     "plan_tri",
     "secure_form",
     "status_common",
-    "upstream_fit"
+    "upstream_fit",
+    "workout_copies"
    ]
   },
   {
@@ -193,7 +194,8 @@
     "tool_answers",
     "tool_policy",
     "worker",
-    "worker_garmin"
+    "worker_garmin",
+    "workout_copy_tools"
    ]
   },
   {

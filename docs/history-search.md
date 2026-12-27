@@ -119,6 +119,10 @@ text). Like the check-ins it needs only `DATABASE_URL`: the app creates the tabl
 the same file as version 8. Rows are kept as long as the history (`RETENTION_DAYS`) and deleted at each app
 start, on each write and read and by the worker's daily sweep, with the switch off too.
 
+From 1.4.8 the same switch creates `history.workout_copies` (`ext/history_sql/009_workout_copies.sql`, version 9): one
+row per account fingerprint, planned day and workout id with the steps' numbers and code words and a keyed hash of the
+workout's name. It is deleted with the analyses, by the same rules.
+
 ## How far back the history goes
 
 The worker fills the history newest day first, one day at a time, up to a year back (plus 3 weeks for the

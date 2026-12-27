@@ -319,6 +319,8 @@ def analysis_from(
         detail, workout = _interval_part(out, laps, inputs, sport, ftp, missing, used, flags, sink)
     if workout["linked"] and inputs.get("planned_date"):
         workout["planned_date"] = inputs["planned_date"]
+    if workout["linked"] and inputs.get("workout_source"):
+        workout["source"] = inputs["workout_source"]
     out["workout"] = workout
     shown = int(RULES["concise_sets_max"])
     if len(out["sets"]) > shown and response_format == "concise":

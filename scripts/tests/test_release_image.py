@@ -523,13 +523,11 @@ class ReleaseChecks(unittest.TestCase):
     def test_the_owner_is_asked_only_after_ci_passed_on_the_tagged_commit(self):
         job = "\n".join(self.jobs["ci-passed"])
         self.assertIn("    needs: check", self.jobs["ci-passed"])
-        self.assertIn("for workflow in ci.yml local-install.yml; do", job)
         self.assertIn("actions/workflows/$workflow/runs?head_sha=$GITHUB_SHA", job)
         self.assertIn('release-image.py ci-status --sha "$GITHUB_SHA"', job)
         self.assertNotIn("continue-on-error", job)
-        # Only "still running" (3) waits; a failed run (1) or anything else stops the release, and both must pass.
+        # Only "still running" (3) waits; a failed run (1) or anything else stops the release.
         self.assertIn('if [ "$rc" = 3 ]; then waiting=1; elif [ "$rc" != 0 ]; then exit 1; fi', job)
-        self.assertIn('if [ "$waiting" = 0 ]; then exit 0; fi', job)
 
     def test_only_the_gate_is_in_the_release_environment(self):
         for name, lines in self.jobs.items():

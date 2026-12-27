@@ -30,7 +30,7 @@ At most 1,000 laps and 5,000 pool lengths are read; in `full` mode `missing` say
 |---|---|
 | `activity` | Type key, sport, local date and start time, lap count, where the laps came from (`splits` in full mode, `fit` in key mode), and for a swim with heart rate the HR source |
 | `totals` | Duration, moving time, distance, average and max HR, load; for a ride average and normalised power |
-| `workout` | Whether a planned workout is linked, and how the laps met its steps (`step_index` or `lap_order`); `planned_date` when it was planned for another day; `power_share_pct` when the whole ride was at another share of its targets ([below](#a-ride-at-another-ftp)) |
+| `workout` | Whether a planned workout is linked, and how the laps met its steps (`step_index` or `lap_order`); `planned_date` when it was planned for another day; `source` when it came from the server's own copy; `power_share_pct` when the whole ride was at another share of its targets ([below](#a-ride-at-another-ftp)) |
 | `sets` | One row per set: reps, rep size, `first_lap` and `last_lap`, target, mean, % of target, bands, spread, fade, HR drift. A swim set: rep distance (in yards in a yard pool: `"100 yd"`), mean time, pace per 100 m, spread and fade in seconds, HR drift, fins-suspected lengths |
 | `reps` | How many reps, how many are in sets, and the bands of all of them (runs, rides) |
 | `swim` | Pool length in metres; lengths counted as `normal`, `fins_suspected`, `drill`, `rest`; kick and length-error lengths; the normal lengths' median time, strokes and SWOLF per 25 m and best 25, 50 and 100 m; the first 10 fins-suspected lengths, each with its number `n` and lap |
@@ -76,6 +76,16 @@ The "Zwift - " that Zwift puts before a workout's name does not count (since 1.4
 (Zwift writes one lap per block), by order, when there are as many laps as steps run (a last lap under 60 s
 may be extra) and at least 80% of the timed or measured steps are within 15% (or 5 s) of their lap. Key mode
 has no calendar: it reads the workout steps the watch wrote into the activity file, when it ran one.
+
+**A workout Garmin dropped.** Garmin takes a workout that a coach's service synced off the calendar once it is done, and
+its targets go with it. With `ANALYSIS_STORE=on` (since 1.4.8) the server keeps its own copy of each planned workout it
+reads: today's and tomorrow's when you ask for the daily status, and the one an analysis linked. When the calendar gives no
+entry that is surely the activity's (linked by Garmin, or with its workout id or exact name), the copy with that id, or
+else that name, from the same days is used, and `workout.source` is `server_saved_copy`. The day and the sport alone never
+pick a copy. A workout the server never read while it was on the calendar has no copy, so ask for the daily status on the
+morning of the workout, or the evening before. The copy is the workout as last read: a later change by the coach is not in
+it. It holds the steps' numbers and code words and a keyed hash of the name, never text
+([SECURITY.md](../SECURITY.md#how-the-analysis-store-behaves)).
 
 **Reps and targets.** A rep is a lap whose step is not a warm-up, cool-down, recovery or rest. Its target is
 the step's own range on Garmin: watts (a % FTP range times the FTP), pace, or heart rate. A zone number or a %

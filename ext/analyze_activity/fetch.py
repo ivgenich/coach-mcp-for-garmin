@@ -19,6 +19,7 @@ import text_hygiene as th
 from analyze_activity.rules import (
     APP_NAME_PREFIX,
     CALL_TIMEOUT_S,
+    COPY_TIMEOUT_S,
     DEADLINE_S,
     FIT_BUSY_DEFER_S,
     FIT_BUSY_GROUP,
@@ -32,6 +33,7 @@ from analyze_activity.rules import (
     MOVED_LATE_DAYS,
     NO_ACTIVITY_TEXT,
     RULES,
+    SAVED_COPY,
     SWIM_HISTORY_WEEKS,
     _FIT_SLOTS,
 )
@@ -97,6 +99,45 @@ def _link_entry(
     if len(same) > 1:
         return None, "several planned workouts of this sport that day; none is linked to the activity"
     return None, "no planned workout of this sport on the Garmin calendar that day"
+
+
+def _sure(entry: Optional[Mapping[str, Any]], activity: Mapping[str, Any], activity_id: int) -> bool:
+    """True when the entry is the activity's by Garmin's link, its workout id or its exact name; False for one that is
+    only the day's only one of the sport."""
+    if entry is None:
+        return False
+    if sc.path_int_id(entry.get("associatedActivityId")) == activity_id:
+        return True
+    workout_id = activity_facts(activity)["workout_id"]
+    if workout_id is not None and sc.path_int_id(entry.get("workoutId")) == workout_id:
+        return True
+    name = _workout_name(activity.get("activityName"))
+    return name is not None and _workout_name(entry.get("workoutName")) == name
+
+
+async def _saved_copy(inputs: Dict[str, Any], facts: Mapping[str, Any], workout_id: Optional[int]) -> bool:
+    """ANALYSIS_STORE=on: the server's own copy of the planned workout into `inputs` (workout_copies.py), for one
+    Garmin's calendar no longer gives. False, and nothing changed, without one or with the switch off."""
+    module = sys.modules.get("workout_copy_tools")
+    if module is None or not module.on():
+        return False
+    import activity_feedback
+
+    activity = inputs["activity"]
+    owner, day = activity_feedback.owner_profile(activity), dt.date.fromisoformat(facts["date"])
+    work = asyncio.to_thread(module.find, owner, facts["sport"], day, workout_id, activity.get("activityName"))
+    try:
+        found = await asyncio.wait_for(work, COPY_TIMEOUT_S)
+    except asyncio.TimeoutError:
+        LOG.warning("analyze_activity: the copies of the planned workouts did not answer in time")
+        return False
+    if found is None:
+        return False
+    inputs.pop("workout_why", None)
+    inputs.update(workout=found["workout"], workout_source=SAVED_COPY)
+    if found["day"] != day:
+        inputs["planned_date"] = found["day"].isoformat()
+    return True
 
 
 def _odd_steps(steps: Any) -> bool:
@@ -270,13 +311,18 @@ async def _workout_inputs(
     facts: Mapping[str, Any],
     remaining: float,
 ) -> None:
-    """The linked planned workout (curated), or workout_why."""
+    """The linked planned workout (curated), or workout_why. The server's own copy (_saved_copy) stands in for one the
+    calendar does not give, and goes before one that is only the day's only one of the sport."""
     entries = ds.schedule_entries(sc.data_of(results.get("schedule")))
     if entries is None:
         inputs["workout_why"] = _why(results.get("schedule"), "the Garmin calendar could not be read")
         _source_failed(inputs, "schedule")
+        await _saved_copy(inputs, facts, facts["workout_id"])
         return
     entry, why = _link_entry(entries, inputs["activity"], number, facts["sport"], facts["date"])
+    sure = _sure(entry, inputs["activity"], number)
+    if not sure and await _saved_copy(inputs, facts, facts["workout_id"]):
+        return
     spec = ds._workout_call(client, dict(entry)) if entry is not None else None
     if spec is None:
         inputs["workout_why"] = why or "the planned workout has no id to read"
@@ -287,6 +333,10 @@ async def _workout_inputs(
         inputs["workout_why"] = _why(detail.get("workout"), "the planned workout's steps could not be read")
         if _failed(detail.get("workout")):
             _source_failed(inputs, "workout")
+        if sure and entry is not None and await _saved_copy(inputs, facts, sc.path_int_id(entry.get("workoutId"))):
+            return
+    elif entry is not None:
+        inputs["planned_item"] = (dict(entry), curated)  # keep_copy() keeps it after the answer is made
     inputs["workout"] = curated
     planned = sc.strict_date(entry.get("scheduleDate")) if entry is not None else None
     if planned is not None and planned.isoformat() != facts["date"]:
@@ -459,6 +509,14 @@ def analyze_for_store(client: Any, activity_id: int) -> Tuple[Dict[str, Any], Di
     if extract is None:
         raise ValueError("analysis: the activity has no date or no laps to store")
     return derive(extract), extract
+
+
+async def keep_copy(inputs: Mapping[str, Any]) -> None:
+    """ANALYSIS_STORE=on: keep the server's copy of the planned workout this answer read from Garmin. Never raises."""
+    module, item = sys.modules.get("workout_copy_tools"), inputs.get("planned_item")
+    if module is None or item is None or not module.on():
+        return
+    await asyncio.to_thread(module.keep, [item], None)
 
 
 def _recorder() -> Any:

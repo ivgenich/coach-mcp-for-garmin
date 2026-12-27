@@ -311,6 +311,10 @@ stored, and `HISTORY_FORGET=yes` drops them. An activity Garmin names another ow
 shared activity) is not stored, and `log_feedback` with `activity_id` and `clear` deletes that activity's rows when it removed a feedback
 record, since an extract may hold the declared lengths and equipment.
 
+From 1.4.8 the switch also keeps the numbers of the planned workouts the server reads (`history.workout_copies`), so
+`analyze_activity` still has the targets after Garmin drops a finished workout from the calendar
+([Analyze one activity: the rules](analyze-activity.md#analysis-rules-v3)). They are kept as long as the analyses.
+
 #### get_metric_trend
 
 `get_metric_trend(metric, sport, start_date, end_date, filter)` reads only stored analyses: it never calls Garmin

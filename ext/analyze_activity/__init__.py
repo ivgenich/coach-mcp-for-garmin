@@ -103,6 +103,8 @@ import mcp2_compat
 import status_common as sc
 
 from analyze_activity.rules import (
+    MOVED_EARLY_DAYS as MOVED_EARLY_DAYS,
+    MOVED_LATE_DAYS as MOVED_LATE_DAYS,
     _DATE_RE as _DATE_RE,
     _EASY as _EASY,
     _FIT_SLOTS as _FIT_SLOTS,
@@ -215,6 +217,7 @@ from analyze_activity.stored import (
     trend_numbers as trend_numbers,
 )
 from analyze_activity.fetch import (
+    _workout_name as _workout_name,
     _calls as _calls,
     _curate as _curate,
     _failed as _failed,
@@ -234,6 +237,7 @@ from analyze_activity.fetch import (
     build_analysis as build_analysis,
     build_inputs as build_inputs,
     FitBusy as FitBusy,
+    keep_copy as keep_copy,
     store_analysis as store_analysis,
 )
 
@@ -295,6 +299,7 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         sink: Dict[str, Any] = {}
         result = analysis_from(inputs, fmt, sink)
         await store_analysis(inputs, sink)
+        await keep_copy(inputs)
         return sc.compact_json(result)
 
     return app

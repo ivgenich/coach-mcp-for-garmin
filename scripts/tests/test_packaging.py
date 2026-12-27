@@ -311,6 +311,11 @@ class Vendor(unittest.TestCase):
         self.assertNotIn("permissions:", job)  # the workflow's own: contents: read
         self.assertNotIn("secrets.", job)
 
+    def test_a_release_waits_for_the_local_install_checks_too(self):
+        job = read(os.path.join(ROOT, ".github", "workflows", "release-image.yml")).split("\n  ci-passed:\n", 1)[1]
+        self.assertIn("for workflow in ci.yml local-install.yml; do", job)
+        self.assertIn('if [ "$waiting" = 0 ]; then exit 0; fi', job)  # both passed
+
     def archive(self, ref, members):
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode="w:gz") as tar:
