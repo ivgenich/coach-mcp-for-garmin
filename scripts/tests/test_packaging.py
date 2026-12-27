@@ -195,8 +195,9 @@ class Dependencies(unittest.TestCase):
         calls = []
         fake = types.ModuleType("launch")
         fake.main = lambda *a, **k: calls.append((a, k))
+        clock = types.SimpleNamespace(check_report_tz=lambda environ: ["REPORT_TZ is not set: x"])
         with (
-            mock.patch.dict(sys.modules, {"launch": fake}),
+            mock.patch.dict(sys.modules, {"launch": fake, "status_common": clock}),
             mock.patch.dict(os.environ, {}, clear=False),
             mock.patch.object(module, "_ext_on_path"),
             mock.patch.object(sys, "stderr", io.StringIO()),
@@ -208,6 +209,7 @@ class Dependencies(unittest.TestCase):
             # stderr is reworded; stdout, the MCP protocol, is left as it is.
             self.assertIsInstance(sys.stderr, module.Reworded)
             self.assertIsInstance(sys.stdout, io.StringIO)
+            self.assertIn("coach-garmin: REPORT_TZ is not set", sys.stderr.getvalue())  # said, and started all the same
         self.assertEqual(calls, [((), {"local_install": True})])
 
     def test_upstream_wording_names_this_projects_command(self):
@@ -271,6 +273,16 @@ class Dependencies(unittest.TestCase):
         self.assertEqual(out.getvalue(), "Run 'coach-garmin-login' without --verify to authenticate.\n")
         self.assertEqual(err.getvalue(), "Run: coach-garmin-login\n")
 
+    def test_the_login_without_a_terminal_says_so(self):
+        module = load("coach_garmin_eof_test", "packaging/coach_garmin/__init__.py")
+        cli = types.SimpleNamespace(main=mock.Mock(side_effect=EOFError))
+        compat = types.SimpleNamespace(register_finder=lambda: None)
+        fakes = {"garmin_mcp": types.ModuleType("garmin_mcp"), "garmin_mcp.auth_cli": cli, "mcp2_compat": compat}
+        with mock.patch.dict(sys.modules, fakes), mock.patch.object(module, "_ext_on_path"):
+            with mock.patch.object(module, "reword_streams"), self.assertRaises(SystemExit) as stop:
+                module.login_main()
+        self.assertIn("run it in a terminal", str(stop.exception.code))
+
     def test_from_the_sources_ext_and_vendor_go_on_the_path(self):
         """Run from a checkout or the .mcpb folder (no coach_garmin/ext/): ROOT/ext, and ROOT/vendor when
         garmin_mcp is not installed."""
@@ -304,11 +316,17 @@ class Vendor(unittest.TestCase):
 
     def test_ci_compares_vendor_with_the_pinned_archive(self):
         # Security review X4: the test above trusts UPSTREAM.json, a file of the same commit; CI's --check does not.
-        workflow = read(os.path.join(ROOT, ".github", "workflows", "ci.yml"))
-        job = workflow.split("\n  local-install:\n", 1)[1].split("\n  upstream-lag:\n", 1)[0]
+        workflow = read(os.path.join(ROOT, ".github", "workflows", "local-install.yml"))
+        self.assertIn("\npermissions:\n  contents: read\n", workflow)
+        job = workflow.split("\n  local-install:\n", 1)[1]
         self.assertIn("run: python -B scripts/vendor-upstream.py --check\n", job)
         self.assertNotIn("permissions:", job)  # the workflow's own: contents: read
         self.assertNotIn("secrets.", job)
+
+    def test_a_release_waits_for_the_local_install_checks_too(self):
+        job = read(os.path.join(ROOT, ".github", "workflows", "release-image.yml")).split("\n  ci-passed:\n", 1)[1]
+        self.assertIn("for workflow in ci.yml local-install.yml; do", job)
+        self.assertIn('if [ "$waiting" = 0 ]; then exit 0; fi', job)  # both passed
 
     def archive(self, ref, members):
         buf = io.BytesIO()

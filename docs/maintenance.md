@@ -632,7 +632,8 @@ To clear a failure, in this order:
 
 When no fix can ship yet, add an entry to `IMAGE_SCAN_IGNORES` in `scripts/cichecks/vulns.py`:
 `(id, review-by date, reason)`. The id is the finding's (a CVE id with `--by-cve`) or one of its
-related ids (GHSA, GO-); the date is at most 30 days ahead; the reason says where the package
+related ids (GHSA, GO-); the date is at most 90 days ahead (30 before 1.4.8), and is for a
+finding whose fix is in no upstream release yet; the reason says where the package
 is, why the risk is acceptable here, and what removes the entry. After the date the scan fails
 until someone reviews the entry; an entry that matches no fixable High or Critical finding any
 more fails too, so it gets removed.
@@ -640,10 +641,10 @@ more fails too, so it gets removed.
 In its last 7 days an entry warns: a yellow annotation and a line in the job summary of CI's smoke job and
 of the release's scan, which still pass.
 
-While an entry stands, review it once a month, before its date: the Monday scheduled run fails on
+While an entry stands, review it once a month, whatever its date: the Monday scheduled run fails on
 the first Monday after the date even when no code changed. Look for a release that carries the fix
 (for Caddy, its releases page); if there is one, bump and remove the entry; if not, move the date
-(at most 30 days from the day you check) and write "Checked <date>" with what you found in the
+(at most 90 days from the day you check) and write "Checked <date>" with what you found in the
 comment above `IMAGE_SCAN_IGNORES`.
 
 To bump grype: take the four lines (Linux x86_64 and aarch64, macOS arm64 and x86_64) from the
@@ -834,8 +835,9 @@ that is the reminder):
 **Each release:**
 
 1. Wait for the `CI passed on the tagged commit` job. The tag starts CI and the release workflow
-   side by side; that job waits (at most 70 minutes) until a CI run on exactly the tagged commit has
-   passed, and fails the release if every CI run on it ended without passing. The release workflow's
+   side by side; that job waits (at most 70 minutes) until a run of CI and a run of the `Local install` workflow on exactly
+   the tagged commit have passed, and fails the release if every run of one of them ended without passing. When GitHub
+   gives no macOS machine, `Local install` fails with "The job was not acquired by Runner": run its failed job again. The release workflow's
    own checks cover the version, the build and the smoke test, not the unit tests.
 
    CI's `fuzz` job tries new random inputs on each run, so it can fail on one run of a commit and pass

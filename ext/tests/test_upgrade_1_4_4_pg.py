@@ -31,6 +31,7 @@ import history_store as hs
 import jobqueue
 import plan_store
 import worker_garmin
+import workout_copies
 
 DB_URL = os.environ.get("COACH_TEST_DATABASE_URL", "").strip()
 HAVE_PSYCOPG = importlib.util.find_spec("psycopg") is not None
@@ -128,6 +129,7 @@ class Upgrade(unittest.TestCase):
         worker_garmin.PgTokenStore(dsn, TOKEN_KEY).migrate()
         checkin_store.PgCheckinStore(dsn).migrate()
         analysis_store.PgAnalysisStore(dsn).migrate()
+        workout_copies.PgWorkoutCopies(dsn).migrate()
         hr.ensure_doc_table(dsn)
         return applied
 

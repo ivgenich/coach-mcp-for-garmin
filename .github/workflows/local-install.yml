@@ -1,0 +1,110 @@
+# The local install as a user gets it (docs/local-install.md): uvx and the .mcpb
+# bundle over stdio, with tools called over a fake Garmin, on Linux, macOS and
+# Windows. Its own workflow since 1.4.8: GitHub sometimes gives no macOS machine,
+# and the README's CI badge then said "failing" with every test passed. Nothing is
+# allowed to fail here: a release waits for this workflow and for CI on the tagged
+# commit (release-image.yml, ci-passed). Nothing here needs a secret or a Garmin
+# login. Actions and tools are pinned as in ci.yml.
+name: Local install
+
+on:
+  push:
+    branches: [main, "rc-*"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "37 5 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-install-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  TOOLS_PYTHON: "3.14"
+  PYTHONDONTWRITEBYTECODE: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  local-install:
+    # The local install (docs/local-install.md), as a user gets it, on Linux, macOS and Windows: on Linux, vendor/
+    # against upstream's hash-pinned archive; uv (pinned, sha256
+    # checked by scripts/ci-tools.sh), uv.lock current, the wheel's file list (REQUIRE_WHEEL=1: no skip),
+    # then `uvx --from` this checkout and the .mcpb bundle (run with its manifest's own command), each
+    # started over stdio in full and key mode (a stand-in key) and its tools/list compared with
+    # config/enabled-tools*.txt. Then the data path (scripts/ci-data-probe.py): the same two commands over the
+    # eval harness's fake Garmin, tools called with data, the local database kept across a restart, and the
+    # server's stderr checked for fixture values; on Linux also on Python 3.12, the oldest the package takes
+    # (configs written before 1.4.2 say `--python 3.12`). No Garmin login, nothing reaches Garmin. About 4
+    # minutes. Windows (docs/local-install.md promises it) runs the same steps but the vendor check. It was
+    # allowed to fail until 1.4.5; it had then passed on every push of 1.4.3 and 1.4.4.
+    name: local install (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      REPORT_TZ: Europe/London
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.TOOLS_PYTHON }}
+      - name: Install uv and uvx (pinned, sha256 checked)
+        run: |
+          scripts/ci-tools.sh "$RUNNER_TEMP/bin" uv
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+      - name: vendor/garmin_mcp/ is upstream's code at the Dockerfile's hash-pinned archive, byte for byte
+        # The unit test compares vendor/ only with vendor/UPSTREAM.json, a file of the same commit; this downloads
+        # GitHub's archive of GARMIN_MCP_REF, refuses it unless its SHA-256 is GARMIN_MCP_SHA256, and compares
+        # every file (security review X4). Release builds wait for CI on the tagged commit (release-image.yml).
+        if: matrix.os == 'ubuntu-24.04'
+        run: python -B scripts/vendor-upstream.py --check
+      - name: uv.lock is current, and the wheel holds what it should (no skip)
+        env:
+          REQUIRE_WHEEL: "1"
+        run: |
+          uv lock --check
+          python -B -m unittest discover -s scripts/tests -t scripts/tests -p test_packaging.py
+      - name: uvx from this checkout, full and key mode, against config/enabled-tools*.txt
+        run: |
+          version=$(python -B scripts/ci-checks.py version --print)
+          GARMIN_AUTH=full python -B scripts/ci-stdio-probe.py --tools config/enabled-tools.txt --version "$version" \
+            -- uvx --python 3.14 --from . coach-garmin
+          GARMIN_AUTH=key GARMIN_PERSONAL_API_KEY=ci-stand-in-key-not-a-real-one python -B scripts/ci-stdio-probe.py \
+            --tools config/enabled-tools-key.txt --version "$version" -- uvx --python 3.14 --from . coach-garmin
+      - name: The data path through uvx, over the fake Garmin (tools with data, the local database across a restart, the log)
+        run: |
+          python -B scripts/ci-data-probe.py stdio --work "$RUNNER_TEMP/data-uvx" -- uvx --python 3.14 --from . coach-garmin
+      - name: The data path on Python 3.12, the oldest the package takes
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          python -B scripts/ci-data-probe.py stdio --work "$RUNNER_TEMP/data-uvx-312" -- uvx --python 3.12 --from . coach-garmin
+      - name: The .mcpb bundle, unpacked and started as Claude Desktop does, full and key mode
+        env:
+          RUNNER_OS_NAME: ${{ matrix.os }}
+        run: |
+          version=$(python -B scripts/ci-checks.py version --print)
+          python -B scripts/build-mcpb.py --out "$RUNNER_TEMP/mcpb"
+          mkdir "$RUNNER_TEMP/mcpb/unpacked"
+          python -B -m zipfile -e "$RUNNER_TEMP/mcpb/coach-mcp-for-garmin.mcpb" "$RUNNER_TEMP/mcpb/unpacked"
+          GARMIN_AUTH=full python -B scripts/ci-stdio-probe.py --tools config/enabled-tools.txt --version "$version" \
+            --mcpb "$RUNNER_TEMP/mcpb/unpacked"
+          GARMIN_AUTH=key GARMIN_PERSONAL_API_KEY=ci-stand-in-key-not-a-real-one python -B scripts/ci-stdio-probe.py \
+            --tools config/enabled-tools-key.txt --version "$version" --mcpb "$RUNNER_TEMP/mcpb/unpacked"
+          # The same bytes on every runner: compare this line between the jobs and a local build.
+          echo "- $RUNNER_OS_NAME: $(cat "$RUNNER_TEMP/mcpb/coach-mcp-for-garmin.mcpb.sha256")" >>"$GITHUB_STEP_SUMMARY"
+      - name: The data path through the .mcpb bundle (its checkbox, LOCAL_DB=true)
+        run: |
+          python -B scripts/ci-data-probe.py stdio --work "$RUNNER_TEMP/data-mcpb" --mcpb "$RUNNER_TEMP/mcpb/unpacked"

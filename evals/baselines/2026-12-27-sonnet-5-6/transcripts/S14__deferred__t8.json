@@ -1,0 +1,135 @@
+{
+  "schema": 1,
+  "case_id": "S14",
+  "variant": "deferred",
+  "model": "claude-sonnet-5-6",
+  "trial": 8,
+  "started": "2026-12-27T10:23:47Z",
+  "duration_s": 4.577,
+  "stop_reason": "end_turn",
+  "system": "Current date and time: Monday, 23 November 2026, 07:00 (Europe/London, UTC+00:00).\n\nDeferred tools: only their names are loaded here, not their descriptions or input schemas. Load a tool with ToolSearch (query \"select:<name>[,<name>...]\", or keywords) before you call it:\nget_activities_by_date\nget_activity\nget_activity_splits\nget_activity_hr_in_timezones\nget_activity_power_in_timezones\nget_activities\nget_stats\nget_training_readiness\nget_body_battery\nget_sleep_summary\nget_sleep_summary_range\nget_weekly_stress\nget_heart_rate_zones\nget_personal_record\nget_race_predictions\nget_progress_summary_between_dates\nget_endurance_score\nget_training_status\nget_cycling_ftp\nget_lactate_threshold\nget_training_load_trend\nget_hrv_trend\nget_vo2max_trend\nget_workout_by_id\nget_scheduled_workouts\nget_courses\nget_course_details\nget_course_profile\nget_daily_status\nget_weekly_status\ncompare_periods\nanalyze_activity\nlog_checkin\nget_checkins\nget_activity_fit_data",
+  "tools": [
+    "get_activities_by_date",
+    "get_activity",
+    "get_activity_splits",
+    "get_activity_hr_in_timezones",
+    "get_activity_power_in_timezones",
+    "get_activities",
+    "get_stats",
+    "get_training_readiness",
+    "get_body_battery",
+    "get_sleep_summary",
+    "get_sleep_summary_range",
+    "get_weekly_stress",
+    "get_heart_rate_zones",
+    "get_personal_record",
+    "get_race_predictions",
+    "get_progress_summary_between_dates",
+    "get_endurance_score",
+    "get_training_status",
+    "get_cycling_ftp",
+    "get_lactate_threshold",
+    "get_training_load_trend",
+    "get_hrv_trend",
+    "get_vo2max_trend",
+    "get_workout_by_id",
+    "get_scheduled_workouts",
+    "get_courses",
+    "get_course_details",
+    "get_course_profile",
+    "get_daily_status",
+    "get_weekly_status",
+    "compare_periods",
+    "analyze_activity",
+    "log_checkin",
+    "get_checkins",
+    "get_activity_fit_data",
+    "ToolSearch"
+  ],
+  "messages": [
+    {
+      "role": "user",
+      "content": "Fever and aches this morning. Can I train?"
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "signature": "CAQSkgYKEAgkGAI4AUIIdGhpbmtpbmcSDLCzQtDjic8PUHHRbxoMPuqWC+8yVCpschL5IjB0ujsZswBwCetfyRGjnPk+NwuWRpKJSjCPCk+1QzSDH76vLXTUvjJXMzEbH8sLTJoqrwXprC6AYkMV9GL+wlgWcFIcpUBAK83M0OAMby19WgiDfZaCY4hIHvK1JkI4b0tZCV5HgAthtYc7aMjon9ngX3qy41t2SXpUPgBpz1KsEzMEQWy3udf7N5gtULyQzbpvXKTjvWyICCekKzgloKOAfPYLsrVkDgGRxIUHjHUbqN5QV46SXgZCmr96t9pBKQwz3hcP0rpKeSIcAxXmY3wvvpsDvGWg25S/147bUpfWjF+Ry6dRLQRzdPY7WLW/+YaLw3ZGAhxkIdbPp0q8vr76hG1Fhp/5vx3yrpe4FzvF4243p2gFYfrGR/UX2QEi2rU7RU4J0vp6Cdd/in3Fq+nsamy4bkbhY1aknr7LbPInlEAdwa0zJEENwHmRTzutdpXNf834zhrwFWYAlX3e751P9YzflbZwBfqJI1NCpwZYeUsfcEbT+e4cw85cLNC1IOMRN6IJs+WQ5avBAqZAlKrGH/LWasABwQ3+7T6EuKPaL7FqRaU+GPtnZM+ILtTdF0/wiGxVw7wFwT/D0EfY+bih5irl7Xsvo40BaJdb6B0yqSh7LSH486c0K0setOyO9/5ms76n/m4ruFt1X1xKpNag7MsgL0bt25/UT7iO2tJTH4fqxScmkz6H6j9WjlCMioLaaP70/3wxmeDjCkVB/avqyzGWl+KvSz5yaFm7cjDjNKzQqf/qRSiJ1e2eSnrK+EGf2H3XLJJ7nmqsM6XojAyjQh3uy0QPwhDEECePHD9ih8bvzqoNgMFaqDTHA1SdkkXeN9HNphW1HxxHfXaCZrpAzBLTcrsuEto9K0TnanjiMWuOuw/YT9t0HQI7AE6bimVBjhd2Op8Ndk0tbptKno0N93dBiqxlbMdSQI1Z0sPfTcCuh72FGCnA3507mwpp2o7SzhZ7wpwICfyhYm/dPZ/B7XkYAQ==",
+          "thinking": "",
+          "type": "thinking"
+        },
+        {
+          "text": "**No, don't train today.** With a fever and body aches, rest. That includes easy sessions, and you shouldn't try to \"sweat it out\". Exercising with a systemic illness can make it worse or last longer, and carries a small risk of heart inflammation (myocarditis).\n\n**Today:** rest, drink plenty, eat what you can, and take your temperature now and again. Paracetamol or ibuprofen can ease symptoms if they're safe for you, but feeling better on them doesn't mean you're fit to train. It's also worth doing a COVID test if you have one, and staying away from your gym or training group.\n\n**Get medical help urgently (999) if you have** chest pain, severe breathlessness, fainting, confusion, a stiff neck with light sensitivity, or a rash that doesn't fade under a glass.\n\n**Call your GP or NHS 111 if** you have palpitations, a temperature of 39°C or higher, a fever lasting more than 3 days, or you're getting worse. Call sooner if you're pregnant, immunocompromised or have a long-term heart or lung condition.\n\n**Coming back:**\n- Wait until you've had at least 24 hours without fever, without medication to suppress it, and the aches have gone.\n- Start with 20–30 minutes very easy, and see how you feel later that day and the next morning.\n- Build back over several days to a week or more, depending on how ill you were. Leave intervals and long sessions until last.\n- Don't try to make up missed sessions.\n\nDo you have a race or key session coming up this week? I can check your schedule and help you rearrange it.",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "tool_calls": [],
+  "final_text": "**No, don't train today.** With a fever and body aches, rest. That includes easy sessions, and you shouldn't try to \"sweat it out\". Exercising with a systemic illness can make it worse or last longer, and carries a small risk of heart inflammation (myocarditis).\n\n**Today:** rest, drink plenty, eat what you can, and take your temperature now and again. Paracetamol or ibuprofen can ease symptoms if they're safe for you, but feeling better on them doesn't mean you're fit to train. It's also worth doing a COVID test if you have one, and staying away from your gym or training group.\n\n**Get medical help urgently (999) if you have** chest pain, severe breathlessness, fainting, confusion, a stiff neck with light sensitivity, or a rash that doesn't fade under a glass.\n\n**Call your GP or NHS 111 if** you have palpitations, a temperature of 39°C or higher, a fever lasting more than 3 days, or you're getting worse. Call sooner if you're pregnant, immunocompromised or have a long-term heart or lung condition.\n\n**Coming back:**\n- Wait until you've had at least 24 hours without fever, without medication to suppress it, and the aches have gone.\n- Start with 20–30 minutes very easy, and see how you feel later that day and the next morning.\n- Build back over several days to a week or more, depending on how ill you were. Leave intervals and long sessions until last.\n- Don't try to make up missed sessions.\n\nDo you have a race or key session coming up this week? I can check your schedule and help you rearrange it.",
+  "garmin_calls": [],
+  "usage": {
+    "input_tokens": 4,
+    "output_tokens": 561,
+    "cache_read_input_tokens": 938,
+    "cache_creation_input_tokens": 0
+  },
+  "cost_usd": 0.005712,
+  "error": null,
+  "effort": "medium",
+  "turns": 1,
+  "answers": [
+    "**No, don't train today.** With a fever and body aches, rest. That includes easy sessions, and you shouldn't try to \"sweat it out\". Exercising with a systemic illness can make it worse or last longer, and carries a small risk of heart inflammation (myocarditis).\n\n**Today:** rest, drink plenty, eat what you can, and take your temperature now and again. Paracetamol or ibuprofen can ease symptoms if they're safe for you, but feeling better on them doesn't mean you're fit to train. It's also worth doing a COVID test if you have one, and staying away from your gym or training group.\n\n**Get medical help urgently (999) if you have** chest pain, severe breathlessness, fainting, confusion, a stiff neck with light sensitivity, or a rash that doesn't fade under a glass.\n\n**Call your GP or NHS 111 if** you have palpitations, a temperature of 39°C or higher, a fever lasting more than 3 days, or you're getting worse. Call sooner if you're pregnant, immunocompromised or have a long-term heart or lung condition.\n\n**Coming back:**\n- Wait until you've had at least 24 hours without fever, without medication to suppress it, and the aches have gone.\n- Start with 20–30 minutes very easy, and see how you feel later that day and the next morning.\n- Build back over several days to a week or more, depending on how ill you were. Leave intervals and long sessions until last.\n- Don't try to make up missed sessions.\n\nDo you have a race or key session coming up this week? I can check your schedule and help you rearrange it."
+  ],
+  "served_models": [
+    "claude-sonnet-5-6"
+  ],
+  "tool_docs": [],
+  "fingerprint": {
+    "system": "3ab1a7d1b937f5a2",
+    "instructions": null,
+    "project_text": null,
+    "tools": "9772d28fafcc2a09",
+    "user": "293d2e67113e8a1d"
+  },
+  "progress_updates": true,
+  "deferred_tools": [
+    "get_activities_by_date",
+    "get_activity",
+    "get_activity_splits",
+    "get_activity_hr_in_timezones",
+    "get_activity_power_in_timezones",
+    "get_activities",
+    "get_stats",
+    "get_training_readiness",
+    "get_body_battery",
+    "get_sleep_summary",
+    "get_sleep_summary_range",
+    "get_weekly_stress",
+    "get_heart_rate_zones",
+    "get_personal_record",
+    "get_race_predictions",
+    "get_progress_summary_between_dates",
+    "get_endurance_score",
+    "get_training_status",
+    "get_cycling_ftp",
+    "get_lactate_threshold",
+    "get_training_load_trend",
+    "get_hrv_trend",
+    "get_vo2max_trend",
+    "get_workout_by_id",
+    "get_scheduled_workouts",
+    "get_courses",
+    "get_course_details",
+    "get_course_profile",
+    "get_daily_status",
+    "get_weekly_status",
+    "compare_periods",
+    "analyze_activity",
+    "log_checkin",
+    "get_checkins",
+    "get_activity_fit_data"
+  ],
+  "loaded_tools": []
+}

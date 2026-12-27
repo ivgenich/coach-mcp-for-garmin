@@ -463,6 +463,7 @@ def build(seed: dict, trial: int, root: Path = ROOT) -> dict:
         "error": None,
         "effort": source.get("effort"),
         "answers": answers,
+        **({"progress_updates": source["progress_updates"]} if "progress_updates" in source else {}),
         "seed": {
             "id": seed["id"],
             "item": seed["item"],

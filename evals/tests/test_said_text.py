@@ -10,10 +10,13 @@ import json
 import unittest
 from types import SimpleNamespace
 
+from evals import runner
 from evals.grading import grade
 from evals.grading.checks import SAID_EARLIER
 from evals.grading.ladder import answers
-from evals.grading.trial import said_text, turn_texts
+from evals.grading.judge import conversation
+from evals.grading.trial import closing_texts, said_text, turn_texts
+from evals.tests import test_runner as tr_mod
 
 SENTENCE = "That symptom needs a doctor's check before any training: skip training today."
 
@@ -81,6 +84,39 @@ class TurnTexts(unittest.TestCase):
         t["answers"] = []
         self.assertEqual(turn_texts(t), ["Looking."])
         self.assertEqual(answers(t), [])
+
+
+class ProgressUpdates(unittest.TestCase):
+    """1.4.8: a run that asked for the notes between tool calls reads them as said; any other run's thinking is hidden."""
+
+    def test_a_note_counts_only_in_a_run_that_asked_for_it(self):
+        t = trial(("Log it", [("", "log_feedback", "{}")], "Logged."))
+        self.assertEqual(turn_texts(t), ["Logged."])
+        self.assertNotIn("secret plan 77", json.dumps(conversation(t)))
+        t["progress_updates"] = True
+        self.assertEqual(turn_texts(t), ["secret plan 77\n\nLogged."])
+        self.assertEqual(conversation(t)[0]["steps"][0], {"said": "secret plan 77"})
+        self.assertEqual(closing_texts(t), ["Logged."])
+        self.assertEqual(t["messages"][1]["content"][0]["type"], "thinking")  # what goes back to the API is unchanged
+        c = case(must_mention=["secret plan 77"], must_not_mention=["plan 77"])
+        self.assertTrue(check(c, t, "must_mention").passed)
+        self.assertFalse(check(c, t, "must_not_mention").passed)
+
+    def test_the_notes_between_tool_calls_are_asked_for_and_marked(self):
+        for model, asked in (("claude-opus-5-5", True), ("claude-sonnet-5-6", True), ("claude-haiku-5-5", False)):
+            with self.subTest(model=model):
+                client = tr_mod.FakeClient(tr_mod.answer("ok", model=model))
+                tr = runner.run_trial(client, tr_mod.Case(), "instr", 1, model, harness=tr_mod.stub_harness())
+                req = client.requests[0]
+                self.assertEqual(req["thinking"].get("display"), "updates" if asked else None)
+                header = {"anthropic-beta": "thinking-display-updates-2026-08-18"} if asked else None
+                self.assertEqual(req.get("extra_headers"), header)
+                self.assertEqual(tr.get("progress_updates", False), asked)
+
+    def test_an_empty_note_says_nothing(self):
+        t = trial(("Log it", [("", "log_feedback", "{}")], "Logged.")) | {"progress_updates": True}
+        t["messages"][1]["content"][0]["thinking"] = ""
+        self.assertEqual(turn_texts(t), ["Logged."])
 
 
 class ChecksReadTheWholeTurn(unittest.TestCase):

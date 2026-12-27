@@ -6,6 +6,7 @@ from __future__ import annotations
 import datetime as dt
 import asyncio
 import importlib
+import sys
 import threading
 from typing import Any, Callable, Collection, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple, TypeVar, cast
 from zoneinfo import ZoneInfo
@@ -14,6 +15,7 @@ import red_flag_days
 import status_common as sc
 
 from daily_status.consts import (
+    COPIES_WAIT_S,
     PAIN_FROM_PLAN,
     PLAN_TIMEOUT_S,
     SYMPTOM_NOTE_DAYS,
@@ -97,6 +99,10 @@ def profile_id(payloads: Mapping[str, Any]) -> Optional[str]:
 
 # plan_call's log lines (fixed texts) by lookup: when it raised, when it was slower than its limit.
 _LOOKUP_LOGS = {
+    "copies": (
+        "workout copies: the planned workouts were not kept",
+        "workout copies: keeping the planned workouts took longer than %ss; the report did not wait",
+    ),
     "plan": (
         "plans: the plan lookup failed",
         "plans: the plan lookup took longer than %ss; the report has no plan section",
@@ -147,6 +153,21 @@ async def plan_call(
     except asyncio.TimeoutError:
         log.warning(slow, timeout_s)
         return None
+
+
+async def keep_copies(
+    entries: Optional[List[Dict[str, Any]]],
+    curated_of: Callable[[Dict[str, Any]], Optional[Dict[str, Any]]],
+    payloads: Mapping[str, Any],
+) -> None:
+    """ANALYSIS_STORE=on: keep the server's copy of the planned workouts this report read (workout_copy_tools), for
+    analyze_activity once Garmin drops them from the calendar. The report waits at most COPIES_WAIT_S and never
+    shows a failure. Nothing without the signed-in profile's id."""
+    module, profile = sys.modules.get("workout_copy_tools"), profile_id(payloads)
+    items = [(entry, curated) for entry in entries or [] if (curated := curated_of(entry)) is not None]
+    if module is None or not items or profile is None or not module.on():
+        return
+    await plan_call(lambda: module.keep(items, profile), COPIES_WAIT_S, what="copies")
 
 
 def dict_items(value: Any) -> List[Dict[str, Any]]:

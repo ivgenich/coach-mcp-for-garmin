@@ -13,8 +13,9 @@
 #               identity in UTC (scripts/ci-checks.py identity), and the
 #               environment "release" has a required reviewer (GitHub creates
 #               a missing environment empty and asks nobody). Read-only.
-#   ci-passed   waits until CI (ci.yml) has passed on exactly the tagged
-#               commit, and fails if every CI run on it ended without
+#   ci-passed   waits until CI (ci.yml) and Local install
+#               (local-install.yml) have each passed on exactly the tagged
+#               commit, and fails if every run of one ended without
 #               passing. Read-only. The owner is asked only after it.
 #   gate        waits in the GitHub environment "release" for the owner's
 #               approval. No job that can write a package starts before it.
@@ -167,20 +168,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Wait for a CI run on this commit to pass (at most 70 minutes)
+      - name: Wait for CI and Local install to pass on this commit (at most 70 minutes)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           deadline=$(( $(date +%s) + 70 * 60 ))
           while :; do
-            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&per_page=50" \
-              >"$RUNNER_TEMP/ci-runs.json" || echo '{}' >"$RUNNER_TEMP/ci-runs.json"
-            rc=0
-            python3 -B scripts/release-image.py ci-status --sha "$GITHUB_SHA" "$RUNNER_TEMP/ci-runs.json" || rc=$?
-            if [ "$rc" = 0 ]; then exit 0; fi
-            if [ "$rc" != 3 ]; then exit 1; fi
+            waiting=0
+            for workflow in ci.yml local-install.yml; do
+              gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$GITHUB_SHA&per_page=50" \
+                >"$RUNNER_TEMP/ci-runs.json" || echo '{}' >"$RUNNER_TEMP/ci-runs.json"
+              echo "$workflow:"
+              rc=0
+              python3 -B scripts/release-image.py ci-status --sha "$GITHUB_SHA" "$RUNNER_TEMP/ci-runs.json" || rc=$?
+              if [ "$rc" = 3 ]; then waiting=1; elif [ "$rc" != 0 ]; then exit 1; fi
+            done
+            if [ "$waiting" = 0 ]; then exit 0; fi
             if [ "$(date +%s)" -ge "$deadline" ]; then
-              echo "::error::CI did not pass on this commit within 70 minutes: nothing is published"
+              echo "::error::CI and Local install did not both pass on this commit within 70 minutes: nothing is published"
               exit 1
             fi
             sleep 60

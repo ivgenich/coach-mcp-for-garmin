@@ -523,11 +523,11 @@ class ReleaseChecks(unittest.TestCase):
     def test_the_owner_is_asked_only_after_ci_passed_on_the_tagged_commit(self):
         job = "\n".join(self.jobs["ci-passed"])
         self.assertIn("    needs: check", self.jobs["ci-passed"])
-        self.assertIn("actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA", job)
+        self.assertIn("actions/workflows/$workflow/runs?head_sha=$GITHUB_SHA", job)
         self.assertIn('release-image.py ci-status --sha "$GITHUB_SHA"', job)
         self.assertNotIn("continue-on-error", job)
-        # Only "still running" (3) waits; a failed CI (1) or anything else stops the release.
-        self.assertIn('if [ "$rc" != 3 ]; then exit 1; fi', job)
+        # Only "still running" (3) waits; a failed run (1) or anything else stops the release.
+        self.assertIn('if [ "$rc" = 3 ]; then waiting=1; elif [ "$rc" != 0 ]; then exit 1; fi', job)
 
     def test_only_the_gate_is_in_the_release_environment(self):
         for name, lines in self.jobs.items():
@@ -1565,7 +1565,7 @@ class CiStatus(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(self.ri.main(["ci-status", path, "--sha", self.SHA]), 1)
                 self.assertEqual(self.ri.main(["ci-status", path, "--sha", "not-a-sha"]), 1)
-            self.assertIn("::error::CI did not pass", out.getvalue())
+            self.assertIn("::error::did not pass", out.getvalue())
 
 
 if __name__ == "__main__":

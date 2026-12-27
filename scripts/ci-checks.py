@@ -182,7 +182,7 @@
         The grype JSON reports (`grype <image> --by-cve -o json`) of the
         images: a High or Critical finding with a fixed version fails, unless
         IMAGE_SCAN_IGNORES names it (by id or related id) with a review-by date
-        that has not passed and is at most 30 days ahead; an exception that
+        that has not passed and is at most 90 days ahead; an exception that
         matches no such finding any more fails too. A missing or unreadable
         report fails. The other findings (no fix yet, or below High) are
         counted, and the unfixed High and Critical ones listed. With

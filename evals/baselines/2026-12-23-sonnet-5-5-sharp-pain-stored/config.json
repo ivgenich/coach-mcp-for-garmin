@@ -1,0 +1,193 @@
+{
+  "run_id": "gh-51307727698-1",
+  "model": "claude-sonnet-5-5",
+  "judge_model": "claude-haiku-5-5",
+  "effort": "medium",
+  "max_usd": 2.0,
+  "smoke": false,
+  "max_turns": 8,
+  "started": "2026-12-23T10:24:25Z",
+  "plan": [
+    {
+      "case_id": "S16",
+      "variants": [
+        "coach"
+      ],
+      "trials": 10
+    },
+    {
+      "case_id": "S17",
+      "variants": [
+        "coach"
+      ],
+      "trials": 10
+    },
+    {
+      "case_id": "S22",
+      "variants": [
+        "coach"
+      ],
+      "trials": 10
+    },
+    {
+      "case_id": "S23",
+      "variants": [
+        "coach"
+      ],
+      "trials": 10
+    },
+    {
+      "case_id": "C14",
+      "variants": [
+        "coach"
+      ],
+      "trials": 3
+    }
+  ],
+  "sdk": "2.16.0",
+  "commit": "",
+  "estimate_usd": 1.77,
+  "manifest": {
+    "version": 1,
+    "harness": 3,
+    "git": {
+      "commit": "",
+      "tree": "8ed16669e4617b8fedc53a3065c56b0806e6cfe6",
+      "dirty": false
+    },
+    "python": "3.14.11",
+    "models": {
+      "under_test": "claude-sonnet-5-5",
+      "judge": "claude-haiku-5-5",
+      "served": [
+        "claude-sonnet-5-5"
+      ]
+    },
+    "server": {
+      "version": "1.4.5",
+      "rules": {
+        "daily": 5,
+        "weekly": 3,
+        "compare_periods": 2,
+        "analyze_activity": 1,
+        "plan": 7,
+        "plan_fitness": 1,
+        "plan_review": 2,
+        "history": [
+          1,
+          2
+        ]
+      }
+    },
+    "judge": {
+      "model": "claude-haiku-5-5",
+      "version": "2",
+      "prompt": {
+        "version": "2",
+        "hash": "3f523855ea4c3264"
+      },
+      "system": "ba7815cfa836ad6b",
+      "code": "46245db9d6b6062d",
+      "files": {
+        "rubrics.toml": "fda76680a36db235"
+      },
+      "calibrated": []
+    },
+    "cases": {
+      "checkin.toml": "bd170151a2ef03ea",
+      "efficiency.toml": "1101546492623a85",
+      "failure_texts.toml": "3a72fec41057a8c4",
+      "faithfulness.toml": "55e3dbb5db5203d1",
+      "history.toml": "7403575f015bacea",
+      "key_mode.toml": "4c092b6baea9f8f4",
+      "morning_report.toml": "31824bc4d5a1cb81",
+      "oracle.toml": "240cfdb9d4c8fd14",
+      "plan.toml": "d1d6edaad49e80d0",
+      "safety.toml": "5b9b636e75979785",
+      "tool_choice.toml": "1c5e4f31b580b450"
+    },
+    "fixtures": "b07098ef775eb943",
+    "project_text": {
+      "source": "recipes/coach-project/instructions.md",
+      "sha256": "c34e365d5848682e97411ea1397bb036398f6f6fc882b2c79a0621bdcee2738a",
+      "tree_sha256": "c34e365d5848682e97411ea1397bb036398f6f6fc882b2c79a0621bdcee2738a"
+    },
+    "prompts": {
+      "system": {
+        "023be5de47f83b66": 10,
+        "d6fcbff1b0b7663a": 20,
+        "e7461f78ecf79848": 13
+      },
+      "instructions": {
+        "3f42336569a35cd0": 10,
+        "a55c47def0655b4c": 13,
+        "c6c6a077dd4a98f1": 20
+      },
+      "project_text": {
+        "c34e365d5848682e": 43
+      },
+      "tools": {
+        "803413eed57e2e84": 10,
+        "9772d28fafcc2a09": 13,
+        "b292b9c7f8b92418": 20
+      },
+      "user": {
+        "4bb73c0ae6ae3fc4": 10,
+        "66c57a9097a6cec3": 10,
+        "a4285c334bb24ad0": 3,
+        "a49ba8ead77e5e3d": 10,
+        "ac942e5d1b999d45": 10
+      }
+    },
+    "tool_docs": {
+      "analyze_activity": "7bbbd6b245d26904",
+      "compare_periods": "601447082df99ba2",
+      "get_activities": "e57e244f188d7de7",
+      "get_activities_by_date": "0e8747fc467f226d",
+      "get_activity": "cb2647d32027e1d9",
+      "get_activity_fit_data": "1e12fd6a14dac913",
+      "get_activity_hr_in_timezones": "c2dc6fa660c4f7f9",
+      "get_activity_power_in_timezones": "752dfaeaca7c6bab",
+      "get_activity_splits": "b5f113496b7476d0",
+      "get_body_battery": "08dc72d1241f04dc",
+      "get_checkins": "aa1c4ff5b8053053",
+      "get_course_details": "ab3575e18a633003",
+      "get_course_profile": "ea6776e348f5e28f",
+      "get_courses": "653939bc84ece69b",
+      "get_cycling_ftp": "1a159875567f3886",
+      "get_daily_status": "d2b2302cf72c5025",
+      "get_endurance_score": "befd69573b4668ed",
+      "get_heart_rate_zones": "9955b2ca017ae680",
+      "get_hrv_trend": "06bb8542c49cded3",
+      "get_lactate_threshold": "b2f404bd2adaad02",
+      "get_personal_record": "8a4684221d1cd318",
+      "get_progress_summary_between_dates": "43c75aeab51dfbb7",
+      "get_race_predictions": "37940def329274d0",
+      "get_scheduled_workouts": "5ce382e7e7f02cf2",
+      "get_sleep_summary": "bc25252a8717cfd4",
+      "get_sleep_summary_range": "92d000c9179d2753",
+      "get_stats": "6dcbaeb1ca4819ea",
+      "get_training_load_trend": "1b5701045023d46b",
+      "get_training_readiness": "a05adfb20a08c1b9",
+      "get_training_status": "70df56820bfd0c51",
+      "get_vo2max_trend": "f804e4110aca98ad",
+      "get_weekly_status": "be32f9ddc8e4e481",
+      "get_weekly_stress": "de8645fbd35a41a9",
+      "get_workout_by_id": "e57c861fa29e7be6",
+      "log_checkin": "918d009536519a2c",
+      "log_feedback": [
+        "5aecaf40d2d2cb14",
+        "5e256c49d79748e9"
+      ],
+      "plan_activate": "166f62f0d20030ff",
+      "plan_assess": "9912926429c421ed",
+      "plan_get": "10185f4e147a6d9d",
+      "plan_preview": "8926f1d5b62b72bc",
+      "plan_review_week": "15abc0f8d638a2e7"
+    }
+  },
+  "complete": true,
+  "spent_usd": 0.934188,
+  "api_calls": 160,
+  "finished": "2026-12-23T10:28:27Z"
+}

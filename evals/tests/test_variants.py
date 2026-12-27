@@ -279,11 +279,12 @@ class DeferredTrial(unittest.TestCase):
         self.assertEqual(tr["system"], f"{CLOCK}\n\nPROJECT TEXT B\n\n{variants.deferred_note(SERVER_NAMES)}")
         self.assertNotIn("SERVER INSTRUCTIONS", tr["system"])
         req_tools = [[t["name"] for t in r["tools"]] for r in client.requests]
-        loaded_names = ["get_daily_status", "ToolSearch"]
-        self.assertEqual(req_tools, [["ToolSearch"], ["ToolSearch"], loaded_names, loaded_names])
-        loaded = client.requests[2]["tools"][0]
-        self.assertEqual(loaded["description"], "Today's level.")  # verbatim, as MCP lists it
-        self.assertEqual(loaded["cache_control"], {"type": "ephemeral"})
+        self.assertEqual(req_tools, [[*SERVER_NAMES, "ToolSearch"]] * 4)  # the same list in every request
+        listed = client.requests[2]["tools"][0]
+        self.assertEqual(listed["description"], "Today's level.")  # verbatim, as MCP lists it
+        self.assertEqual((listed["defer_loading"], "cache_control" in listed), (True, False))
+        answer = client.requests[2]["messages"][4]["content"][0]["content"]
+        self.assertEqual(answer, [{"type": "tool_reference", "tool_name": "get_daily_status"}])
         first = tr["tool_calls"][0]
         self.assertEqual((first["name"], first["is_error"], first["not_loaded"]), ("get_daily_status", True, True))
         self.assertIn("ToolSearch", first["text"])
@@ -307,7 +308,8 @@ class DeferredTrial(unittest.TestCase):
         client = tr_stubs.FakeClient(tr_stubs.answer("ok"))
         tr, _ = self.run_one(client, variant="instr_deferred", coach_prompt="PROJECT")
         self.assertEqual(tr["system"], f"{CLOCK}\n\nSERVER INSTRUCTIONS\n\n{variants.deferred_note(SERVER_NAMES)}")
-        self.assertEqual([t["name"] for t in client.requests[0]["tools"]], ["ToolSearch"])
+        shown = [t["name"] for t in client.requests[0]["tools"] if not t.get("defer_loading")]
+        self.assertEqual(shown, ["ToolSearch"])
         self.assertEqual(tr["deferred_tools"], SERVER_NAMES)
         self.assertEqual((tr["loaded_tools"], tr["tool_docs"]), ([], []))
 
@@ -326,7 +328,8 @@ class DeferredTrial(unittest.TestCase):
             tr_stubs.answer("ok"),
         )
         tr, _ = self.run_one(client, variant="deferred", case=case)
-        self.assertEqual([t["name"] for t in client.requests[1]["tools"]], ["get_stats", "ArtifactData", "ToolSearch"])
+        found = client.requests[1]["messages"][2]["content"][0]["content"]
+        self.assertEqual({r["tool_name"] for r in found}, {"get_stats", "ArtifactData"})
         self.assertEqual(tr["loaded_tools"], ["get_stats"])
         self.assertIn("db", tr)
 

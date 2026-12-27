@@ -393,9 +393,9 @@ def render_text(status: Dict[str, Any], fmt: str = "markdown") -> str:
     """
     if fmt != "markdown":
         raise ValueError("fmt must be 'markdown'")
-    # Key mode: the text ends with the note, which counts toward MAX_WORDS.
-    note = status.get("key_mode_note")
-    end = [("plain", [(note, False)])] if note else []
+    # The text ends with these notes, which count toward MAX_WORDS (key mode's last).
+    notes = [status.get(name) for name in ("multisport_note", "key_mode_note")]
+    end = [("plain", [(note, False)]) for note in notes if note]
     # 1.3.2: the check-in's day lines go first, so the rest of the text is as without them.
     for compact, days in ((False, True), (False, False), (True, False)):
         text = _format(_lines(status, compact, checkin_days=days) + end)

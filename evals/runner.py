@@ -7,18 +7,18 @@ user message (a failed tool as is_error true), and stops on end_turn, a refusal,
 max_tokens, a budget stop or after MAX_TURNS model calls. It returns the transcript
 of docs/evals.md (schema 1), which the caller writes to disk.
 
-A hand-written loop, not the SDK's beta tool runner: the eval must own every byte of
-the trace. No server-side refusal fallbacks: a silent switch to another model would
-invalidate the measurement, so a refusal is recorded as the trial's stop_reason.
-Thinking is adaptive (the only mode Claude Opus 5.5 accepts); effort is set
-explicitly because its default differs between models. Full assistant content,
-thinking blocks included, goes back unchanged every turn.
+A hand-written loop, not the SDK's beta tool runner: the eval must own every byte of the trace. No server-side
+refusal fallbacks: a silent switch to another model would invalidate the measurement, so a refusal is recorded as
+the trial's stop_reason. Thinking is adaptive (the only mode Claude Opus 5.5 accepts); effort is set explicitly
+because its default differs between models. The notes a model writes between tool calls are asked for and kept
+(PROGRESS_UPDATES). Full assistant content, thinking blocks included, goes back unchanged every turn.
 
 Variants (evals/variants.py): the system prompt is the clock line plus the server's instructions and the coach
 Project text as the variant says (build_system). A deferred variant (project_deferred, instr_deferred, deferred)
-offers no server tool up front: the system prompt ends with their names, and ToolSearch loads a tool's definition
-into the next requests' tool list (ClientTools.defer). A call to a tool that is not loaded yet runs nothing: it
-answers an error and is recorded with "not_loaded": true.
+sends every server tool with "defer_loading": true, so the model sees none of them: the system prompt ends with their
+names, and ToolSearch answers with tool_reference blocks, which the API turns into definitions (ClientTools.defer). The
+tool list never changes in a trial: Sonnet 5.6 answers 400 when it does after a thinking block. A call to a tool that
+is not loaded yet runs nothing: it answers an error and is recorded with "not_loaded": true.
 
 Client-side tools: a case may name extra_tools (ArtifactData, ToolSearch) that the
 morning-report recipe uses. The runner fakes them (ClientTools): an in-memory
@@ -41,23 +41,18 @@ load_skill client tool (ClientTools.offer_skills) that answers the skill's text 
 skills_first the server's instructions are not in the system prompt: the first skill loaded brings them after its
 text, as in the 10 Dec spike. A load_skill call is recorded like any tool call; grading leaves it out of the counts.
 
-History search: a case's history fixture (Case.history, evals/harness/history.py) goes to
-start_server(history=...) when it is not "off"; other cases call start_server as before. The
-same goes for Case.plan (plan=...), Case.writes (writes=..., the plan write tools) and Case.checkin
-(checkin=..., the morning check-in tools) and Case.analysis (analysis=..., the stored analyses).
+A case's history fixture (Case.history, evals/harness/history.py) goes to start_server(history=...) when it is not
+"off", as do Case.plan, Case.writes (the plan write tools), Case.checkin and Case.analysis (the stored analyses).
 
 Prompt caching: one breakpoint on the last tool definition (tools are identical for
-every case of a mode; in a deferred variant the list grows as ToolSearch loads tools,
-so each load starts a new cache prefix), one on the system prompt, and top-level
-automatic caching for the growing conversation. A tool-search arm never puts a
-breakpoint on a deferred tool (the API answers 400): api_core puts it on its last
-always-loaded tool, api_deferred on none (its system prompt's breakpoint caches the
-search tool before it).
+every case of a mode), one on the system prompt, and top-level automatic caching for
+the growing conversation. A deferred tool never carries a breakpoint (the API answers
+400): api_core puts it on its last always-loaded tool, api_deferred and the deferred
+variants on none (the system prompt's breakpoint caches the search tool before it).
 
 Each transcript holds a "fingerprint" (evals.manifest.fingerprint): hashes of the
 system text, the server instructions and Project text in it (as the variant sends
-them), every server tool as the server lists it (deferred or not) and the user turns,
-so a run's manifest and `compare` can say what the model saw.
+them), every server tool as listed and the user turns, for a run's manifest and `compare`.
 """
 
 from __future__ import annotations
@@ -76,13 +71,20 @@ from evals import variants as variants_mod
 SCHEMA = 1
 # The harness's version in a run's manifest: raise it when the runner or evals/harness changes what a trial sends
 # or how it runs (1: every run before the manifest, 1.2.4 and older).
-HARNESS_VERSION = 3  # 3 (1.4.5): the plan cases get the server instructions a real install sends
+# 3 (1.4.5): the plan cases get the server instructions a real install sends. 4 (1.4.8): PROGRESS_UPDATES, and
+# ToolSearch answers with tool references over a constant tool list (it added definitions to the list before).
+HARNESS_VERSION = 4
 MAX_TURNS = 8
 MAX_TOKENS = 16000
-DEFAULT_MODEL = "claude-sonnet-5-5"  # Opus 5.5 costs about twice as much: --model
+DEFAULT_MODEL = "claude-sonnet-5-6"  # 1.4.8; Sonnet 5.5 before. Opus 5.5 costs about twice as much: --model
 # The models under test docs/evals.md documents, each with a trial cost in evals/cost.py TRIAL_USD (Haiku 5.5's
 # estimated, 1.3.0). Haiku 5.5 takes adaptive thinking and every effort level, as the loop sends them.
-MODELS_UNDER_TEST = ("claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5")
+MODELS_UNDER_TEST = ("claude-sonnet-5-6", "claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5")
+# Models that write their longer notes between tool calls as thinking blocks, empty unless the request asks for them
+# (platform.claude.com, "Progress updates", read 2026-12-27). claude.ai shows such notes, so a trial asks for them and
+# grading reads them as said (grading.trial.shown_messages). Haiku 5.5 is not on that list: its notes are plain text.
+PROGRESS_UPDATES = ("claude-fable-5", "claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-5", "claude-sonnet-5-6")
+PROGRESS_BETA = "thinking-display-updates-2026-08-18"
 DEFAULT_EFFORT = "medium"
 VARIANTS = variants_mod.NAMES
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -308,6 +310,7 @@ class ClientTools:
         self.seeded = copy.deepcopy(self.docs)
         self.deferred: dict[str, dict] = {}  # deferred server tools by name, in the server's order
         self.server_loaded: list[str] = []  # the deferred server tools ToolSearch loaded, in load order
+        self.found: list[str] = []  # what the last ToolSearch call found
         self.skills: dict[str, str] = {}  # offer_skills: skill name -> its text
         self.skill_def: dict | None = None
         self.first_skill_note = ""  # skills_first: what the first skill loaded brings after its text
@@ -350,6 +353,17 @@ class ClientTools:
                 definition = self.skill_def if n == LOAD_SKILL else CLIENT_TOOLS[n]
                 out.append(copy.deepcopy(definition or {}))
         return out
+
+    def request_definitions(self) -> list[dict]:
+        """What each request of the trial lists beside the up-front server tools, always the same: the deferred
+        server tools, then the client tools; with ToolSearch, all but it and load_skill have "defer_loading"."""
+        search = "ToolSearch" in self.names
+        client = {n: (self.skill_def or {}) if n == LOAD_SKILL else CLIENT_TOOLS[n] for n in self.names}
+        out = [{**t, "defer_loading": True} for t in self.deferred.values()]
+        for n, definition in client.items():
+            deferred = search and n not in ("ToolSearch", LOAD_SKILL)
+            out.append({**definition, "defer_loading": True} if deferred else dict(definition))
+        return copy.deepcopy(out)
 
     def server_definitions(self) -> list[dict]:
         """The deferred server tools loaded so far, in load order (their definitions as MCP lists them)."""
@@ -397,7 +411,7 @@ class ClientTools:
 
     def _search(self, query: str, max_results=None) -> tuple[str, bool]:
         catalog = self._catalog()
-        found = tool_search.search(query, catalog, max_results)
+        found = self.found = tool_search.search(query, catalog, max_results)
         if not found:
             return "No matching deferred tools found", False
         by_name = {t["name"]: t for t in catalog}
@@ -598,6 +612,8 @@ def run_trial(
         "tool_docs": [],
         "fingerprint": None,
     }
+    if model.startswith(PROGRESS_UPDATES):
+        tr["progress_updates"] = True  # every thinking block with text is a note the user sees
     srv = ctools = None
     upfront: list[dict] = []
     trace_token = tracing.begin_trial(case.id, variant, trial, model)
@@ -685,11 +701,19 @@ def run_trial(
 
 
 def request_tools(tools: list[dict], ctools=None) -> list[dict]:
-    """The tool list of one request: the server tools offered up front (`tools`, from api_tools), then the deferred
-    server tools ToolSearch has loaded so far (a cache breakpoint on the last), then the client tools loaded."""
-    if ctools is None:
-        return tools
-    return tools + api_tools(ctools.server_definitions()) + ctools.definitions()
+    """The tool list of every request of a trial: the server tools offered up front (`tools`, from api_tools), then
+    ClientTools.request_definitions()."""
+    return tools if ctools is None else tools + ctools.request_definitions()
+
+
+def thinking_args(model: str) -> dict:
+    """The thinking arguments of a request: adaptive, with the progress updates where the model writes them."""
+    if not model.startswith(PROGRESS_UPDATES):
+        return {"thinking": {"type": "adaptive"}}
+    return {
+        "thinking": {"type": "adaptive", "display": "updates"},
+        "extra_headers": {"anthropic-beta": PROGRESS_BETA},
+    }
 
 
 def _loop(client, case, model, effort, max_turns, srv, system, tools, tr, ctools=None) -> None:
@@ -708,7 +732,7 @@ def _loop(client, case, model, effort, max_turns, srv, system, tools, tr, ctools
                     system=system_blocks,
                     tools=request_tools(tools, ctools),
                     messages=copy.deepcopy(messages),
-                    thinking={"type": "adaptive"},
+                    **thinking_args(model),
                     output_config={"effort": effort},
                     cache_control={"type": "ephemeral"},
                 )
@@ -763,7 +787,10 @@ def _loop(client, case, model, effort, max_turns, srv, system, tools, tr, ctools
                 if not_loaded:  # refused before it ran: grading does not count it as a call of that tool
                     call["not_loaded"] = True
                 tr["tool_calls"].append(call)
-                result = {"type": "tool_result", "tool_use_id": block.get("id"), "content": text}
+                sent: str | list = text
+                if name == "ToolSearch" and ctools is not None and ctools.found and not is_error:
+                    sent = [{"type": "tool_reference", "tool_name": n} for n in ctools.found]  # `text` is what it reads
+                result = {"type": "tool_result", "tool_use_id": block.get("id"), "content": sent}
                 if is_error:
                     result["is_error"] = True
                 results.append(result)

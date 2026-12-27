@@ -1,6 +1,6 @@
 """Tests for scripts/ci-data-probe.py without the server: the date shift, the values the logs must not hold,
 the hook folder, the hook itself in a child Python over a stand-in garmin_mcp, the answer checks, and the
-CI wiring (ci.yml's local-install job, scripts/ci-smoke.sh's data leg). The real server runs in CI (and by
+CI wiring (local-install.yml, scripts/ci-smoke.sh's data leg). The real server runs in CI (and by
 hand: CONTRIBUTING.md). Standard library only.
 """
 
@@ -218,8 +218,8 @@ class HookFolder(unittest.TestCase):
 
 class Wiring(unittest.TestCase):
     def test_the_local_install_job_runs_the_data_path_for_uvx_and_the_bundle_on_three_systems(self):
-        ci = read(".github", "workflows", "ci.yml")
-        job = ci[ci.index("  local-install:\n") : ci.index("  upstream-lag:\n")]
+        workflow = read(".github", "workflows", "local-install.yml")
+        job = workflow[workflow.index("  local-install:\n") :]
         self.assertIn("os: [ubuntu-24.04, macos-15, windows-2025]", job)
         self.assertNotIn("continue-on-error", job)  # a failure on any of the three stops a release
         self.assertIn(

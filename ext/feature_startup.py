@@ -305,6 +305,7 @@ def start_analysis_setup(features):
     again (retry_setup). Without history search there is no worker: the same thread then re-derives the stored
     analyses of an older rules or metrics version (rederive_without_worker)."""
     made = []
+    import workout_copies  # the planned workouts' copies beside the analyses: same switch, startup and retention
 
     def attempt():
         try:
@@ -317,6 +318,7 @@ def start_analysis_setup(features):
 
                 store = analysis_store.PgAnalysisStore(features.database_url)
             store.migrate()
+            workout_copies.migrate_beside(store)
             log.info("analysis store: on")
         except Exception as exc:  # noqa: BLE001
             log.warning("analysis store: the table could not be created (%s)", _label(exc))
@@ -329,6 +331,7 @@ def start_analysis_setup(features):
             return
         try:
             made[0].retention()
+            workout_copies.retention_beside(made[0])
         except Exception as exc:  # noqa: BLE001 - every save and read deletes old rows too
             log.warning(ANALYSIS_RETENTION_FAILED, _label(exc))
         if not features.history:  # with history search the worker's daily sweep re-derives them
@@ -351,7 +354,11 @@ def start_analysis_retention(features, *, has_module=has_module):
         try:
             import analysis_store
 
-            analysis_store.PgAnalysisStore(dsn).retention(only_if_present=True)
+            import workout_copies
+
+            store = analysis_store.PgAnalysisStore(dsn)
+            store.retention(only_if_present=True)
+            workout_copies.retention_beside(store, only_if_present=True)
         except Exception as exc:  # noqa: BLE001 - nothing may stop the server
             log.warning(ANALYSIS_RETENTION_FAILED, _label(exc))
 
@@ -599,7 +606,11 @@ def local_upkeep_round(features, guard, *, profile=local_profile_id):
         if checkin_wanted(features):
             ldb.store("checkin", path).retention()
         if analysis_wanted(features):
-            ldb.store("analysis", path).retention()
+            import workout_copies
+
+            analyses = ldb.store("analysis", path)
+            analyses.retention()
+            workout_copies.retention_beside(analyses)
     except Exception as exc:  # noqa: BLE001 - nothing may stop the server
         log.warning(LOCAL_UPKEEP_FAILED, _label(exc))
     return checked

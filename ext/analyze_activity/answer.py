@@ -16,13 +16,16 @@ from analyze_activity.rules import (
     ANALYSIS_RULES_VERSION,
     Missing,
     RULES,
+    SCALED_TEXT,
     _RULES_FEEL,
     _RULES_INTERVALS,
+    _RULES_SCALED,
     _RULES_STEP_ORDER,
     _RULES_SWIM,
 )
 from analyze_activity.laps import _date10, _load, _miss, _pos, _r, activity_facts, match_steps, type_unreadable
-from analyze_activity.reps import intervals
+from analyze_activity.legs import is_multisport, legs_part
+from analyze_activity.reps import intervals, scaled_share, without_verdicts
 from analyze_activity.swim import _pool_m, swim_block, swim_set_rows
 
 
@@ -187,6 +190,7 @@ def _interval_part(
     ftp: Optional[float],
     missing: Missing,
     used: Dict[str, Any],
+    flags: List[str],
     sink: Optional[Dict[str, Any]],
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     """The reps and sets of a run, ride or other activity into `out`; (the detailed rows, the workout block)."""
@@ -205,6 +209,15 @@ def _interval_part(
     elif inputs.get("workout_why"):
         _miss(missing, "workout", str(inputs["workout_why"]))
     reps, sets = intervals(laps, steps, sport, ftp, linked, missing)
+    share = scaled_share(laps, steps, ftp) if linked and sport == "bike" else None
+    if share is not None:
+        without_verdicts(reps, sets)
+        if sink is not None:
+            sink["scaled"] = True
+        workout["power_share_pct"] = share
+        flags.append("targets_scaled_suspected")
+        used.update({k: RULES[k] for k in _RULES_SCALED})
+        _miss(missing, "reps.pct", SCALED_TEXT.format(share=share))
     if sink is not None:
         sink.update(steps=steps if linked else [None] * len(laps), ftp=ftp, sets=sets)
     used.update({k: RULES[k] for k in _RULES_INTERVALS})
@@ -214,7 +227,9 @@ def _interval_part(
     out["reps"] = {
         "count": len(reps),
         "in_sets": sum(1 for r in reps if r["set"] is not None),
-        "bands": {b: sum(1 for r in reps if r["band"] == b) for b in ("in_range", "near", "off")} if linked else None,
+        "bands": {b: sum(1 for r in reps if r["band"] == b) for b in ("in_range", "near", "off")}
+        if linked and share is None
+        else None,
     }
     return [_clean_rep(r) for r in reps], workout
 
@@ -294,7 +309,12 @@ def analysis_from(
     ftp = sc.num(sc.dig(thresholds, "ftp_w", "value"))
     detail: List[Dict[str, Any]] = []
     workout: Dict[str, Any] = {"linked": False, "match": None}
-    if not isinstance(laps, list):
+    if is_multisport(inputs.get("activity")):
+        out["sets"] = []
+        legs = legs_part(inputs, missing)
+        if legs is not None:
+            out["legs"] = legs
+    elif not isinstance(laps, list):
         _miss(missing, "laps", inputs.get("laps_why") or "Garmin gave no laps for this activity")
         out["sets"] = []
     elif sport == "swim" and facts["pool"]:
@@ -304,9 +324,11 @@ def analysis_from(
             workout = {"linked": True, "match": None}
             _miss(missing, "workout.steps", "a swim's sets are read from its laps and lengths, not matched to steps")
     else:
-        detail, workout = _interval_part(out, laps, inputs, sport, ftp, missing, used, sink)
+        detail, workout = _interval_part(out, laps, inputs, sport, ftp, missing, used, flags, sink)
     if workout["linked"] and inputs.get("planned_date"):
         workout["planned_date"] = inputs["planned_date"]
+    if workout["linked"] and inputs.get("workout_source"):
+        workout["source"] = inputs["workout_source"]
     out["workout"] = workout
     shown = int(RULES["concise_sets_max"])
     if len(out["sets"]) > shown and response_format == "concise":

@@ -358,4 +358,7 @@ def register(
 
     adder(get_metric_trend, name="get_metric_trend", description=DESCRIPTION)
     configure(svc)
+    import workout_copy_tools
+
+    workout_copy_tools.configure(workout_copy_tools.CopyService(store_fn, svc._accounts.account))
     return svc

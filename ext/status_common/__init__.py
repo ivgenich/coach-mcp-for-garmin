@@ -51,6 +51,7 @@ from status_common.base import (
     DEFAULT_DEADLINE_S as DEFAULT_DEADLINE_S,
     INT_MAX as INT_MAX,
     KEY_MODE_NOTE as KEY_MODE_NOTE,
+    MULTISPORT_NOTE_EN as MULTISPORT_NOTE_EN,
     MONTHS as MONTHS,
     NOT_WITH_KEY as NOT_WITH_KEY,
     NoData as NoData,
@@ -119,6 +120,7 @@ from status_common.garmin import (
     match_completion_shifts as match_completion_shifts,
     match_completions as match_completions,
     parse_garmin_time as parse_garmin_time,
+    is_multisport_type as is_multisport_type,
     sport_group as sport_group,
     step_distance_m as step_distance_m,
 )

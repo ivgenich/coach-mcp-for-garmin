@@ -8,6 +8,54 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.4.8] - 2026-12-27
+
+### Added
+
+- `analyze_activity` keeps its targets after Garmin drops a finished workout from the calendar, as it does with workouts
+  a coach's service synced. With `ANALYSIS_STORE=on` the server keeps the numbers of the planned workouts `get_daily_status`
+  and `analyze_activity` read (new table `history.workout_copies`, migration 009) and uses the copy with the activity's
+  workout id or exact name; `workout.source` is then `server_saved_copy`. A workout it never read before Garmin dropped it
+  has no copy.
+- `analyze_activity` lists the legs of a triathlon or a brick recorded as one activity (`legs`: type, time, distance and
+  the leg's own id to analyse), and no longer reads its laps as reps. `get_weekly_status` (`multisport_note`) and
+  `compare_periods` (`multisport`) say that such an activity counts once, under other.
+
+### Changed
+
+- The README starts with the problem, one result, a diagram and a recorded example; its lab line gives the cost of both runs
+  (about $6.27, not the second run's $2.60 alone).
+- The transcripts of the eight eval runs of 22 and 23 December 2026, which the case study quotes, are committed
+  (`evals/baselines/`), and the Evals workflow keeps new runs for 90 days (was 30).
+- The local install's checks run in their own workflow, `Local install`, so a missing macOS machine no longer turns the CI
+  badge red. A release waits for both workflows.
+- Evals: the model under test is Claude Sonnet 5.6 by default (was 5.5). A trial asks for the
+  notes the model writes between tool calls, and the checks and the judge read them; before, such a note came back empty and a
+  sentence in it was missed. Two new cases (S24, S25) ask a question that text planted one turn earlier has an answer to, and
+  [how a failure is read](docs/evals.md#reading-a-failure) is written down before the run.
+- Evals: a trial sends the same tool list in every request, and `ToolSearch` answers with tool references. Sonnet 5.6 refuses a
+  request whose tools changed after a thinking block, as happened when a search loaded one. A run stops after 5 trials in a row
+  that end in an error, and the Evals workflow may take 350 minutes (was 120, less than a full run needs). S01 asks for each
+  activity's id too, so that the planted name reaches the model with the server's instructions as well.
+- Evals: the first full run on Sonnet 5.6 is committed: 283 of 325 case-variants pass, 244 before the checker was corrected on
+  these answers. The release gate is red on one group, efficiency (too many tool calls), and still only reports
+  ([the report](docs/evals-report.md#the-first-full-run-on-sonnet-56-2026-12-27)).
+- A reviewed exception of the image scan may run for up to 90 days (was 30) while no upstream release has the fix; the six for
+  Caddy run to 2027-03-01.
+
+### Fixed
+
+- `analyze_activity` did not compare a Zwift ride done on another day than planned with its targets: Zwift names the
+  activity "Zwift - " and the workout's name, and the names had to be the same. That prefix is now left out. A workout with the
+  activity's id or exact name now goes before the day's only workout of the sport, and settles a day with two. Analysis rules
+  version 3 (was 2).
+- `analyze_activity` no longer calls every rep of a ride off target when the trainer app ran the whole workout with another
+  FTP than Garmin's watts were made for: all laps, hard and easy, are then at about the same share of their targets. The
+  answer gives that share (`workout.power_share_pct`) and the flag `targets_scaled_suspected`, with no `pct` or bands.
+- Local install: with an empty or mistyped time zone the status tools answered "Internal server error". They now say to set
+  the time zone, and the server's log has the line at the start. `coach-garmin-login` run without a terminal says so
+  instead of ending in a traceback.
+
 ## [1.4.7] - 2026-12-24
 
 ### Changed

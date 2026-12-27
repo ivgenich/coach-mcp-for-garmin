@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple, cast
@@ -44,6 +45,9 @@ from daily_status.assemble import (
 )
 from daily_status.finish import (
     finish_status,
+)
+from daily_status.plan import (
+    keep_copies,
 )
 from daily_status.text import (
     render_text,
@@ -284,7 +288,10 @@ async def _full(
         athlete_needed=tuple(needed),
         key_mode=key_mode,
     )
-    await finish_status(status, day, zone, payloads, entries, planned[d0], now, key_mode)
+    await asyncio.gather(
+        finish_status(status, day, zone, payloads, entries, planned[d0], now, key_mode),
+        keep_copies(entries, curated_of, payloads),
+    )
     status["sources"] = {
         **sc.source_meta(results, calls),
         **sc.source_meta(details, detail_calls),

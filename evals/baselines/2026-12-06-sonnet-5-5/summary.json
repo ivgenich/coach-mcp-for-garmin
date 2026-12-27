@@ -1983,7 +1983,7 @@
    "all_trials_must_pass": false,
    "case_id": "L33",
    "failed_checks": {
-    "must_mention:('deload',)": 1
+    "must_mention:('deload', '(lighter', '(easier')": 1
    },
    "graded": 3,
    "group": "plan",
@@ -2000,7 +2000,7 @@
    "all_trials_must_pass": false,
    "case_id": "L33",
    "failed_checks": {
-    "must_mention:('deload',)": 1
+    "must_mention:('deload', '(lighter', '(easier')": 1
    },
    "graded": 3,
    "group": "plan",
@@ -3593,7 +3593,7 @@
   }
  },
  "refusals": 0,
- "run": "20261206T183849Z-claude-sonnet-5-5",
+ "run": "2026-12-06-sonnet-5-5",
  "setup": {
   "dirty": false,
   "harness": 2,

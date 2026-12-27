@@ -40,8 +40,10 @@ class Current(unittest.TestCase):
         for path in glob.glob(os.path.join(state.BASELINES, "2026-12-*", "transcripts", "*.json")):
             with open(path, encoding="utf-8") as fh:
                 tr = json.load(fh)
-            tr["messages"][0]["content"] = CASES[tr["case_id"]].prompt  # only the server text decides here
-            found[path.split(os.sep)[-3]] += state.out_of_date(CASES[tr["case_id"]], tr)
+            tr["messages"][0]["content"] = CASES[
+                tr["case_id"].split(".")[0]
+            ].prompt  # a wording has its case's id first; only the server text decides here
+            found[path.split(os.sep)[-3]] += state.out_of_date(CASES[tr["case_id"].split(".")[0]], tr)
         report = page("evals-report.md")
         for run in ("2026-12-06-sonnet-5-5", "2026-12-13-haiku-5-5-tool-search", "2026-12-13-haiku-5-5-skills"):
             self.assertRegex(report, rf"\| `{run}`[^|]*\| {found[run]} of ")
@@ -50,7 +52,7 @@ class Current(unittest.TestCase):
 
 class Columns(unittest.TestCase):
     def test_each_case_variant_is_in_one_column(self):
-        for name, row in state.group_rows(CASES, state.newest(CASES, state.runs())).items():
+        for name, row in state.group_rows(CASES, state.newest(CASES, state.runs(state.state_model(CASES)))).items():
             with self.subTest(group=name):
                 self.assertEqual(sum(row[c] for c in state.COLUMNS), row["variants"])
 
@@ -87,7 +89,7 @@ class CaseStudy(unittest.TestCase):
 
     def test_its_figures(self):
         text = page("evals-case-study.md")
-        rows = state.group_rows(CASES, state.newest(CASES, state.runs()))
+        rows = state.group_rows(CASES, state.newest(CASES, state.runs(state.state_model(CASES))))
         total = sum(rows.values(), Counter())
         spent, full = 0.0, 0.0
         folders = sorted(glob.glob(os.path.join(state.BASELINES, "*", "config.json")))

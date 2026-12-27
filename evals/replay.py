@@ -17,7 +17,9 @@ catches a request the real API would answer with a 400:
 - with any deferred tool, the request has a tool search tool, which is not deferred itself;
 - at most four cache breakpoints (tools, system blocks, messages, and the top-level automatic one);
 - no tool_result answers a server tool's call (an id that starts with "srvtoolu_");
-- every tool_reference in the history names a tool of the request.
+- every tool_reference in the history names a tool of the request;
+- nothing before an assistant message with a thinking block has changed since that message came back: system, tools and
+  the earlier messages (ReplayClient; Sonnet 5.6 and Opus 5.6 answer 400, "bound to a different conversation").
 
 record(run_dir) turns a run's transcripts into a recording: each assistant message becomes a response (its
 stop_reason "tool_use" when it calls a client tool, "pause_turn" when another assistant message follows it, the
@@ -50,7 +52,38 @@ class ReplayError(LookupError):
 
 
 def _is_search_tool(tool: dict) -> bool:
-    return str(tool.get("type") or "").startswith("tool_search_tool_")
+    """The API's own tool search, or the runner's ToolSearch, which answers with tool references."""
+    return str(tool.get("type") or "").startswith("tool_search_tool_") or tool.get("name") == "ToolSearch"
+
+
+def _references(block: dict) -> list:
+    """The tools a search's answer refers to: the API's search result, or a tool_result with tool references."""
+    content = block.get("content")
+    if block.get("type") == "tool_search_tool_result":
+        content = (content or {}).get("tool_references")
+    elif block.get("type") != "tool_result":
+        return []
+    return [r["tool_name"] for r in (content if isinstance(content, list) else []) if "tool_name" in r]
+
+
+def _uncached(node):
+    """The request without its cache breakpoints, which are no content."""
+    if isinstance(node, dict):
+        return {k: _uncached(v) for k, v in node.items() if k != "cache_control"}
+    return [_uncached(v) for v in node] if isinstance(node, list) else node
+
+
+def prefix(request: dict, upto: int) -> str:
+    """What stands before message `upto` of the request: system, tools and the earlier messages, as text."""
+    parts = [request.get("system"), request.get("tools"), (request.get("messages") or [])[:upto]]
+    return json.dumps(_uncached(parts), sort_keys=True)
+
+
+def _thinks(message: dict) -> bool:
+    content = message.get("content")
+    return message.get("role") == "assistant" and any(
+        isinstance(b, dict) and b.get("type") == "thinking" for b in (content if isinstance(content, list) else [])
+    )
 
 
 def check_request(request: dict) -> None:
@@ -80,11 +113,9 @@ def check_request(request: dict) -> None:
             marks += 1 if "cache_control" in b else 0
             if b.get("type") == "tool_result" and str(b.get("tool_use_id") or "").startswith("srvtoolu_"):
                 raise RequestError("a tool_result answers a server tool's call (srvtoolu_ id)")
-            if b.get("type") == "tool_search_tool_result":
-                refs = (b.get("content") or {}).get("tool_references") or []
-                missing = [r.get("tool_name") for r in refs if isinstance(r, dict) and r.get("tool_name") not in names]
-                if missing:
-                    raise RequestError(f"tool reference(s) {missing} not found in the request's tools")
+            missing = [n for n in _references(b) if n not in names]
+            if missing:
+                raise RequestError(f"tool reference(s) {missing} not found in the request's tools")
     if marks > MAX_BREAKPOINTS:
         raise RequestError(f"{marks} cache breakpoints, at most {MAX_BREAKPOINTS}")
 
@@ -110,10 +141,12 @@ class ReplayClient:
         self.trials = recording["trials"]
         self.key: tuple = ("", "", 0)
         self.requests: list[dict] = []
+        self.prefixes: dict[int, str] = {}  # what stood before each answer of this trial, by its message index
         self.messages = self
 
     def begin_trial(self, case_id: str, variant: str, trial: int) -> None:
         self.key = (case_id, variant, trial)
+        self.prefixes = {}
 
     def script(self) -> list:
         case_id, variant, trial = self.key
@@ -125,6 +158,11 @@ class ReplayClient:
     def create(self, **kwargs):
         request = json.loads(json.dumps(kwargs, default=str))
         check_request(request)
+        messages = request.get("messages") or []
+        for i, message in enumerate(messages):
+            if _thinks(message) and self.prefixes.get(i) != prefix(request, i):
+                raise RequestError(f"messages.{i}: the thinking block is bound to a different conversation")
+        self.prefixes[len(messages)] = prefix(request, len(messages))
         self.requests.append(request)
         steps = self.script()
         done = sum(1 for m in request.get("messages") or [] if m.get("role") == "assistant")

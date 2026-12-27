@@ -408,10 +408,11 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
                     f"{case.id} {variant} t{trial}: {tr['stop_reason']}, {len(tr['tool_calls'])} tool calls, "
                     f"${tr['cost_usd']:.4f}" + (f", error: {tr['error']}" if tr["error"] else "")
                 )
-                if tr["stop_reason"] == "budget":
+                if tr["stop_reason"] != "budget":
+                    done.append((case, tr))
+                if tr["stop_reason"] == "budget" or cost_mod.keeps_failing([t for _, t in done]):
                     stopped = True
                     break
-                done.append((case, tr))
             if stopped:
                 break
         if stopped:
@@ -450,13 +451,18 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
         say(f"replayed {budget.calls} recorded answers (no API call, $0); results in {run_dir}")
     else:
         say(f"spent ${budget.spent:.4f} in {budget.calls} API calls; results in {run_dir}")
+    return _exit_code([tr for _, tr in done], stopped, args.max_usd)
+
+
+def _exit_code(trials: list, stopped: bool, max_usd: float) -> int:
+    """3 for a run that stopped early, 1 for one with trials in error, else 0; the first two are said."""
     if stopped:
-        say(f"incomplete: stopped at --max-usd {args.max_usd:.2f}")
+        say(cost_mod.stop_line(trials, max_usd))
         return 3
-    errored = [tr for _, tr in done if tr.get("error")]
+    errored = [tr for tr in trials if tr.get("error")]
     if errored:
         say(
-            f"{len(errored)} of {len(done)} trials ended in an error (see each transcript's error): "
+            f"{len(errored)} of {len(trials)} trials ended in an error (see each transcript's error): "
             "those measured nothing"
         )
         return 1

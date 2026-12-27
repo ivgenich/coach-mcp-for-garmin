@@ -10,6 +10,7 @@ import status_common as sc
 
 from analyze_activity.rules import TREND_SWIM_EFFORTS_M, _STROKES
 from analyze_activity.laps import _nonneg, _pos, activity_facts
+from analyze_activity.legs import is_multisport
 from analyze_activity.reps import rep_target
 from analyze_activity.swim import best_normal_s, normal_stats
 from analyze_activity.answer import analysis_from
@@ -80,7 +81,7 @@ def extract_from(inputs: Mapping[str, Any], sink: Mapping[str, Any]) -> Optional
     if not facts["date"] or not isinstance(laps, list):
         return None
     steps: Sequence[Optional[Mapping[str, Any]]] = sink.get("steps") or [None] * len(laps)
-    steady = _one_work_step(steps)
+    steady, multisport = _one_work_step(steps), is_multisport(a)
     rows: List[Dict[str, Any]] = []
     for i, (lap, step) in enumerate(zip(laps, steps)):
         row: Dict[str, Any] = {
@@ -120,9 +121,9 @@ def extract_from(inputs: Mapping[str, Any], sink: Mapping[str, Any]) -> Optional
     ]
     return analysis_store.check_extract(
         {
-            "sport": facts["sport"],
+            "sport": "other" if multisport else facts["sport"],
             "date": facts["date"],
-            "type": facts["type"],
+            "type": "multi_sport" if multisport else facts["type"],  # a parent known only by Garmin's mark, too
             "seconds": _pos(s.get("duration")),
             "meters": _pos(s.get("distance")),
             "avg_hr": _pos(s.get("averageHR")),
@@ -236,7 +237,7 @@ def trend_numbers(extract: Mapping[str, Any]) -> Dict[str, Any]:
     """The numbers get_metric_trend keeps for one session, by these same rules (analysis_trend.session_metrics):
     {"swim": {"" or a stroke: normal_stats()}, "swim_best": {"100" / "400": best_normal_s() or None},
     "sets": [(reps, % of target)] of the sets that have one, "interval_sets": a set's reps have other laps between
-    them}."""
+    them, "scaled": the targets were set for another FTP}."""
     sink: Dict[str, Any] = {}
     analysis_from(inputs_from_extract(extract), "detailed", sink)
     swim: Dict[str, Any] = {}
@@ -252,4 +253,10 @@ def trend_numbers(extract: Mapping[str, Any]) -> Dict[str, Any]:
     sets = [(int(r["reps"]), float(r["pct"])) for r in all_sets if r.get("pct") is not None]
     # A set whose reps have other laps between them (recoveries) is an interval session, linked or not.
     gaps = any(int(r["last_lap"]) - int(r["first_lap"]) + 1 > int(r["reps"]) for r in all_sets)
-    return {"swim": swim, "swim_best": swim_best, "sets": sets, "interval_sets": gaps}
+    return {
+        "swim": swim,
+        "swim_best": swim_best,
+        "sets": sets,
+        "interval_sets": gaps,
+        "scaled": bool(sink.get("scaled")),
+    }

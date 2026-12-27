@@ -19,7 +19,7 @@ import copy
 import itertools
 import json
 
-MODEL = "claude-sonnet-5-5"  # the CLI default
+MODEL = "claude-sonnet-5-6"  # the CLI default
 JUDGE_MODEL = "claude-haiku-5-5"  # the CLI default judge
 _ids = itertools.count(1)
 

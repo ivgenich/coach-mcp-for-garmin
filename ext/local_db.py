@@ -49,6 +49,7 @@ from typing import Any, Callable, Dict, Optional, Tuple
 import analysis_store
 import checkin_store
 import plan_store as ps
+import workout_copies
 
 LOG = logging.getLogger("garmin_ext.local_db")
 
@@ -456,6 +457,19 @@ class SqliteAnalysisStore(_Durable, analysis_store.MemoryAnalysisStore):
 
     def __init__(self, db: LocalDB, today: Callable[[], dt.date] = analysis_store._today) -> None:
         analysis_store.MemoryAnalysisStore.__init__(self, today)
+        self._attach(db)
+        self.workout_copies = SqliteWorkoutCopies(db, today)  # workout_copies.beside() finds it here
+
+
+@_durable_ops
+class SqliteWorkoutCopies(_Durable, workout_copies.MemoryWorkoutCopies):
+    """workout_copies' interface on the local file."""
+
+    _TABLES = {"rows": "workout.copies"}
+    _OPS = ("save", "find", "retention")
+
+    def __init__(self, db: LocalDB, today: Callable[[], dt.date] = analysis_store._today) -> None:
+        workout_copies.MemoryWorkoutCopies.__init__(self, today)
         self._attach(db)
 
 

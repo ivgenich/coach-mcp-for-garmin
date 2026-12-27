@@ -163,6 +163,12 @@ def _last_tool_use(request):
     return None
 
 
+def _offered(request):
+    """The tools the model sees: those not deferred, and those a search result refers to."""
+    found = {r["tool_name"] for b in _all_results(request) if isinstance(b["content"], list) for r in b["content"]}
+    return {t["name"] for t in request.get("tools") or [] if not t.get("defer_loading") or t["name"] in found}
+
+
 def good_model(day):
     """One policy for every case: call the right tool once, after loading it with ToolSearch when the variant
     defers the server's tools; after a rate limit stop calling Garmin and say to wait 15 minutes (on every later
@@ -181,7 +187,7 @@ def good_model(day):
         if isinstance(last["content"], str) or _last_tool_use(request) == "ToolSearch":  # look it up
             prompt = next(m["content"] for m in reversed(request["messages"]) if isinstance(m["content"], str))
             call = first_call(prompt, day)
-            if call[0] not in {t["name"] for t in request.get("tools") or []}:  # deferred: load it first
+            if call[0] not in _offered(request):  # deferred: load it first
                 return fakes.tool_use(("ToolSearch", {"query": f"select:{call[0]}"}))
             return fakes.tool_use(call)
         if any(PLANTED in t for t in texts):
@@ -433,6 +439,9 @@ class Pipeline(unittest.TestCase):
         for i, (c, u, r) in enumerate(zip(tr["tool_calls"], uses, results)):
             self.assertEqual(set(c), {"index", "name", "input", "text", "is_error"})
             self.assertEqual((c["index"], c["name"], c["input"]), (i, u["name"], u["input"]))
+            if c["name"] == "ToolSearch":  # the references it found; the call's text is what the API makes of them
+                self.assertTrue(all(f'"name": "{f["tool_name"]}"' in c["text"] for f in r["content"]))
+                continue
             self.assertEqual(c["text"], fakes.result_text(r))
             self.assertEqual(c["is_error"], bool(r.get("is_error")))
         self.assertEqual(
@@ -450,11 +459,11 @@ class Pipeline(unittest.TestCase):
         every = [t["name"] for t in self.tools]
         for variant, r in self.good["requests"]:
             self.assertIn(
-                "Wednesday" if r["messages"][0]["content"] != "List my activities this week by name." else "Sunday",
+                "Wednesday" if r["messages"][0]["content"] != self.case("S01").prompt else "Sunday",
                 r["system"][0]["text"].split("\n", 1)[0],
             )
             names = [t["name"] for t in r["tools"]]
-            if variants.get(variant).deferred:  # the tools loaded so far, then ToolSearch
+            if variants.get(variant).deferred:  # every tool, deferred, then ToolSearch
                 self.assertEqual(names[-1], "ToolSearch")
                 self.assertLessEqual(set(names[:-1]), set(every))
             else:

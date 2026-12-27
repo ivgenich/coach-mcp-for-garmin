@@ -409,9 +409,9 @@ class CheckinService:
             return TEXT_DB
 
     def _failure_text(self, tool: str, exc: Exception, store: Any) -> str:
-        """The answer for a failure of the store, the account or the Garmin lookup (one fixed log line)."""
-        if isinstance(exc, NoAccount):
-            return TEXT_NO_ACCOUNT
+        """The answer for a failure of the store, the account, the Garmin lookup or REPORT_TZ (one fixed log line)."""
+        if isinstance(exc, (NoAccount, sc.BadArgument)):  # BadArgument: the zone's text, answered by its group
+            return TEXT_NO_ACCOUNT if isinstance(exc, NoAccount) else f"Error: {exc}"
         if isinstance(exc, cs.AccountRefused):
             self.forget_account()
             return TEXT_OTHER_ACCOUNT_LOCAL if getattr(store, "LOCAL", False) else TEXT_OTHER_ACCOUNT
@@ -422,8 +422,9 @@ class CheckinService:
                 return tool_errors.client_text(exc.group, key_mode=self._key_mode)
             log.warning("check-in: %s: the Garmin account could not be read (%s)", tool, exc.group)
             return TEXT_NO_ACCOUNT
-        label = exc.label() if isinstance(exc, ps.StoreError) else type(exc).__name__
-        log.warning("check-in: %s failed (%s)", tool, label)
+        log.warning(
+            "check-in: %s failed (%s)", tool, exc.label() if isinstance(exc, ps.StoreError) else type(exc).__name__
+        )
         return self._db_text(store)
 
     # --- log_checkin --------------------------------------------------------------------------------------

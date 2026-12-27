@@ -532,6 +532,9 @@ def _analysis_retention(store: Any) -> None:
         analyses = analysis_store.for_history_store(store)
         if analyses is not None:
             analyses.retention(only_if_present=True)
+            import workout_copies
+
+            workout_copies.retention_beside(analyses, only_if_present=True)
     except Exception as exc:  # noqa: BLE001 - the history sweep goes on
         LOG.warning("analysis: retention skipped (%s)", type(exc).__name__)
 

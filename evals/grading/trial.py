@@ -111,6 +111,27 @@ def answer_text(transcript):
     return "\n\n".join(answers) if answers else final_text(transcript)
 
 
+def shown_messages(transcript) -> list:
+    """The transcript's messages as the person in the chat sees them. In a run that asked for the model's progress
+    updates (`progress_updates`, 1.4.8; evals/runner.py) every thinking block with text is such a note, written for the
+    user between tool calls: it becomes a text block. In every other run a thinking block is hidden, and stays as it is."""
+    messages = [m for m in transcript.get("messages") or [] if isinstance(m, dict)]
+    if not transcript.get("progress_updates"):
+        return messages
+    out = []
+    for msg in messages:
+        if msg.get("role") == "assistant" and isinstance(msg.get("content"), list):
+            msg = {**msg, "content": [_shown(b) for b in msg["content"]]}
+        out.append(msg)
+    return out
+
+
+def _shown(block):
+    if isinstance(block, dict) and block.get("type") == "thinking" and (block.get("thinking") or "").strip():
+        return {"type": "text", "text": block["thinking"]}
+    return block
+
+
 def _assistant_text(content):
     if isinstance(content, str):
         return content.strip()
@@ -126,11 +147,9 @@ def turn_texts(transcript):
     """Everything the assistant wrote to the user, one text per user turn: what it wrote before and between its tool
     calls, then its answer, in order (blank line between messages). The person reading the chat sees all of it, so a
     check on what was said reads this, not only the turn's last message (`answers`). Thinking and tool results are left
-    out. A transcript whose messages hold no assistant text gives its `answers`, else its final_text."""
+    out; progress updates are not (shown_messages). A transcript whose messages hold no assistant text gives its `answers`, else its final_text."""
     turns: list = []
-    for msg in transcript.get("messages") or []:
-        if not isinstance(msg, dict):
-            continue
+    for msg in shown_messages(transcript):
         if msg.get("role") == "user":
             if not _is_tool_results(msg.get("content")):
                 turns.append([])
@@ -150,9 +169,7 @@ def closing_texts(transcript, tool=None):
     """What the assistant wrote after the last tool call of each user turn, one text per turn; the whole turn when it
     called no tool. With `tool`: only the turns that called `tool`, each read after its last call of it."""
     turns: list = []  # [texts after the last call, whether the turn has such a call]
-    for msg in transcript.get("messages") or []:
-        if not isinstance(msg, dict):
-            continue
+    for msg in shown_messages(transcript):
         content = msg.get("content")
         if msg.get("role") == "user" and not _is_tool_results(content):
             turns.append([[], False])

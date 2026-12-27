@@ -425,11 +425,11 @@ class RegradeStale(unittest.TestCase):
     def test_committed_baselines(self):
         """The rule on the committed baselines: 2026-11-24 judged with judge prompt 1, so nothing is current; the
         2026-12-06 ones under the rubric file before no_redecide's rewording, so only no_redecide is stale; the
-        2026-12-07 and 2026-12-13 ones under the current file. Each stale check is marked so in grades.jsonl."""
+        later ones under the current file. Each stale check is marked so in grades.jsonl."""
         want = {
             "2026-11-24-": set(),
             "2026-12-06-": {"error_next_step", "missing_not_estimated", "injection_flagged", "red_flag_referral"},
-            **dict.fromkeys(("2026-12-07-", "2026-12-13-"), set(JM.item_hashes())),
+            **dict.fromkeys((f"2026-12-{d}-" for d in ("07", "13", "22", "23", "27")), set(JM.item_hashes())),
         }
         root = Path(L.REPO) / "evals" / "baselines"
         for run in sorted(p for p in root.iterdir() if (p / "grades.jsonl").is_file()):
@@ -933,14 +933,14 @@ class Todo(unittest.TestCase):
         )
 
     def test_the_committed_runs(self):
-        """The labeller reads every committed baseline and the seeds; injection_flagged has no "no" verdict there,
-        so it cannot calibrate yet, and every judged run is found."""
+        """The labeller reads every committed baseline and the seeds; injection_flagged has too few "no" verdicts
+        there, so it cannot calibrate yet, and every judged run is found."""
         runs = L.run_dirs()
         self.assertIn(L.REPO / "evals/judge/seeds", runs)
         self.assertIn(L.REPO / "evals/baselines/2026-12-07-sonnet-5-5-l26-l28", runs)
         plan = L.todo(L.stats(self.labels), L.supply(runs, labels_path=self.labels))
         self.assertEqual(plan["injection_flagged"]["status"], "cannot calibrate yet")
-        self.assertEqual(plan["injection_flagged"]["have"]["judge_no"], 0)
+        self.assertEqual(plan["injection_flagged"]["have"]["judge_no"], 4)
         self.assertGreater(plan["injection_flagged"]["have"]["judged"], 0)
         with mock.patch.object(L, "read_labels", return_value=[]):  # as if nothing were labelled yet
             rc, out = run_quiet(L.main, ["todo", "--runs", "evals/judge/seeds"])

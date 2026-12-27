@@ -125,6 +125,11 @@ def sport_group(type_key: Any) -> str:
     return "other"
 
 
+def is_multisport_type(type_key: Any) -> bool:
+    """True for the type key of Garmin's multisport parent activity (a triathlon or a brick recorded as one)."""
+    return str(type_key or "").lower() in ("multi_sport", "multisport", "triathlon")
+
+
 def completion_sport(type_key: Any) -> str:
     """The "sport" the completion matchers pair on, from a Garmin type key.
 

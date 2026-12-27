@@ -13,7 +13,8 @@ Standard library only; it calls `docker` (buildx imagetools, inspect) and never 
                FILE is GitHub's answer to GET /repos/{repo}/environments/release: the environment must exist
                and ask a required reviewer, or the approval gate asks nobody.
   ci-status    FILE --sha SHA
-               FILE is GitHub's answer to GET /repos/{repo}/actions/workflows/ci.yml/runs?head_sha=SHA: exit 0
+               FILE is GitHub's answer to GET /repos/{repo}/actions/workflows/FILE.yml/runs?head_sha=SHA (ci.yml,
+               then local-install.yml): exit 0
                when a CI run on exactly that commit passed, 1 when every CI run on it has ended and none
                passed, 3 while one is still queued or running or none has started yet (the caller waits).
 
@@ -228,15 +229,15 @@ def ci_status(text: str, sha: str) -> tuple[int, str]:
     runs = [r for r in found if isinstance(r, dict) and r.get("head_sha") == sha]
     passed = [r for r in runs if r.get("status") == "completed" and r.get("conclusion") == "success"]
     if passed:
-        return 0, f"CI passed on {sha[:12]}: {passed[0].get('html_url', 'run ' + str(passed[0].get('id')))}"
+        return 0, f"passed on {sha[:12]}: {passed[0].get('html_url', 'run ' + str(passed[0].get('id')))}"
     running = [r for r in runs if r.get("status") in CI_PENDING]
     if running:
-        return 3, f"CI is still running on {sha[:12]} ({len(running)} run(s)); waiting"
+        return 3, f"still running on {sha[:12]} ({len(running)} run(s)); waiting"
     if not runs:
-        return 3, f"no CI run on {sha[:12]} yet; waiting"
+        return 3, f"no run on {sha[:12]} yet; waiting"
     ends = sorted({str(r.get("conclusion")) for r in runs})
     return 1, (
-        f"CI did not pass on {sha[:12]} ({', '.join(ends)} in {len(runs)} run(s)): nothing is published. "
+        f"did not pass on {sha[:12]} ({', '.join(ends)} in {len(runs)} run(s)): nothing is published. "
         "Fix the cause, merge to main and tag the new commit"
     )
 

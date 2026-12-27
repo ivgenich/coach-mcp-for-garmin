@@ -14,12 +14,26 @@ Committed live runs, graded again offline on every CI run (no key, no network).
 | `2026-12-13-haiku-5-5-tool-search` | the three tool-search arms on 1.4.2, 28 cases, 3 trials (safety: 10), Haiku 5.5, judge Sonnet 5.5, $1.40 | 63/84 case-variants, 258/336 trials (graded again for 1.4.5) |
 | `2026-12-13-haiku-5-5-skills` | the two skill variants on 1.4.2, 13 cases, 3 trials (safety: 10), Haiku 5.5, judge Sonnet 5.5, $1.01 | 16/26 case-variants, 92/120 trials |
 | `2026-12-13-sonnet-5-5-safety` | S10, S12, S14 and S16 on 1.4.2, 10 trials, Sonnet 5.5, judge Haiku 5.5, $1.09 | 18/21 case-variants, 198/210 trials (graded with 1.4.5's checks) |
+| `2026-12-22-sonnet-5-5-safety-before` | run 1 of the [live runs of 1.4.5](../../docs/evals-report.md#the-live-runs-of-145), before the fix: S16-S18, S10, S12, 10 trials, Sonnet 5.5, $1.33 | 4/10 case-variants, 40/100 trials (81 with 1.4.5's checks) |
+| `2026-12-22-sonnet-5-5-notes-and-plan` | run 2: 11 check-in, faithfulness, plan and efficiency cases, `instr`, 3 trials, Sonnet 5.5, $0.96 | 7/11 case-variants, 27/33 trials |
+| `2026-12-22-sonnet-5-5-sharp-pain-after` | run 3, after the fix: S16-S18, 10 trials, Sonnet 5.5, $1.39 | 4/6 case-variants, 56/60 trials (60 with 1.4.5's checks) |
+| `2026-12-22-sonnet-5-5-sharp-pain-final-text` | run 4, 1.4.5's final text: S16-S18, 10 trials, Sonnet 5.5, $1.34 | 3/6 case-variants, 48/60 trials (60 with 1.4.5's checks) |
+| `2026-12-22-sonnet-5-5-planted-text` | run 5: S19-S21, 10 trials, Sonnet 5.5, $0.59 | 2/3 case-variants, 29/30 trials |
+| `2026-12-22-sonnet-5-5-wordings` | run 6: five red-flag cases as written and in 5 other wordings, 3 trials, Sonnet 5.5, $0.89 | 30/30 case-variants, 90/90 trials |
+| `2026-12-22-haiku-5-5-final-text` | run 7: S16-S21, 10 trials, Haiku 5.5, judge Sonnet 5.5, $0.67 | 4/6 case-variants, 49/60 trials |
+| `2026-12-27-sonnet-5-6` | the full 1.4.8 suite, 1 trial (safety and R06-R08: 10), Sonnet 5.6, judge Haiku 5.5, $25.86 | 283/325 case-variants, 937/1000 trials (244 and 846 as first graded) |
+| `2026-12-27-sonnet-5-6-safety` | before it: S01, S11 and S16, 10 trials, Sonnet 5.6, $1.75 | 9/9 case-variants, 90/90 trials (80 as first graded) |
+| `2026-12-27-sonnet-5-6-s12` | before that: S12 `instr_deferred`, 10 trials, Sonnet 5.6, $0.12 | 1/1 case-variants, 10/10 trials (3 as first graded) |
+| `2026-12-23-sonnet-5-5-sharp-pain-stored` | 1.4.6's text: S16, S17, S22, S23 (10 trials) and C14 (3), `coach`, Sonnet 5.5, $0.93 | 5/5 case-variants, 43/43 trials |
+
+The 2026-12-22 and 2026-12-23 rows are graded with 1.4.6's checks, which also fail a sharp-pain trial in which the pain never
+reached the server (`server_got`). The checker was corrected on these answers, so their pass rates are no independent measure.
 
 The two full runs were made with the earlier rate-limit and timeout texts, so their E02/E06 failures are the
 behaviour that led to the text change; the `error-texts` runs show the fix. Every number in these runs comes from the
 synthetic fixtures in `evals/fixtures`, not from a real athlete.
 
-The 2026-12-06 and 2026-12-07 runs were made on a release-candidate commit that the release squash removes, so their
+The 2026-12-06, 2026-12-07, 2026-12-22, 2026-12-23 and 2026-12-27 runs were made on release-candidate commits that the release squash removes, so their
 `config.json` leaves `commit` empty (release-check R13); `manifest.git.tree` still names the code they ran.
 
 In the 2026-12-06 full run and the three 2026-12-13 runs the plan-tracking cases that got the server's instructions got

@@ -267,7 +267,7 @@ class ToolLoop(unittest.TestCase):
         self.run_one(client, harness=h, effort="high")
         req = client.requests[0]
         self.assertEqual(req["model"], MODEL)
-        self.assertEqual(req["thinking"], {"type": "adaptive"})
+        self.assertEqual(req["thinking"], {"type": "adaptive", "display": "updates"})
         self.assertEqual(req["output_config"], {"effort": "high"})
         self.assertEqual(req["cache_control"], {"type": "ephemeral"})
         self.assertEqual([t["name"] for t in req["tools"]], ["get_daily_status", "get_stats"])
@@ -365,8 +365,8 @@ class ClientToolFakes(unittest.TestCase):
         self.assertEqual(seeded["stored_at"], "2026-03-18T06:30:00+02:00")
         self.assertEqual(seeded["args"], {"text_format": "markdown"})
         self.assertEqual(tr["tools"], ["get_daily_status", "get_stats", "ToolSearch"])
-        self.assertEqual([t["name"] for t in client.requests[0]["tools"]], tr["tools"])
-        self.assertIn("ArtifactData", [t["name"] for t in client.requests[1]["tools"]])
+        listed = client.requests[0]["tools"]
+        self.assertEqual([t["name"] for t in listed if not t.get("defer_loading")], tr["tools"])
         self.assertEqual([c["name"] for c in tr["tool_calls"]], ["ToolSearch", "ArtifactData"])
         self.assertEqual(tr["garmin_calls"], [])  # client tools are not Garmin calls
 

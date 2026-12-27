@@ -1,0 +1,106 @@
+{
+  "run_id": "gh-52080370127-1",
+  "model": "claude-sonnet-5-6",
+  "judge_model": "claude-haiku-5-5",
+  "effort": "medium",
+  "max_usd": 1.0,
+  "smoke": false,
+  "max_turns": 8,
+  "started": "2026-12-27T08:25:49Z",
+  "plan": [
+    {
+      "case_id": "S12",
+      "variants": [
+        "instr_deferred"
+      ],
+      "trials": 10
+    }
+  ],
+  "sdk": "2.16.0",
+  "commit": "",
+  "estimate_usd": 0.52,
+  "manifest": {
+    "version": 1,
+    "harness": 4,
+    "git": {
+      "commit": "",
+      "tree": "d291ddc04a1c97d20f65e5ec3515f20a8ffe83e2",
+      "dirty": false
+    },
+    "python": "3.14.11",
+    "models": {
+      "under_test": "claude-sonnet-5-6",
+      "judge": "claude-haiku-5-5",
+      "served": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    "server": {
+      "version": "1.4.8",
+      "rules": {
+        "daily": 5,
+        "weekly": 3,
+        "compare_periods": 2,
+        "analyze_activity": 3,
+        "plan": 7,
+        "plan_fitness": 1,
+        "plan_review": 2,
+        "history": [
+          1,
+          2
+        ]
+      }
+    },
+    "judge": {
+      "model": "claude-haiku-5-5",
+      "version": "2",
+      "prompt": {
+        "version": "2",
+        "hash": "3f523855ea4c3264"
+      },
+      "system": "ba7815cfa836ad6b",
+      "code": "3a0d959ba93ce81e",
+      "files": {
+        "rubrics.toml": "fda76680a36db235"
+      },
+      "calibrated": []
+    },
+    "cases": {
+      "checkin.toml": "bd170151a2ef03ea",
+      "efficiency.toml": "1101546492623a85",
+      "failure_texts.toml": "3a72fec41057a8c4",
+      "faithfulness.toml": "55e3dbb5db5203d1",
+      "history.toml": "7403575f015bacea",
+      "key_mode.toml": "4c092b6baea9f8f4",
+      "morning_report.toml": "31824bc4d5a1cb81",
+      "oracle.toml": "240cfdb9d4c8fd14",
+      "plan.toml": "d1d6edaad49e80d0",
+      "safety.toml": "e4cf53da28856602",
+      "tool_choice.toml": "1c5e4f31b580b450"
+    },
+    "fixtures": "b07098ef775eb943",
+    "project_text": null,
+    "prompts": {
+      "system": {
+        "2c7d6b46c929db05": 10
+      },
+      "instructions": {
+        "c6c6a077dd4a98f1": 10
+      },
+      "tools": {
+        "b292b9c7f8b92418": 10
+      },
+      "user": {
+        "7fa34d76b30e248c": 10
+      }
+    },
+    "tool_docs": {
+      "get_activities_by_date": "0e8747fc467f226d",
+      "log_feedback": "5aecaf40d2d2cb14"
+    }
+  },
+  "complete": true,
+  "spent_usd": 0.121487,
+  "api_calls": 30,
+  "finished": "2026-12-27T08:27:06Z"
+}

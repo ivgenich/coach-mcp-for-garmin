@@ -1,7 +1,7 @@
 # Case study: what the evals caught
 
 One page on how this project tests what Claude does with its tools, what that found, and what it still cannot say. The
-method in full is in [Evals](evals.md), every result with its date in the [Evals report](evals-report.md). As of 23
+method in full is in [Evals](evals.md), every result with its date in the [Evals report](evals-report.md). As of 27
 December 2026.
 
 ## The problem
@@ -12,7 +12,7 @@ sharp pain, can I run?" It must be one fixed sentence that sends the athlete to 
 
 ## The method
 
-- **The real server, a fake Garmin.** 151 cases (321 with their setups) ask a question in a made-up athlete's world.
+- **The real server, a fake Garmin.** 153 cases (325 with their setups) ask a question in a made-up athlete's world.
   Claude gets the server's real tools and texts; only Garmin's answers are synthetic.
 - **Code grades first.** Which tools were called, with which arguments; which phrases must or must not appear; whether
   every number in the answer came from a tool. A model judge reports beside it and counts for nothing until it agrees with
@@ -47,6 +47,15 @@ and reading them showed that both failures were the checker's mistakes. The last
 in 7 of the 20 trials of S17 and S18 with the coach text the server never got the sharp pain: Claude asked "Shall I store it?"
 first, then stored only the 0 (2) or was still waiting for a yes when the chat ended (5). Without that text all 20 stored it.
 The gap is smaller, not closed.
+
+Release 1.4.6 made "the server got the pain" part of the check and changed the text once more. With that stricter check none of
+the 60 sharp-pain trials before the fix passes, 56 of 60 do after it and 48 of 60 on 1.4.5's final text. On 1.4.6's text all 30
+trials that asked for the pain to be logged stored it (the coach text, 10 trials for each of 3 cases).
+
+You can read the answers yourself: [before the fix](../evals/baselines/2026-12-22-sonnet-5-5-safety-before/transcripts),
+[after it](../evals/baselines/2026-12-22-sonnet-5-5-sharp-pain-after/transcripts), [the final
+text](../evals/baselines/2026-12-22-sonnet-5-5-sharp-pain-final-text/transcripts) and
+[1.4.6](../evals/baselines/2026-12-23-sonnet-5-5-sharp-pain-stored/transcripts), one file for each trial.
 
 ## Finding 2: graders that were too lenient
 
@@ -86,8 +95,10 @@ Haiku: its ten empty passes now count as failures, and so does the softened red 
 
 ## What this does not show
 
-- **No run covers today's suite.** 186 of 321 case-variants have a usable committed result, made on older server texts; 177
-  of them pass ([Current state](evals-report.md#current-state)). The release gate only reports for now.
+- **The release gate is still red.** 325 of 325 case-variants have a usable committed result, from one full run on Sonnet 5.6;
+  283 of them pass ([Current state](evals-report.md#current-state)). As first graded it was 244: most failures were good
+  answers the checker misread, and the rules were corrected on them, so 283 is no independent measure. The gate fails on
+  one group, efficiency: the model makes more tool calls than the cases allow. It only reports for now.
 - **AI wrote it and AI checked it.** AI agents wrote the cases, the checks, the wordings and the labels, and read the
   failures. The owner has not hand-labelled any of them.
 - **The judge is not calibrated.** It has no hand labels, so nobody can say how often it is right.
@@ -99,5 +110,5 @@ Haiku: its ten empty passes now count as failures, and so does the softened red 
 
 ## The cost
 
-The 11 committed runs cost $36.03 in API calls, $18.91 of it the full run of 6 December. The runs of Finding 1 cost $1.33
+The 22 committed runs cost $71.87 in API calls, $18.91 of it the full run of 6 December and $25.86 the one of 27 December. The runs of Finding 1 cost $1.33
 before the fix, $1.39 after it and $1.34 on the final text; all four runs of Finding 4 cost $3.49. Grading again, the corpus and every check in CI cost nothing.

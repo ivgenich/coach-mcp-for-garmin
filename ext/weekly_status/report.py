@@ -517,6 +517,8 @@ async def build_weekly_status(
         gear_complete=gear_complete,
     )
     status["missing"] += [path for path in _odd_sources(data, results, start, end) if path not in status["missing"]]
+    if any(start <= a["date"] <= end and sc.is_multisport_type(a["type"]) for a in acts or []):
+        status["multisport_note"] = sc.MULTISPORT_NOTE_EN
     status["thresholds"] = {k: (list(v) if isinstance(v, list) else v) for k, v in THRESHOLDS.items()}
     # Each error is a fixed phrase from status_common (never Garmin's text), so it holds no identifier.
     status["sources"] = sc.source_meta(results)

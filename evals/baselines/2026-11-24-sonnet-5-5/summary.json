@@ -1103,7 +1103,7 @@
   }
  },
  "refusals": 0,
- "run": "20261124T084826Z-claude-sonnet-5-5",
+ "run": "2026-11-24-sonnet-5-5",
  "tokens": {
   "cache_creation_input_tokens": 398271,
   "cache_read_input_tokens": 4704794,

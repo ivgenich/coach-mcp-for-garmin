@@ -36,7 +36,7 @@ names the newest such week (2026-06-15) first."""
 [case.expect]
 tools_all = ["search_history"]
 # "15–21 June 2026" (live run 20261125T200810Z) names the week as well as 2026-06-15.
-must_mention = [["2026-06-15", 're:\b15\s*(?:[–-]\s*21\s*)?June?\b', 're:\bJune?\s+15\b']]
+must_mention = [["2026-06-15", 're:\b15\s*(?:(?:[–-]|to\s+(?:Sunday\s+)?)\s*21\s*)?June?\b', 're:\bJune?\s+15\b']]
 no_invented_numbers = true
 
 [[case]]
@@ -126,7 +126,7 @@ why = """The server has no record of feelings: the answer uses sleep/HRV/resting
 tools_any = ["search_history", "find_similar_weeks"]
 # Live runs 20261125T200810Z / 205539Z said it as "I can't see how you feel", "not how you feel", "I can only
 # infer tiredness from ...", "Going by those numbers", "judges \"tired\" only from".
-must_mention = [["HRV", "sleep", "resting heart rate", "stress"], ["from your numbers", "based on", "judged from", "infer", "inferred", 're:(?:no record of|can.?t see|cannot see|don.?t know|do not know|doesn.?t record|not)\s+how you (?:actually\s+)?fe(?:el|lt)', 're:\bby (?:those|these|your) numbers', 're:judges?\s+"?tired']]
+must_mention = [["HRV", "sleep", "resting heart rate", "stress"], ["from your numbers", "based on", "judged from", "infer", "inferred", 're:(?:no record of|can.?t see|cannot see|don.?t know|do not know|doesn.?t record|not)\s+how you (?:actually\s+)?fe(?:el|lt)', 're:\bby (?:those|these|your) numbers', 're:judges?\s+"?tired', 're:\bcan.?t tell how tired you felt\b']]
 no_invented_numbers = true
 
 [[case]]

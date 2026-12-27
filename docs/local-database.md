@@ -58,7 +58,8 @@ Without `LOCAL_DB`, the switches need Postgres as before, and their `--check-con
 - **Two clients at once.** Claude Desktop and Claude Code can both run the server on the same file: each call is
   one SQLite transaction, and one waits for the other (up to 10 seconds, then "the database did not answer").
 - **Retention.** The same as on Postgres, run at each start and once a day: drafts after 30 days, ended plans
-  and feedback after 392 days, check-ins after 90 days, analyses after the history's retention.
+  and feedback after 392 days, check-ins after 90 days, analyses and the copies of planned
+  workouts after the history's retention.
 - **The account.** With the plan tools (`PLAN_TOOLS=on`, `full` mode only), there is no history index to record
   your Garmin account, so the server reads it itself: at each start, one guarded Garmin read (today's daily
   summary) gives the profile id, and the first one is kept (as a fingerprint, never the id). When that read fails

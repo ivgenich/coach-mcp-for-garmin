@@ -17,7 +17,9 @@ import status_common as sc
 import text_hygiene as th
 
 from analyze_activity.rules import (
+    APP_NAME_PREFIX,
     CALL_TIMEOUT_S,
+    COPY_TIMEOUT_S,
     DEADLINE_S,
     FIT_BUSY_DEFER_S,
     FIT_BUSY_GROUP,
@@ -31,10 +33,12 @@ from analyze_activity.rules import (
     MOVED_LATE_DAYS,
     NO_ACTIVITY_TEXT,
     RULES,
+    SAVED_COPY,
     SWIM_HISTORY_WEEKS,
     _FIT_SLOTS,
 )
-from analyze_activity.laps import _bad, activity_facts, lap_gaps, laps_from_splits
+from analyze_activity.laps import _bad, activity_facts, lap_gaps, laps_from_splits, match_steps
+from analyze_activity.legs import is_multisport, leg_calls, read_legs
 from analyze_activity.answer import analysis_from, swim_estimate
 from analyze_activity.stored import _swim_feedback, derive, extract_from
 
@@ -65,29 +69,87 @@ def _shifted(day: str, days: int) -> str:
     return (dt.date.fromisoformat(day) + dt.timedelta(days=days)).isoformat()
 
 
+def _workout_name(value: Any) -> Optional[str]:
+    """A workout's or an activity's name to compare, without the prefix an app puts before the workout's name."""
+    if not isinstance(value, str):
+        return None
+    name: Optional[str] = th.name_or_none(APP_NAME_PREFIX.sub("", value, count=1))
+    return name
+
+
 def _link_entry(
     entries: Sequence[Mapping[str, Any]], activity: Mapping[str, Any], activity_id: int, sport: str, day: str
 ) -> Tuple[Optional[Mapping[str, Any]], Optional[str]]:
-    """The calendar entry this activity did, or why there is none: the one Garmin linked; else the day's only one of
-    the sport; else, when the day has none, one of a day nearby (_calls) with the activity's workout id or its exact
-    name. A name is only compared, never put in an answer."""
+    """The calendar entry this activity did, or why there is none: the one Garmin linked; else the only one of the
+    sport with the activity's workout id, else with its exact name (_workout_name), that day before a day nearby
+    (_calls); else the day's only one of the sport. A name is only compared, never put in an answer."""
     for e in entries:
         if sc.path_int_id(e.get("associatedActivityId")) == activity_id:
             return e, None
     free = [e for e in entries if sc.sport_group(e.get("workoutType")) == sport and not e.get("associatedActivityId")]
     same = [e for e in free if e.get("scheduleDate") in (None, day)]
-    if not same:
-        workout_id = activity_facts(activity)["workout_id"]
-        name = th.name_or_none(activity.get("activityName"))
-        moved = [e for e in free if workout_id is not None and sc.path_int_id(e.get("workoutId")) == workout_id]
-        moved = moved or [e for e in free if name is not None and th.name_or_none(e.get("workoutName")) == name]
-        if len(moved) == 1:
-            return moved[0], None
+    workout_id, name = activity_facts(activity)["workout_id"], _workout_name(activity.get("activityName"))
+    named = [e for e in free if workout_id is not None and sc.path_int_id(e.get("workoutId")) == workout_id]
+    named = named or [e for e in free if name is not None and _workout_name(e.get("workoutName")) == name]
+    named = [e for e in named if e in same] or named
+    if len(named) == 1:
+        return named[0], None
     if len(same) == 1:
         return same[0], None
     if len(same) > 1:
         return None, "several planned workouts of this sport that day; none is linked to the activity"
     return None, "no planned workout of this sport on the Garmin calendar that day"
+
+
+def _sure(entry: Optional[Mapping[str, Any]], activity: Mapping[str, Any], activity_id: int) -> bool:
+    """True when the entry is the activity's by Garmin's link, its workout id or its exact name; False for one that is
+    only the day's only one of the sport."""
+    if entry is None:
+        return False
+    if sc.path_int_id(entry.get("associatedActivityId")) == activity_id:
+        return True
+    workout_id = activity_facts(activity)["workout_id"]
+    if workout_id is not None and sc.path_int_id(entry.get("workoutId")) == workout_id:
+        return True
+    name = _workout_name(activity.get("activityName"))
+    return name is not None and _workout_name(entry.get("workoutName")) == name
+
+
+async def _saved_copy(
+    inputs: Dict[str, Any],
+    facts: Mapping[str, Any],
+    workout_id: Optional[int],
+    entries: Sequence[Mapping[str, Any]] = (),
+    must_fit: bool = False,
+) -> bool:
+    """ANALYSIS_STORE=on: the server's own copy of the planned workout into `inputs` (workout_copies.py), for one
+    Garmin's calendar no longer gives; never one the calendar (`entries`) links to another activity. False, and
+    nothing changed, without one, with the switch off, or (must_fit) when the laps do not meet its steps."""
+    module = sys.modules.get("workout_copy_tools")
+    if module is None or not module.on():
+        return False
+    import activity_feedback
+
+    activity = inputs["activity"]
+    owner, day = activity_feedback.owner_profile(activity), dt.date.fromisoformat(facts["date"])
+    done = [
+        (sc.strict_date(e.get("scheduleDate")), sc.path_int_id(e.get("workoutId")))
+        for e in entries
+        if e.get("associatedActivityId") and sc.path_int_id(e["associatedActivityId"]) != inputs["activity_id"]
+    ]
+    work = asyncio.to_thread(module.find, owner, facts["sport"], day, workout_id, activity.get("activityName"), done)
+    try:
+        found = await asyncio.wait_for(work, COPY_TIMEOUT_S)
+    except asyncio.TimeoutError:
+        LOG.warning("analyze_activity: the copies of the planned workouts did not answer in time")
+        return False
+    if found is None or (must_fit and match_steps(inputs.get("laps") or [], found["workout"])[1] is None):
+        return False
+    inputs.pop("workout_why", None)
+    inputs.update(workout=found["workout"], workout_source=SAVED_COPY)
+    if found["day"] != day:
+        inputs["planned_date"] = found["day"].isoformat()
+    return True
 
 
 def _odd_steps(steps: Any) -> bool:
@@ -136,6 +198,8 @@ def _calls(
     calls: Dict[str, sc.Call] = {
         "laps": sc.call(sc.client_method(client, "download_activity" if key_mode else "get_activity_splits"), number)
     }
+    if not store_only and is_multisport(facts["activity"]):
+        calls.update(leg_calls(client, facts["activity"]))
     if store_only:
         if not key_mode and sport == "bike":
             calls["ftp"] = sc.call(sc.client_method(client, "get_cycling_ftp"))
@@ -261,13 +325,18 @@ async def _workout_inputs(
     facts: Mapping[str, Any],
     remaining: float,
 ) -> None:
-    """The linked planned workout (curated), or workout_why."""
+    """The linked planned workout (curated), or workout_why. The server's own copy (_saved_copy) stands in for one the
+    calendar does not give, and goes before one that is only the day's only one of the sport."""
     entries = ds.schedule_entries(sc.data_of(results.get("schedule")))
     if entries is None:
         inputs["workout_why"] = _why(results.get("schedule"), "the Garmin calendar could not be read")
         _source_failed(inputs, "schedule")
+        await _saved_copy(inputs, facts, facts["workout_id"])
         return
     entry, why = _link_entry(entries, inputs["activity"], number, facts["sport"], facts["date"])
+    sure = _sure(entry, inputs["activity"], number)
+    if not sure and await _saved_copy(inputs, facts, facts["workout_id"], entries, must_fit=entry is not None):
+        return
     spec = ds._workout_call(client, dict(entry)) if entry is not None else None
     if spec is None:
         inputs["workout_why"] = why or "the planned workout has no id to read"
@@ -278,6 +347,14 @@ async def _workout_inputs(
         inputs["workout_why"] = _why(detail.get("workout"), "the planned workout's steps could not be read")
         if _failed(detail.get("workout")):
             _source_failed(inputs, "workout")
+        if (
+            sure
+            and entry is not None
+            and await _saved_copy(inputs, facts, sc.path_int_id(entry.get("workoutId")), entries)
+        ):
+            return
+    elif entry is not None:
+        inputs["planned_item"] = (dict(entry), curated)  # keep_copy() keeps it after the answer is made
     inputs["workout"] = curated
     planned = sc.strict_date(entry.get("scheduleDate")) if entry is not None else None
     if planned is not None and planned.isoformat() != facts["date"]:
@@ -361,7 +438,9 @@ async def build_inputs(
     day, sport = facts["date"], facts["sport"]
     remaining = max(0.0, DEADLINE_S - (time.monotonic() - started))
     results = await sc.fetch_all(
-        _calls(client, number, facts, key_mode, store_only), timeout_s=CALL_TIMEOUT_S, deadline_s=remaining
+        _calls(client, number, {**facts, "activity": activity}, key_mode, store_only),
+        timeout_s=CALL_TIMEOUT_S,
+        deadline_s=remaining,
     )
     inputs: Dict[str, Any] = {
         "activity": activity,
@@ -371,6 +450,8 @@ async def build_inputs(
         "missing": [],
     }
     await _lap_inputs(inputs, results, key_mode, store_only)
+    if not store_only and is_multisport(activity):
+        inputs["legs"] = read_legs(activity, results)
     inputs["thresholds"] = {
         "ftp": sc.data_of(results.get("ftp")),
         "ftp_why": sc.NOT_WITH_KEY if key_mode else _why(results.get("ftp"), "Garmin gave no cycling FTP"),
@@ -397,7 +478,7 @@ async def build_inputs(
     }
     if store_only and not key_mode:
         inputs["workout_why"] = "the history worker does not read the Garmin calendar"
-    elif not key_mode and day:
+    elif not key_mode and day and "legs" not in inputs:
         remaining = max(0.0, DEADLINE_S - (time.monotonic() - started))
         await _workout_inputs(inputs, client, results, number, facts, remaining)
     if not key_mode and not store_only:
@@ -450,6 +531,17 @@ def analyze_for_store(client: Any, activity_id: int) -> Tuple[Dict[str, Any], Di
     if extract is None:
         raise ValueError("analysis: the activity has no date or no laps to store")
     return derive(extract), extract
+
+
+async def keep_copy(inputs: Mapping[str, Any]) -> None:
+    """ANALYSIS_STORE=on: keep the server's copy of the planned workout this answer read from Garmin. Never raises."""
+    module, item = sys.modules.get("workout_copy_tools"), inputs.get("planned_item")
+    if module is None or item is None or not module.on():
+        return
+    try:
+        await asyncio.wait_for(asyncio.to_thread(module.keep, [item], None), COPY_TIMEOUT_S)
+    except asyncio.TimeoutError:  # the save goes on in its thread; the answer does not wait for it
+        LOG.warning("analyze_activity: the copy of the planned workout was not saved in time")
 
 
 def _recorder() -> Any:

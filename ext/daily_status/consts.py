@@ -58,6 +58,7 @@ DEADLINE_S = sc.DEFAULT_DEADLINE_S
 MAX_WORKOUT_DETAILS = 4
 # The training-plan lookup (PLAN_TRACKING=on) gets this long, after the Garmin calls; slower: no plan section.
 PLAN_TIMEOUT_S = 3.0
+COPIES_WAIT_S = 1.0  # the report waits this long for the copies of the planned workouts (keep_copies)
 # The activity search of one day reads pages of ACTIVITY_PAGE, at most ACTIVITY_PAGES of them.
 ACTIVITY_PAGE = 20
 ACTIVITY_PAGES = 5

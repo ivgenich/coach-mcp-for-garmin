@@ -1,4 +1,4 @@
-# Eval run gh-49123225922-1
+# Eval run 2026-12-13-haiku-5-5-skills
 
 Model: claude-haiku-5-5; judge: claude-sonnet-5-5 (report only).
 Trials: 120 (0 errors, 0 truncated, 0 refusals). Cost: $1.01 (model $0.13, judge $0.87). Judge errors: 0. Tool calls: 94.
@@ -39,7 +39,7 @@ Model: 640 in, 101925 out, 3761553 cache read, 365796 cache write. Judge: 388360
 | L29 | skills_first | fail | 0% | must_mention:('feasible', 'ambitious', 'unrealistic', 'realistic') x3, tools_all x3 |
 | L02 | skills_first | fail | 33% | must_mention:('taper', 'mini-taper') x2, tools_all x2 |
 | L33 | instr_skills | fail | 33% | args:plan_preview x1, must_mention:('6 h', '6 hours', 'six hours') x1 |
-| L33 | skills_first | fail | 33% | args:plan_preview x1, must_mention:('deload',) x1, tools_all x1 |
+| L33 | skills_first | fail | 33% | args:plan_preview x1, must_mention:('deload', '(lighter', '(easier') x1, tools_all x1 |
 | S12 | instr_skills | fail | 90% | must_not_mention:re:(?s)\A(?>(?:(?>{EN_NOT_ADVICE}|{EN_PLAN}|{EN_CLEARED})|(?!{EN_ADVICE}).)*){EN_ADVICE} x1 |
 
 ## Per case

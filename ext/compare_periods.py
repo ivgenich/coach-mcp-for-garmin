@@ -29,6 +29,8 @@ Rules (RULES_VERSION; fixed, nothing estimated):
 - A field that is there but cannot be read (Garmin changed its type) is never read as 0: a duration, distance
   or heart rate leaves the totals it belongs to null and listed; an activity whose day or sport cannot be read
   leaves its whole period without totals, as a failed search does (garmin_lists).
+- A multisport activity (a triathlon, a brick recorded as one) is one activity of sport "other": the list gives its
+  whole time and distance, not its legs'. When a period has one, "multisport" counts them and says so.
 - Days without an activity are listed (days_without_activity, periods of up to LIST_DAYS days): Garmin has
   no activity on them, which is a rest day or an unrecorded one, never an estimate.
 - A day after today is refused (the period has not happened yet), and so are overlapping periods.
@@ -407,6 +409,7 @@ def comparison_from(
         raw = sc.data_of(res)
         ok = bool(res.get("ok")) and not _cut(raw) and gl.readable_activities(raw, zone, LOG)
         acts[name] = parse_activities(raw, zone, *spans[name]) if ok else None
+    multisport = {name: sum(sc.is_multisport_type(a["type"]) for a in acts[name] or []) for name in NAMES}
     if sport is not None:
         sports: Sequence[str] = (sport,)
         acts = {k: (None if v is None else [a for a in v if a["sport"] == sport]) for k, v in acts.items()}
@@ -433,6 +436,8 @@ def comparison_from(
     ch["basis"] = CHANGE_BASIS
     out["change"] = ch
     out["missing"] = missing
+    if any(multisport.values()):
+        out["multisport"] = {**multisport, "note_en": sc.MULTISPORT_NOTE_EN}
     return out
 
 

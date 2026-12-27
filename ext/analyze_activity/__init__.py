@@ -31,7 +31,12 @@ in_range inside Garmin's own range, near outside by at most band_near_pct of the
 HR per rep. Without a link: laps of at least min_lap_s split into work and easy by the lap metric (power on a ride
 with power, else speed) at the largest gap between two groups (Otsu), only when the work group's mean is at least
 unlinked_split_ratio times the easy group's; else every lap is work. Every rep of an unlinked activity has a null
-target (never invented) and its set gets no pct or band.
+target (never invented) and its set gets no pct or band. Nor does a ride whose laps, hard and easy alike, are all at
+about the same share of their power targets, far from 100% (scaled_share): workout.power_share_pct and the flag
+targets_scaled_suspected say so.
+
+A multisport activity (a triathlon, a brick recorded as one) gets no reps or sets: its laps are its legs. The answer
+lists the legs Garmin names, each with its own activity id, to be analysed one by one (legs.py).
 
 Sets. Consecutive reps (easy laps between them allowed) with the same target and a duration or distance within
 similar_rep_pct of the first rep's (a ride: duration only) form a set (2 reps or more). Per set: mean, spread (max - min), fade = first
@@ -101,6 +106,9 @@ import mcp2_compat
 import status_common as sc
 
 from analyze_activity.rules import (
+    LEGS_MAX as LEGS_MAX,
+    MOVED_EARLY_DAYS as MOVED_EARLY_DAYS,
+    MOVED_LATE_DAYS as MOVED_LATE_DAYS,
     _DATE_RE as _DATE_RE,
     _EASY as _EASY,
     _FIT_SLOTS as _FIT_SLOTS,
@@ -163,6 +171,7 @@ from analyze_activity.reps import (
     _unlinked_kind as _unlinked_kind,
     band as band,
     intervals as intervals,
+    scaled_share as scaled_share,
     rep_target as rep_target,
     unit_of as unit_of,
     work_laps as work_laps,
@@ -184,6 +193,10 @@ from analyze_activity.swim import (
     swim_sets as swim_sets,
     YARD_M as YARD_M,
     YARD_POOLS_M as YARD_POOLS_M,
+)
+from analyze_activity.legs import (
+    is_multisport as is_multisport,
+    leg_ids as leg_ids,
 )
 from analyze_activity.answer import (
     _clean_rep as _clean_rep,
@@ -212,6 +225,7 @@ from analyze_activity.stored import (
     trend_numbers as trend_numbers,
 )
 from analyze_activity.fetch import (
+    _workout_name as _workout_name,
     _calls as _calls,
     _curate as _curate,
     _failed as _failed,
@@ -231,6 +245,7 @@ from analyze_activity.fetch import (
     build_analysis as build_analysis,
     build_inputs as build_inputs,
     FitBusy as FitBusy,
+    keep_copy as keep_copy,
     store_analysis as store_analysis,
 )
 
@@ -292,6 +307,7 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         sink: Dict[str, Any] = {}
         result = analysis_from(inputs, fmt, sink)
         await store_analysis(inputs, sink)
+        await keep_copy(inputs)
         return sc.compact_json(result)
 
     return app

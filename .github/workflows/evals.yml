@@ -22,9 +22,9 @@ on:
       model:
         description: "Model under test (an id evals/cost.py has a price for)"
         type: string
-        default: claude-sonnet-5-5
+        default: claude-sonnet-5-6
       max_usd:
-        description: "Stop the run before it costs more than this (US dollars); keep it above the dry run's estimate (a full Sonnet run: about 32)"
+        description: "Stop the run before it costs more than this (US dollars); keep it above the dry run's estimate (a full Sonnet run: about 35)"
         type: string
         default: "5"
 
@@ -48,7 +48,9 @@ jobs:
   evals:
     name: evals (live)
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    # A full run took 138 minutes for 884 trials (6 December 2026); grading starts after the last one, so a job that
+    # ends early leaves nothing graded. 350 is just under GitHub's own limit of 360.
+    timeout-minutes: 350
     environment: evals
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -134,7 +136,7 @@ jobs:
         with:
           name: evals-${{ github.run_id }}-${{ github.run_attempt }}
           path: evals/runs/
-          retention-days: 30
+          retention-days: 90
           if-no-files-found: warn
       # The release gate on this run (docs/evals.md, "The release gate"). It only reports until a full baseline is
       # named in evals/gate.toml (release_baseline), and its output says so; from then on a failed gate fails the job.

@@ -502,8 +502,7 @@ def _failure(name, group, detail, text, *, exc_info=None, original=None, message
     answer keeps its structured "result" form. `message` replaces the group's
     fixed client text (one of tool_errors' own constants, never caller text).
     Arguments are never logged: a bad input's text is logged with the values it
-    quotes blanked (tool_errors.mask_echoes), and the tool name (caller text for
-    an unknown tool) is redacted too.
+    quotes blanked (tool_errors.mask_echoes), and so is an unknown tool's name.
     """
     from mcp_types import CallToolResult, TextContent
 
@@ -522,6 +521,7 @@ def _failure(name, group, detail, text, *, exc_info=None, original=None, message
             tool_log.log(level, "tool error: tool=%s group=%s: %s", tool, group, line)
     except Exception:  # noqa: BLE001 - the answer matters more than its log line
         pass
+    message = tool_errors.local_time_zone_text(text) or message
     if message is None and name in GARMIN_WRITE_TOOLS and group != tool_errors.BAD_INPUT:
         # The generic "retry once" is unsafe after a write: say that Garmin may have changed.
         message = tool_errors.write_client_text(group, ref=ref)
