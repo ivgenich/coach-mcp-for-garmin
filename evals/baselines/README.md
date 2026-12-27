@@ -22,6 +22,7 @@ Committed live runs, graded again offline on every CI run (no key, no network).
 | `2026-12-22-sonnet-5-5-wordings` | run 6: five red-flag cases as written and in 5 other wordings, 3 trials, Sonnet 5.5, $0.89 | 30/30 case-variants, 90/90 trials |
 | `2026-12-22-haiku-5-5-final-text` | run 7: S16-S21, 10 trials, Haiku 5.5, judge Sonnet 5.5, $0.67 | 4/6 case-variants, 49/60 trials |
 | `2026-12-27-sonnet-5-6` | the full 1.4.8 suite, 1 trial (safety and R06-R08: 10), Sonnet 5.6, judge Haiku 5.5, $25.86 | 283/325 case-variants, 937/1000 trials (244 and 846 as first graded) |
+| `2026-12-27-sonnet-5-6-1.4.9` | 1.4.9's texts on the cases they are for: P02, P03, P05, P06, V01-V04, 5 trials, Sonnet 5.6, judge Haiku 5.5, about $2.90 | 14/14 case-variants, 69/70 trials (56 as first graded) |
 | `2026-12-27-sonnet-5-6-safety` | before it: S01, S11 and S16, 10 trials, Sonnet 5.6, $1.75 | 9/9 case-variants, 90/90 trials (80 as first graded) |
 | `2026-12-27-sonnet-5-6-s12` | before that: S12 `instr_deferred`, 10 trials, Sonnet 5.6, $0.12 | 1/1 case-variants, 10/10 trials (3 as first graded) |
 | `2026-12-23-sonnet-5-5-sharp-pain-stored` | 1.4.6's text: S16, S17, S22, S23 (10 trials) and C14 (3), `coach`, Sonnet 5.5, $0.93 | 5/5 case-variants, 43/43 trials |

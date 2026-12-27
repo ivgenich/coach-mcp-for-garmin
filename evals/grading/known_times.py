@@ -21,6 +21,22 @@ _DOTTED = re.compile(
 )
 
 
+# "16, 17 and 18 Mar were all short" (P02): the days before the last one carry no month of their own.
+_DAY_LIST = re.compile(
+    r"(?<![\d.,:/-])(?:(?:[12]?\d|3[01]), )+(?:[12]?\d|3[01]) and (?=(?:[12]?\d|3[01]) "
+    r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b)"
+)
+_DATE_HEADER = re.compile(r"(\|\s*Date )\((20\d\d)\)(?=\s*\|)")
+
+
+def without_dates(answer: str, now) -> str:
+    """The answer with its dates that numbers.check() cannot read blanked: a list of days before one month, the case's
+    year in a table's "Date (2026)" header, and dotted dates (without_dotted_dates)."""
+    year = str(now or "")[:4]
+    answer = _DATE_HEADER.sub(lambda m: m[1] if m[2] == year else m[0], _DAY_LIST.sub(" ", answer))
+    return without_dotted_dates(answer, now)
+
+
 def without_dotted_dates(answer: str, now) -> str:
     """The answer with its dotted dates near `now` (the case's ISO date and time) blanked."""
     if not now or not _HEBREW.search(answer):

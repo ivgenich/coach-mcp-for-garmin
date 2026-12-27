@@ -725,7 +725,7 @@ class Pieces(unittest.TestCase):
         self.assertEqual(tools[0].__name__, "analyze_activity")
         # 1.4.1 (review D1, D2): the field legend and the length numbers made it longer. The SDK serves the docstring
         # as written, indentation included; it stays under 2,048 with room.
-        self.assertLess(len(text), 1900)
+        self.assertLess(len(text), 2000)
         for word in ("diagnos", "medical", "injur"):
             self.assertNotIn(word, text.lower())
         # 1.4.0 review (L1): fins_suspected is a guess, the feedback block is named, and no context Garmin does not

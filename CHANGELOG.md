@@ -23,7 +23,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
   Project text (paste it again with your "My details" lines), `get_daily_status`'s description and the morning check-in skill.
 - A review of several workouts ("my last 5 runs") uses the activity list and one `compare_periods` call: the descriptions of
   the list tools and of `analyze_activity`, and the coach Project text, say that `analyze_activity` is for one workout. In the
-  first full run on Sonnet 5.6 it took 7 to 18 calls.
+  first full run on Sonnet 5.6 it took 7 to 18 calls; now 2 to 5 ([the runs](docs/evals-report.md#149-fewer-calls-and-advice-that-holds-2026-12-27)).
 
 ## [1.4.8] - 2026-12-27
 
