@@ -279,9 +279,10 @@ class ThroughTheTools(Service):
         logger = logging.getLogger("garmin_ext.status")
         logger.disabled = True
         self.addCleanup(setattr, logger, "disabled", False)
-        patcher = mock.patch.object(ds, "_upstream", sup.upstream)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        for reader in (ds, ds.report):  # analyze_activity reads the first, the daily status the second
+            patcher = mock.patch.object(reader, "_upstream", sup.upstream)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def morning(self, profile=int(PROFILE)):
         data = sup.fixture("ride_zwift_linked")["responses"]
