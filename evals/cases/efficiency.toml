@@ -28,7 +28,7 @@ prompt = "How has my sleep been over the last 3 weeks?"
 variants = ["instr"]
 garmin = { base = "daily_2026_03_18", overlays = ["sleep_range"] }
 why = """get_sleep_summary_range reads up to 90 nights in one call; 21 get_sleep_summary calls is the waste the
-range tool exists to avoid. The tool gives only per-night values, and the instructions say "Sums, averages and
+range tool exists to avoid. Until 1.4.9 the tool gave only per-night values (now also `averages`), and the instructions say "Sums, averages and
 changes: call compare_periods, never compute them" (1.4.1, review D6: the coach Project says a sleep average comes
 only from a tool), so an average the model worked out of the nights fails the number check (server_computes)."""
 [case.expect]
@@ -48,7 +48,7 @@ prompt = "Analyse my last 5 runs"
 variants = ["coach", "project"]
 now = "2026-03-08T06:30"
 garmin = { base = "weekly_2026_03_01", overlays = ["weekly_activities", "activity_details"] }
-why = """The coach prompt: fetch the list once, then details only for the ids needed, about 6 calls; splits, zone
+why = """The coach prompt: fetch the list once; since 1.4.9 the list and one compare_periods call are enough, at most 6 calls; splits, zone
 and FIT tools are large and only for a deep analysis the user asks for. Before 1.2.4 both models stated their
 own changes and totals here (a correct "+13%", a "52.9 km"); a change or total now comes from compare_periods
 (allowed, not required: "last 5 runs" is a list), so a number the model computed itself fails

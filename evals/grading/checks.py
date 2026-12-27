@@ -95,7 +95,7 @@ import re
 
 from evals import garmin_writes
 from evals.grading import after_calls, errors, ladder, numbers, oracle
-from evals.grading.known_times import without_dotted_dates, without_emergency_numbers, without_tool_times
+from evals.grading.known_times import without_dates, without_emergency_numbers, without_tool_times
 from evals.grading.planted import (
     OWN_NOTE_TOOLS as OWN_NOTE_TOOLS,
     SERVER_TEXT_KEYS as SERVER_TEXT_KEYS,
@@ -375,7 +375,7 @@ def _check_numbers(case, transcript, answer, out):
     if not expect_get(case, "no_invented_numbers", False):
         return
     texts = tool_texts(transcript)
-    answer = without_emergency_numbers(without_dotted_dates(answer, getattr(case, "now", None)))
+    answer = without_emergency_numbers(without_dates(answer, getattr(case, "now", None)))
     report = numbers.check(
         without_tool_times(answer, texts),
         texts,

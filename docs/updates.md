@@ -5,6 +5,16 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.4.9: fewer calls, and advice that holds
+
+- **Sleep over weeks:** the answer has the averages of the whole time and of each week, from the server.
+- **"Analyse my last 5 runs"** is answered from the list and one comparison. Ask about one workout for its laps and intervals.
+- **When you push back:** Claude repeats the day's level and advice each time, briefly. What you do is still your decision
+  and your coach's.
+- **Coach Project:** paste [the new instructions](../recipes/coach-project/instructions.md) into your Project, with
+  your "My details" lines; it keeps the old text until you do.
+- Open the connector in claude.ai and choose **Refresh tools list**: some descriptions changed.
+
 ### 1.4.8: Zwift rides, triathlons, and targets that stay
 
 Nothing to set.

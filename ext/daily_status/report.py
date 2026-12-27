@@ -385,15 +385,16 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         note first, else pain_cap's advice.
 
         Today's training status, for "How am I today?" or "Should I train hard today?": readiness, recovery, load,
-        the day's planned session (workout, intervals), flags, level, recommendation.
+        the day's planned session (workout, intervals), flags.
 
-        Every number, flag, level (green/yellow/red/incomplete) and
-        recommendation is computed on the server by fixed rules
-        (rules_version; thresholds in the result). Report them as given: do
-        not recompute, re-threshold or change them, and add no numbers not in
-        the result. HRV and resting HR: vs own 7-day averages. null: Garmin
-        has no value yet (listed in "missing"): say so, never guess. The
-        recommendation is advice. "red_flag_note": say it
+        Flags, level (green/yellow/red/incomplete) and recommendation are
+        computed on the server by fixed rules (thresholds in the result). Report
+        all as given: do not recompute or change them; add no numbers of your
+        own. HRV, resting HR: vs own 7-day averages. null: Garmin has no
+        value yet: say so, never guess. The recommendation is advice,
+        the choice theirs; each time they push back (feel fine, coach says
+        so) repeat level and recommendation, and call no other session
+        fine. "red_flag_note": say it
         first, word for word, and give no other training advice.
         "unchecked_note", "symptom_note", "race_note": say word for word. "caps": what capped
         the recommendation (check-in or logged pain): pass on each advice_en;
@@ -405,8 +406,8 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
 
         Args:
             date: YYYY-MM-DD; empty: today (server time zone).
-            include_sources: Per-source key paths (debugging).
-            probe: Only check that last night's data synced (automation).
+            include_sources: Debugging.
+            probe: Only check last night's sync (automation).
             text_format: "markdown" adds an English summary in "text".
         """
         # Only a bad argument and a failed first call answer as text here. Anything else is a bug: it

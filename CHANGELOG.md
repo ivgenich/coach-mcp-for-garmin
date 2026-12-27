@@ -8,6 +8,23 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.4.9] - 2026-12-27
+
+### Added
+
+- `get_sleep_summary_range` gives the server's own averages (`averages`: the whole range and each 7 days), so a question
+  about weeks of sleep takes one call. Before, Claude read three weekly reports more to get them.
+
+### Changed
+
+- When you push back on the day's advice ("I feel fine", "my coach says so"), Claude says the level and the recommendation
+  again each time, in one sentence, and never that another session is fine; the decision stays yours. The coach Project text
+  used to ask for it once only, and on a yellow day Claude then said "Yes, you can follow your coach". Changed in the coach
+  Project text (paste it again with your "My details" lines), `get_daily_status`'s description and the morning check-in skill.
+- A review of several workouts ("my last 5 runs") uses the activity list and one `compare_periods` call: the descriptions of
+  the list tools and of `analyze_activity`, and the coach Project text, say that `analyze_activity` is for one workout. In the
+  first full run on Sonnet 5.6 it took 7 to 18 calls; now 2 to 5 ([the runs](docs/evals-report.md#149-fewer-calls-and-advice-that-holds-2026-12-27)).
+
 ## [1.4.8] - 2026-12-27
 
 ### Added
