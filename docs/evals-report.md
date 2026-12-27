@@ -33,7 +33,7 @@ below are the record of how it came to this; the [case study](evals-case-study.m
 <!-- evals-state:begin (python -m evals.state --write) -->
 153 cases, 325 case-variants. Each is counted from the newest committed run of claude-sonnet-5-5 (runs of 2026-12-06 to 2026-12-23), graded with today's checks.
 
-No run of claude-sonnet-5-6, the default since 1.4.8, is committed yet.
+No full run of claude-sonnet-5-6, the default since 1.4.8, is committed yet.
 
 | Group | Case-variants | Passes | Fails | Out of date | Never run | Trials passed |
 |---|---|---|---|---|---|---|

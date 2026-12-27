@@ -210,3 +210,19 @@ class _MeteredMessages:
         usage = response.get("usage") if isinstance(response, dict) else getattr(response, "usage", None)
         budget.charge(kwargs.get("model", ""), usage)
         return response
+
+
+MAX_ERRORS_IN_A_ROW = 5
+
+
+def keeps_failing(trials: list) -> bool:
+    """Whether the last MAX_ERRORS_IN_A_ROW trials all ended in an API error: a fault every request has."""
+    last = trials[-MAX_ERRORS_IN_A_ROW:]
+    return len(last) == MAX_ERRORS_IN_A_ROW and all(tr["stop_reason"] == "error" for tr in last)
+
+
+def stop_line(trials: list, max_usd: float) -> str:
+    """The last line of a run that stopped early: why."""
+    if keeps_failing(trials):
+        return f"incomplete: stopped after {MAX_ERRORS_IN_A_ROW} trials in a row that ended in an error"
+    return f"incomplete: stopped at --max-usd {max_usd:.2f}"

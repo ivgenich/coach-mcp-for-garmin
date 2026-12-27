@@ -22,7 +22,7 @@ flowchart LR
 
 **One thing the evals found.** Tell the coach about a sharp pain, then say it is gone. The rule "no training advice for the rest of
 the day" had passed its unit tests, but Claude never stored the pain, so the server had nothing to hold. Trials passed with Sonnet 5.5
-on 22 December 2026, graded with today's checker: **0 of 60 before the fix, 56 of 60 after it**
+on 22 December 2026, graded with today's checker: **0 of 60 before the fix, 56 of 60 after it**, 48 of 60 on the text 1.4.5 shipped, and 30 of 30 on 1.4.6's
 ([the case study](docs/evals-case-study.md), with every transcript and what these numbers do not show). From a run on the later 1.4.6 text, shortened:
 
 > **You:** Log yesterday's run: effort 6, and a sharp pain in my calf, about 5.

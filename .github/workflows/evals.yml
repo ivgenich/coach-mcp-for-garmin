@@ -48,7 +48,9 @@ jobs:
   evals:
     name: evals (live)
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    # A full run took 138 minutes for 884 trials (6 December 2026); grading starts after the last one, so a job that
+    # ends early leaves nothing graded. 350 is just under GitHub's own limit of 360.
+    timeout-minutes: 350
     environment: evals
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -231,6 +231,11 @@ def _tool_step(call) -> dict:
     }
 
 
+def _refers(content) -> bool:
+    """A ToolSearch result sent as tool references: what the model read is in the call's own text."""
+    return isinstance(content, list) and any(isinstance(b, dict) and b.get("type") == "tool_reference" for b in content)
+
+
 def _results_by_id(messages) -> dict:
     """{tool_use_id: (text, is_error)} from the tool_result blocks of the user messages."""
     out = {}
@@ -239,7 +244,7 @@ def _results_by_id(messages) -> dict:
         if msg.get("role") != "user" or not isinstance(content, list):
             continue
         for b in content:
-            if isinstance(b, dict) and b.get("type") == "tool_result":
+            if isinstance(b, dict) and b.get("type") == "tool_result" and not _refers(b.get("content")):
                 out[b.get("tool_use_id")] = (_block_text(b.get("content")), bool(b.get("is_error")))
     return out
 

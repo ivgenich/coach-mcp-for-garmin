@@ -1565,7 +1565,7 @@ class CiStatus(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(self.ri.main(["ci-status", path, "--sha", self.SHA]), 1)
                 self.assertEqual(self.ri.main(["ci-status", path, "--sha", "not-a-sha"]), 1)
-            self.assertIn("::error::CI did not pass", out.getvalue())
+            self.assertIn("::error::did not pass", out.getvalue())
 
 
 if __name__ == "__main__":

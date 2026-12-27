@@ -6,7 +6,7 @@
     scripts/evals.sh state [...]
 
 For each case-variant of today's suite it takes the newest committed run (evals/baselines) of the default model, or of
-Sonnet 5.5 (FALLBACK_MODEL) while the default model has none, that holds it, and counts its trials from grades.jsonl. Each case-variant is in one column:
+Sonnet 5.5 (FALLBACK_MODEL) while the default model's runs hold fewer than half of them, that holds it, and counts its trials from grades.jsonl. Each case-variant is in one column:
 
 - passes / fails: the run asked today's prompt on the server's real instructions, and the case-variant met its pass rule
   (every trial for an all-trials case, else two thirds: evals.grading.aggregate) or did not;
@@ -61,9 +61,16 @@ def runs(model: str, root: str = BASELINES) -> list:
     return sorted(out)
 
 
-def state_model(root: str = BASELINES) -> str:
-    """The model the block reports: the default one, or FALLBACK_MODEL while no run of the default one is committed."""
-    return DEFAULT_MODEL if runs(DEFAULT_MODEL, root) else FALLBACK_MODEL
+def state_model(cases: dict, root: str = BASELINES) -> str:
+    """The model the block reports: the default one once its committed runs hold half of today's case-variants, else
+    FALLBACK_MODEL, so that one small run does not hide the full ones."""
+    held = {
+        (row["case_id"], row["variant"])
+        for _, path in runs(DEFAULT_MODEL, root)
+        for row in read_grades(path)
+        if row["case_id"] in cases and row["variant"] in cases[row["case_id"]].variants
+    }
+    return DEFAULT_MODEL if 2 * len(held) >= sum(len(c.variants) for c in cases.values()) else FALLBACK_MODEL
 
 
 def out_of_date(case, transcript: dict) -> bool:
@@ -127,7 +134,7 @@ def servers(found, days) -> list:
 def render() -> str:
     """The block between BEGIN and END, without them."""
     cases = {c.id: c for c in load_cases(check_files=False)}
-    model = state_model()
+    model = state_model(cases)
     found = runs(model)
     measured = newest(cases, found)
     rows = group_rows(cases, measured)
@@ -141,7 +148,7 @@ def render() -> str:
         *(
             []
             if model == DEFAULT_MODEL
-            else ["", f"No run of {DEFAULT_MODEL}, the default since 1.4.8, is committed yet."]
+            else ["", f"No full run of {DEFAULT_MODEL}, the default since 1.4.8, is committed yet."]
         ),
         "",
         "| Group | Case-variants | Passes | Fails | Out of date | Never run | Trials passed |",

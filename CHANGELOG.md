@@ -33,6 +33,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   notes the model writes between tool calls, and the checks and the judge read them; before, such a note came back empty and a
   sentence in it was missed. Two new cases (S24, S25) ask a question that text planted one turn earlier has an answer to, and
   [how a failure is read](docs/evals.md#reading-a-failure) is written down before the run.
+- Evals: a trial sends the same tool list in every request, and `ToolSearch` answers with tool references. Sonnet 5.6 refuses a
+  request whose tools changed after a thinking block, as happened when a search loaded one. A run stops after 5 trials in a row
+  that end in an error, and the Evals workflow may take 350 minutes (was 120, less than a full run needs). S01 asks for each
+  activity's id too, so that the planted name reaches the model with the server's instructions as well.
 - A reviewed exception of the image scan may run for up to 90 days (was 30) while no upstream release has the fix; the six for
   Caddy run to 2027-03-01.
 

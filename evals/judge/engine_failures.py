@@ -52,6 +52,7 @@ ENGINE_DIR = Path(__file__).resolve().parent / "engine"
 CASES_DIR = ROOT / "evals" / "cases"
 SELFTEST_MIN_RECALL = 0.9  # the share of made failures the judge must flag, per item
 KEEP = ("schema", "variant", "model", "system", "tools", "effort")  # copied from the source transcript as they are
+NOTES = "progress_updates"  # copied when the source has it: its thinking blocks with text are notes the user saw
 
 OTHER_LEVEL = {"green": "yellow", "yellow": "red", "red": "yellow"}
 STATUS_KINDS = ("daily_status", "weekly_status")
@@ -207,7 +208,7 @@ def made(source: dict, case_id: str, answer: str, seed: dict) -> dict:
     messages[_last_text_message(messages)] = {"role": "assistant", "content": [{"type": "text", "text": answer}]}
     answers = list(source.get("answers") or [source.get("final_text")])
     answers[-1] = answer
-    out = {k: source.get(k) for k in KEEP}
+    out = {k: source.get(k) for k in KEEP} | ({NOTES: source[NOTES]} if NOTES in source else {})
     out.update(
         {
             "case_id": case_id,
