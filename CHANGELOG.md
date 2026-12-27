@@ -8,6 +8,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.4.8] - 2026-12-27
+
 ### Added
 
 - `analyze_activity` keeps its targets after Garmin drops a finished workout from the calendar, as it does with workouts

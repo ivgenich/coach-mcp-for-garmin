@@ -5,6 +5,19 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.4.8: Zwift rides, triathlons, and targets that stay
+
+Nothing to set.
+
+- **Zwift:** a planned ride done in Zwift is matched to its workout by name, also on another day. When Zwift ran the whole
+  workout with another FTP than Garmin's watts were made for, `analyze_activity` says so and gives no verdict on the reps.
+- **Targets that stay:** Garmin drops some finished workouts from the calendar, and their targets with them. With
+  `ANALYSIS_STORE=on` the server now keeps the numbers of the planned workouts it reads, so a later analysis still has them
+  ([Analyze activity](analyze-activity.md)). The database gets one more table by itself.
+- **A triathlon or a brick recorded as one activity:** the analysis lists its legs, and Claude can then analyse each one. The
+  weekly status and `compare_periods` say that it counts once, under other.
+- **Local install:** a missing or mistyped time zone gets a clear sentence instead of "Internal server error".
+
 ### 1.4.7: the right hard part, the right swim distance, and moved workouts
 
 Nothing to set. The rules of the daily and weekly status stay the same.
