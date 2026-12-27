@@ -212,6 +212,8 @@ def _interval_part(
     share = scaled_share(laps, steps, ftp) if linked and sport == "bike" else None
     if share is not None:
         without_verdicts(reps, sets)
+        if sink is not None:
+            sink["scaled"] = True
         workout["power_share_pct"] = share
         flags.append("targets_scaled_suspected")
         used.update({k: RULES[k] for k in _RULES_SCALED})

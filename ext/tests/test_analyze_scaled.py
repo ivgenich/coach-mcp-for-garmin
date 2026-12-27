@@ -7,6 +7,7 @@ import unittest
 from unittest import mock
 
 import analyze_activity as aa
+import analysis_trend
 import daily_status as ds
 
 import test_analyze_support as sup
@@ -40,8 +41,30 @@ class ScaledShare(unittest.TestCase):
         self.assertEqual(self.share([0.60, 0.66, 0.59, 0.62, 0.63, 0.61, 0.62, 0.50, 0.62]), 62)  # one lap apart
 
     def test_a_ride_that_met_its_targets_or_nearly(self):
-        for share in (0.91, 1.0, 1.09):
+        for share in (0.9, 0.91, 1.0, 1.09, 1.1):
             self.assertIsNone(self.share([share] * 12))
+
+    def test_the_low_end_of_wide_ranges_is_in_range(self):
+        """Ranges of zones are wide: 88% of every middle can be inside every range, and is then no other FTP."""
+        laps, steps = laps_and_steps([0.88] * 9)
+        for low, share in ((0.85, None), (0.89, 88)):
+            for step in steps:
+                middle = (step["_resolved"]["low"] + step["_resolved"]["high"]) / 2.0
+                step["_resolved"].update(low=middle * low, high=middle * (2.0 - low))
+            self.assertEqual(aa.scaled_share(laps, steps, None), share)
+
+    def test_a_target_in_another_unit_does_not_count_and_keeps_its_verdict(self):
+        laps, steps = laps_and_steps([0.62] * 9)
+        for step in steps[:2]:
+            step["_resolved"]["kind"] = "hr"
+        self.assertIsNone(aa.scaled_share(laps, steps, None))
+        laps, steps = laps_and_steps([0.7] * 8, targets=(100, 200), kinds=("interval",))
+        laps = [{**lap, "seconds": 600, "hr": 150, "speed": 8.0, "meters": 5000} for lap in laps]
+        laps += [{**laps[0], "n": n} for n in (9, 10)]
+        steps += [{"type": "interval", "_resolved": {"kind": "hr", "low": 145.0, "high": 155.0}}] * 2
+        reps, sets = aa.intervals(laps, steps, "bike", None, True, [])
+        aa.reps.without_verdicts(reps, sets)
+        self.assertEqual([r["band"] for r in reps], [None] * 8 + ["in_range"] * 2)
 
     def test_missed_hard_laps_are_still_missed(self):
         """The easy laps were met, so the targets fit the rider's FTP: the hard laps keep their verdict."""
@@ -100,6 +123,7 @@ class WholeAnswer(unittest.TestCase):
         extract = aa.extract_from(self.inputs, sink)
         self.assertTrue(all(row["pct"] is None for row in aa.derive(extract)["sets"]))
         self.assertEqual(aa.trend_numbers(extract)["sets"], [])
+        self.assertEqual(analysis_trend.session_metrics(extract)["why"]["interval_compliance"], "targets_scaled")
 
     def test_the_ride_as_ridden_and_missed_hard_laps_keep_their_verdicts(self):
         for out in (self.analyse(1.0), self.analyse(0.62, hard_only=True)):

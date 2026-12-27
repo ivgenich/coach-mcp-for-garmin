@@ -68,10 +68,10 @@ A concise example (a synthetic pool swim, shortened):
 The rules live in `ext/analyze_activity/` (the package's docstring, and `RULES` in `rules.py`). Any change
 to a rule or a value raises `ANALYSIS_RULES_VERSION`, and the CHANGELOG lists the old and the new values.
 
-**The planned workout.** The Garmin calendar entry of the activity's day that Garmin linked to this
-activity; else the one entry of the same sport that day with no activity linked. Two or more: no link, and
-`missing` says why. When the day has none (since 1.4.7, rules version 2), the one entry of the same sport from two
-days before to one day after with the activity's workout id, or else with exactly its name, and no activity linked.
+**The planned workout.** The Garmin calendar entry that Garmin linked to this activity; else the one entry of the same
+sport, with no activity linked, that has the activity's workout id, or else exactly its name: that day's, else one from two
+days before to one day after (since 1.4.7; until 1.4.8 only when the day had none); else the day's only one of the sport. Two
+or more: no link, and `missing` says why.
 The "Zwift - " that Zwift puts before a workout's name does not count (since 1.4.8, rules version 3).
 `planned_date` then says its day. Laps meet steps by the step number Garmin puts on each lap; when the laps carry none
 (Zwift writes one lap per block), by order, when there are as many laps as steps run (a last lap under 60 s
@@ -83,8 +83,13 @@ its targets go with it. With `ANALYSIS_STORE=on` (since 1.4.8) the server keeps 
 reads: today's and tomorrow's when you ask for the daily status, and the one an analysis linked. When the calendar gives no
 entry that is surely the activity's (linked by Garmin, or with its workout id or exact name), the copy with that id, or
 else that name, from the same days is used, and `workout.source` is `server_saved_copy`. The day and the sport alone never
-pick a copy. A workout the server never read while it was on the calendar has no copy, so ask for the daily status on the
-morning of the workout, or the evening before. The copy is the workout as last read: a later change by the coach is not in
+pick a copy, nor is one used that the calendar links to another activity, or one that does not fit the laps while the day has
+another workout. Copies know no more than that: when a plan uses one name for two workouts within three days and Garmin has
+dropped the first, the second can be compared with the first one's targets, if its laps fit them; `planned_date` then shows the
+other day. A workout without a Garmin workout id (some Garmin Coach sessions), or one the server never read while it was on the
+calendar, has no copy, so ask for the daily status on the
+morning of the workout, or the evening before. The copy is the workout as last read (of two with one
+name that day, the one read last): a later change by the coach is not in
 it. It holds the steps' numbers and code words and a keyed hash of the name, never text
 ([SECURITY.md](../SECURITY.md#how-the-analysis-store-behaves)).
 
@@ -111,7 +116,8 @@ and "0 of 40 in range" would be wrong. So a ride gets no `pct` and no bands when
 
 - at least 8 laps, easy ones too, have a power target, and the highest target is at least 1.5 times the lowest;
 - at least 80% of those laps are within 10% of their median share of the target;
-- that median is more than 10% away from the target.
+- that median is more than 10% away from the middle of the target;
+- more than half of those laps are outside their own target range.
 
 The answer then keeps the planned targets, gives the share in `workout.power_share_pct`, and has the flag
 `targets_scaled_suspected`. The server cannot tell another FTP from an intensity changed in the trainer app. A rider who

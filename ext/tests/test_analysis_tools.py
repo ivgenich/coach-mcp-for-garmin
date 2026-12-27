@@ -360,7 +360,12 @@ class StartSetup(unittest.TestCase):
     def test_the_table_then_the_retention_and_one_line_on_failure(self):
         calls = []
 
+        copies = mock.Mock()  # the planned workouts' copies: the same switch, start and retention
+        copies.retention.return_value = 0
+
         class Store:
+            workout_copies = copies
+
             def __init__(self, dsn):
                 calls.append("init")
 
@@ -382,6 +387,8 @@ class StartSetup(unittest.TestCase):
         with captured_records():
             feature_startup.start_analysis_setup(cfg).join(10)
         self.assertEqual(calls, ["init", "migrate", ("retention", {}), "recorded_account"])
+        self.assertEqual(copies.mock_calls, [mock.call.migrate(), mock.call.retention(only_if_present=False)])
+        copies.reset_mock()
         calls.clear()
         # With history search the worker's sweep re-derives: the app does not.
         with_worker = feature_config.load(
@@ -394,6 +401,7 @@ class StartSetup(unittest.TestCase):
         calls.clear()
         feature_startup.start_analysis_retention(cfg, has_module=lambda m: True).join(10)
         self.assertEqual(calls, ["init", ("retention", {"only_if_present": True})])
+        self.assertEqual(copies.mock_calls[-1], mock.call.retention(only_if_present=True))
         self.assertIsNone(feature_startup.start_analysis_retention(cfg, has_module=lambda m: False))
         Store.migrate = mock.Mock(side_effect=ps.StoreError("analysis: database error"))
         with captured_records() as records, mock.patch.object(feature_startup, "_retry_wait", return_value=True):

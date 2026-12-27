@@ -521,7 +521,7 @@ def _failure(name, group, detail, text, *, exc_info=None, original=None, message
             tool_log.log(level, "tool error: tool=%s group=%s: %s", tool, group, line)
     except Exception:  # noqa: BLE001 - the answer matters more than its log line
         pass
-    message = message or tool_errors.local_time_zone_text(text)
+    message = tool_errors.local_time_zone_text(text) or message
     if message is None and name in GARMIN_WRITE_TOOLS and group != tool_errors.BAD_INPUT:
         # The generic "retry once" is unsafe after a write: say that Garmin may have changed.
         message = tool_errors.write_client_text(group, ref=ref)

@@ -15,7 +15,7 @@ from __future__ import annotations
 import datetime as dt
 import hmac
 import logging
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Collection, Dict, List, Mapping, Optional, Tuple
 
 import plan_store as ps
 import status_common as sc
@@ -69,7 +69,13 @@ class CopyService:
         return int(copies.save(fp, list(rows.values()))) if rows else 0
 
     def find(
-        self, profile_id: Optional[str], sport: str, day: dt.date, workout_id: Optional[int], name: Any
+        self,
+        profile_id: Optional[str],
+        sport: str,
+        day: dt.date,
+        workout_id: Optional[int],
+        name: Any,
+        done: Collection[Tuple[Optional[dt.date], Optional[int]]] = (),
     ) -> Optional[Dict[str, Any]]:
         store = self._store()
         copies = self._beside(store)
@@ -77,7 +83,7 @@ class CopyService:
         if fp is None:
             return None
         first, last = day - dt.timedelta(days=MOVED_LATE_DAYS), day + dt.timedelta(days=MOVED_EARLY_DAYS)
-        rows = copies.find(fp, sport, first, last)
+        rows = [r for r in copies.find(fp, sport, first, last) if (r["day"], r["workout_id"]) not in done]
         found = wc.pick(rows, day, workout_id, wc.name_hash(fp, _workout_name(name)))
         return None if found is None else {"day": found["day"], "workout": found["steps"]}
 
@@ -108,12 +114,18 @@ def keep(items: List[Item], profile_id: Optional[str]) -> int:
 
 
 def find(
-    profile_id: Optional[str], sport: str, day: dt.date, workout_id: Optional[int], name: Any
+    profile_id: Optional[str],
+    sport: str,
+    day: dt.date,
+    workout_id: Optional[int],
+    name: Any,
+    done: Collection[Tuple[Optional[dt.date], Optional[int]]] = (),
 ) -> Optional[Dict[str, Any]]:
-    """{"day", "workout" (curated steps)} of the copy the activity did, or None. Never raises."""
+    """{"day", "workout" (curated steps)} of the copy the activity did, or None. `done`: the (day, workout id) that
+    Garmin's calendar links to another activity, never used. Never raises."""
     svc = _SERVICE["svc"]
     try:
-        return svc.find(profile_id, sport, day, workout_id, name) if svc is not None else None
+        return svc.find(profile_id, sport, day, workout_id, name, done) if svc is not None else None
     except Exception as exc:  # noqa: BLE001 - the answer goes on without the copy
         log.warning("workout copies: the copies could not be read (%s)", _label(exc))
         return None

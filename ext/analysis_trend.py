@@ -110,6 +110,7 @@ R_NOT_LONG = "not_long"
 R_NO_HR = "no_heart_rate"
 R_NO_OUTPUT = "no_power_or_speed"
 R_NO_TARGETS = "no_targets"
+R_SCALED = "targets_scaled"  # a ride whose targets were set for another FTP (reps.scaled_share)
 R_FEW_LAPS = "too_few_laps"
 R_NOT_COVERED = "effort_not_covered"
 R_OLDER_RULES = "older_rules_not_rederived_yet"
@@ -125,6 +126,7 @@ REASONS = frozenset(
         R_NO_HR,
         R_NO_OUTPUT,
         R_NO_TARGETS,
+        R_SCALED,
         R_FEW_LAPS,
         R_NOT_COVERED,
         R_OLDER_RULES,
@@ -304,7 +306,7 @@ def _compliance(numbers: Mapping[str, Any], values: Dict[str, float], why: Dict[
     sets = [(r, p) for r, p in numbers.get("sets") or [] if r > 0]
     reps = sum(r for r, _p in sets)
     if reps <= 0:
-        why["interval_compliance"] = R_NO_TARGETS
+        why["interval_compliance"] = R_SCALED if numbers.get("scaled") else R_NO_TARGETS
         return
     values["interval_compliance"] = round(sum(r * p for r, p in sets) / reps, 1)
 

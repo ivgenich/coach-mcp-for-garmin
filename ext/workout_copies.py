@@ -124,12 +124,17 @@ def make_copy(account_fp: Any, day: Any, workout_id: Any, sport: Any, name: Opti
     }
 
 
+def _now() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
 def pick(
     rows: Sequence[Mapping[str, Any]], day: dt.date, workout_id: Optional[int], hashed: Optional[str]
 ) -> Optional[Mapping[str, Any]]:
     """The copy an activity of `day` did: the one with its workout id (the nearest day's; of two as near, the earlier),
-    else the one with its name: that day's only one, or without one that day the only one. None when that does not
-    settle it: a day and a sport alone never do."""
+    else the one with its name: that day's only one, or without one that day the only one. Of several of one name and
+    day the one read last (saved_at): a coach's edit can reach Garmin as a new workout. None when that does not settle
+    it: a day and a sport alone never do."""
 
     def far(row: Mapping[str, Any]) -> Tuple[int, dt.date]:
         return abs((row["day"] - day).days), row["day"]
@@ -142,6 +147,9 @@ def pick(
         return None
     named = [r for r in rows if r["name_hash"] == hashed]
     named = [r for r in named if r["day"] == day] or named
+    if len({r["day"] for r in named}) == 1:
+        last = max(r["saved_at"] for r in named)
+        named = [r for r in named if r["saved_at"] == last]
     return named[0] if len(named) == 1 else None
 
 
@@ -159,18 +167,19 @@ class MemoryWorkoutCopies:
     def save(self, account_fp: Any, rows: Sequence[Mapping[str, Any]]) -> int:
         """Insert or update the rows (make_copy) and delete the account's past the retention; the number stored."""
         fp, gone, done = ast._fp(account_fp), ast.cutoff(self._today()), 0
+        saved_at = _now().isoformat()
         with self._lock:
             for key in [k for k, r in self.rows.items() if k[0] == fp and r["day"] < gone]:
                 del self.rows[key]
             for row in rows[:SAVE_MAX]:
                 if row["day"] >= gone:
                     key = (fp, row["day"].isoformat(), row["workout_id"])
-                    self.rows[key] = copy.deepcopy({name: row[name] for name in COLUMNS})
+                    self.rows[key] = copy.deepcopy({name: row[name] for name in COLUMNS}) | {"saved_at": saved_at}
                     done += 1
         return done
 
     def find(self, account_fp: Any, sport: str, first: dt.date, last: dt.date) -> List[Dict[str, Any]]:
-        """The account's copies of `sport` planned for first..last."""
+        """The account's copies of `sport` planned for first..last, each with saved_at (UTC, as text)."""
         fp = ast._fp(account_fp)
         with self._lock:
             rows = [
@@ -237,11 +246,11 @@ class PgWorkoutCopies(pg_store.PgStore):
         with self.transaction() as c:
             rows = self._rows(
                 c,
-                f"SELECT {', '.join(COLUMNS)} FROM {TABLE} WHERE account_fp = %s AND sport = %s "
+                f"SELECT {', '.join(COLUMNS)}, updated_at FROM {TABLE} WHERE account_fp = %s AND sport = %s "
                 "AND day BETWEEN %s AND %s ORDER BY day, workout_id",
                 (ast._fp(account_fp), str(sport), first, last),
             )
-        return [dict(zip(COLUMNS, r)) for r in rows]
+        return [dict(zip(COLUMNS, r)) | {"saved_at": r[-1].astimezone(dt.timezone.utc).isoformat()} for r in rows]
 
     def retention(self, today: Optional[dt.date] = None, *, only_if_present: bool = False) -> int:
         gone = ast.cutoff(today or self._today())

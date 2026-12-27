@@ -34,12 +34,25 @@ class Text(unittest.TestCase):
                 self.assertIn("set REPORT_TZ", got)
                 self.assertNotIn("Jeruslem", got)
                 self.assertTrue(got.isascii() and got.isprintable() and len(got) <= 300, len(got))
+        self.assertIsNotNone(te.local_time_zone_text("Error: Invalid input: REPORT_TZ is not set: x"))
         for text in (None, 7, "", "Error: boom", "Error: the note says REPORT_TZ is not set"):
             self.assertIsNone(te.local_time_zone_text(text))
 
     def test_a_hosted_server_keeps_its_text(self):
         te.use_local_texts(False)
         self.assertIsNone(te.local_time_zone_text(failure_text("")))
+
+
+class CheckinTools(unittest.TestCase):
+    def test_a_bad_zone_is_not_the_databases_failure(self):
+        import checkin_tools
+
+        svc = checkin_tools.CheckinService.__new__(checkin_tools.CheckinService)
+        self.assertTrue(
+            svc._failure_text("get_checkins", sc.BadArgument("REPORT_TZ is not set: x"), None).startswith(
+                "Error: REPORT_TZ is not set"
+            )
+        )
 
 
 @unittest.skipUnless(HAVE_UPSTREAM, "needs upstream garmin_mcp on mcp 2.x")

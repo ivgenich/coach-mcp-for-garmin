@@ -217,8 +217,9 @@ def scaled_share(
     trainer app then ran the workout with another FTP, or at another intensity, than the targets were made for, so
     no lap can be judged by them. None otherwise. It takes scaled_min_laps laps with a power target, easy ones too,
     targets that differ by scaled_min_target_ratio, and scaled_min_share of the laps within scaled_tolerance_pct of the
-    median share: a rider who misses the hard laps still meets the easy ones, and is not taken for this."""
-    shares, middles = [], []
+    median share, and more than scaled_min_outside_share of them outside their own range: a rider who keeps to the low
+    end of wide ranges is in range, and one who misses the hard laps still meets the easy ones, and is not taken for this."""
+    shares, middles, outside = [], [], 0
     for lap, step in zip(laps, steps):
         if step is None:
             continue
@@ -230,21 +231,25 @@ def scaled_share(
         if middle > 0:
             shares.append(value / middle)
             middles.append(middle)
+            outside += not target["low"] <= value <= target["high"]
     if len(shares) < RULES["scaled_min_laps"] or max(middles) < min(middles) * RULES["scaled_min_target_ratio"]:
         return None
     median, tolerance = statistics.median(shares), RULES["scaled_tolerance_pct"] / 100.0
-    if abs(median - 1.0) <= tolerance:
+    if round(abs(median - 1.0), 9) <= tolerance or outside <= len(shares) * RULES["scaled_min_outside_share"]:
         return None
     close = sum(1 for share in shares if abs(share - median) <= median * tolerance)
     return int(round(median * 100.0)) if close >= len(shares) * RULES["scaled_min_share"] else None
 
 
 def without_verdicts(reps: Sequence[Dict[str, Any]], sets: Sequence[Dict[str, Any]]) -> None:
-    """Take pct and the bands out of the reps and sets: the targets stay, as planned, with no verdict."""
+    """Take pct and the bands out of the reps and sets judged by power: the targets stay, as planned, with no verdict. A
+    rep with a heart-rate target keeps its own."""
     for rep in reps:
-        rep["pct"] = rep["band"] = None
+        if rep["kind"] == "power":
+            rep["pct"] = rep["band"] = None
     for row in sets:
-        row["pct"] = row["bands"] = None
+        if row["unit"] == unit_of("power", "bike"):
+            row["pct"] = row["bands"] = None
 
 
 def _laps_text(numbers: Sequence[int], shown: int = 10) -> str:

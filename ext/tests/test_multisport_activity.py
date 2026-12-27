@@ -112,6 +112,11 @@ class Legs(unittest.TestCase):
         self.assertEqual(out["legs"][1], {"leg": 2, "id": RUN})
         self.assertIn("legs.2", self.missing(out))
 
+    def test_a_leg_with_a_summary_of_the_wrong_type(self):
+        for summary in ("x", [1], None):
+            leg = {"id": 5, "activity": {"activityTypeDTO": {"typeKey": "cycling"}, "summaryDTO": summary}}
+            self.assertEqual(aa.legs._row(1, leg, [])["sport"], "bike")
+
     def test_the_calls_are_bounded(self):
         out = analyse(client := Client(childIds=list(range(1, 40))))
         self.assertEqual((len(client.read), len(out["legs"])), (1 + aa.LEGS_MAX, aa.LEGS_MAX))

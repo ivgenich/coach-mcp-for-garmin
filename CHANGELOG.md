@@ -39,7 +39,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 ### Fixed
 
 - `analyze_activity` did not compare a Zwift ride done on another day than planned with its targets: Zwift names the
-  activity "Zwift - " and the workout's name, and the names had to be the same. That prefix is now left out. Analysis rules
+  activity "Zwift - " and the workout's name, and the names had to be the same. That prefix is now left out. A workout with the
+  activity's id or exact name now goes before the day's only workout of the sport, and settles a day with two. Analysis rules
   version 3 (was 2).
 - `analyze_activity` no longer calls every rep of a ride off target when the trainer app ran the whole workout with another
   FTP than Garmin's watts were made for: all laps, hard and easy, are then at about the same share of their targets. The

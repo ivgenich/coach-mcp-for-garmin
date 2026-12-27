@@ -99,6 +99,7 @@ class CheckSteps(unittest.TestCase):
 
 class Pick(unittest.TestCase):
     def pick(self, *rows, workout_id=None, name=None):
+        rows = [{"saved_at": "2026-03-17T05:00:00+00:00", **r} for r in rows]
         found = wc.pick(rows, DAY, workout_id, wc.name_hash(FP, name))
         return None if found is None else (found["day"], found["workout_id"])
 
@@ -123,6 +124,20 @@ class Pick(unittest.TestCase):
         self.assertEqual(self.pick(before, row(), after, name=NAME), (DAY, WORKOUT_ID))
         self.assertIsNone(self.pick(row(workout_id=1), row(workout_id=2), name=NAME))
 
+    def test_of_one_name_and_day_the_one_read_last(self):
+        """A coach's edit can come as a new workout: the evening's copy and the morning's both stay."""
+        morning = {**row(workout_id=2), "saved_at": "2026-03-17T06:00:00+00:00"}
+        self.assertEqual(self.pick(row(workout_id=1), morning, name=NAME), (DAY, 2))
+        other_day = {**morning, "day": DAY + dt.timedelta(days=1)}
+        self.assertIsNone(self.pick(row(workout_id=1, day=DAY - dt.timedelta(days=1)), other_day, name=NAME))
+
+
+def unsaved(rows):
+    """The found rows without saved_at, which must be a UTC time as text."""
+    for r in rows:
+        assert dt.datetime.fromisoformat(r["saved_at"]).utcoffset() == dt.timedelta(0)
+    return [{k: v for k, v in r.items() if k != "saved_at"} for r in rows]
+
 
 class MemoryStore(unittest.TestCase):
     def setUp(self):
@@ -130,12 +145,12 @@ class MemoryStore(unittest.TestCase):
 
     def test_save_find_and_replace(self):
         self.assertEqual(self.store.save(FP, [row(), row(day=TODAY, sport="run")]), 2)
-        self.assertEqual(self.store.find(FP, "bike", DAY, TODAY), [row()])
+        self.assertEqual(unsaved(self.store.find(FP, "bike", DAY, TODAY)), [row()])
         self.assertEqual(self.store.find(FP, "bike", DAY + dt.timedelta(days=1), TODAY), [])
         self.assertEqual(self.store.find(OTHER, "bike", DAY, TODAY), [])
         changed = {**row(), "steps": one_step(order=1)}
         self.store.save(FP, [changed])
-        self.assertEqual(self.store.find(FP, "bike", DAY, TODAY), [changed])
+        self.assertEqual(unsaved(self.store.find(FP, "bike", DAY, TODAY)), [changed])
 
     def test_retention(self):
         gone = ast.cutoff(TODAY) - dt.timedelta(days=1)
@@ -162,7 +177,7 @@ class LocalFileStore(MemoryStore):
         self.store.save(FP, [row()])
         again = wc.beside(local_db.SqliteAnalysisStore(self.db, today=lambda: TODAY))
         self.assertIsInstance(again, local_db.SqliteWorkoutCopies)
-        self.assertEqual(again.find(FP, "bike", DAY, DAY), [row()])
+        self.assertEqual(unsaved(again.find(FP, "bike", DAY, DAY)), [row()])
 
 
 class Service(unittest.TestCase):
@@ -232,6 +247,16 @@ class Service(unittest.TestCase):
 
 
 class Registration(unittest.TestCase):
+    def test_the_history_workers_sweep_deletes_old_copies(self):
+        import history_jobs
+        import history_store
+
+        store = history_store.MemoryHistoryStore()
+        store.analysis_store = ast.MemoryAnalysisStore(today=lambda: TODAY)
+        copies = store.analysis_store.workout_copies = mock.Mock(retention=mock.Mock(return_value=0))
+        history_jobs._analysis_retention(store)
+        copies.retention.assert_called_once_with(only_if_present=True)
+
     def test_the_analysis_store_switch_turns_the_copies_on(self):
         import analysis_tools
 
@@ -316,6 +341,38 @@ class ThroughTheTools(Service):
     def test_a_workout_still_on_the_calendar_comes_from_garmin(self):
         self.morning()
         self.assertNotIn("source", self.analyse({})["workout"])
+
+    def test_a_copy_garmin_links_to_another_ride_is_not_used_by_name(self):
+        self.morning()
+        self.assertFalse(self.analyse({"associatedActivityId": 555})["workout"]["linked"])
+
+    def test_a_copy_that_does_not_fit_leaves_the_days_workout(self):
+        short = {"segments": [{"steps": [{"type": "interval", "end_condition": "time", "end_condition_value": 60}]}]}
+        wct.keep([({**self.entry, "workoutId": 9}, short)], PROFILE)
+        workout = self.analyse({"workoutName": "Renamed by the coach"})["workout"]
+        self.assertEqual((workout["linked"], workout.get("source")), (True, None))
+
+    def test_the_tool_keeps_the_workout_and_does_not_wait_long_for_it(self):
+        tools = {}
+        app = mock.Mock(tool=lambda **kw: lambda fn: tools.setdefault(fn.__name__, fn))
+        data = sup.fixture("ride_zwift_linked")
+        aa.register_tools(app, lambda: sup.FakeClient(data))
+        tool = next(iter(tools.values()))
+
+        async def timed():
+            start = time.monotonic()
+            await tool(str(data["activity_id"]))
+            return time.monotonic() - start
+
+        asyncio.run(timed())
+        self.assertEqual(len(self.copies.rows), 1)
+        with (
+            mock.patch.object(aa.fetch, "COPY_TIMEOUT_S", 0.05),
+            mock.patch.object(wct, "keep", lambda *a: time.sleep(1.0)),
+            self.assertLogs(aa.fetch.LOG, "WARNING") as logs,
+        ):
+            self.assertLess(asyncio.run(timed()), 0.9)
+        self.assertIn("not saved in time", "".join(logs.output))
 
     def test_a_workout_garmin_lists_but_no_longer_gives(self):
         self.morning()

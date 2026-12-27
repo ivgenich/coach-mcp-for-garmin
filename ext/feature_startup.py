@@ -606,7 +606,11 @@ def local_upkeep_round(features, guard, *, profile=local_profile_id):
         if checkin_wanted(features):
             ldb.store("checkin", path).retention()
         if analysis_wanted(features):
-            ldb.store("analysis", path).retention()
+            import workout_copies
+
+            analyses = ldb.store("analysis", path)
+            analyses.retention()
+            workout_copies.retention_beside(analyses)
     except Exception as exc:  # noqa: BLE001 - nothing may stop the server
         log.warning(LOCAL_UPKEEP_FAILED, _label(exc))
     return checked

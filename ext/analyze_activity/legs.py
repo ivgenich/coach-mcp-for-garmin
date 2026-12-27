@@ -67,7 +67,8 @@ def _row(number: int, leg: Mapping[str, Any], missing: Missing) -> Dict[str, Any
     for key in ("duration_min", "distance_km", "distance_m", "avg_hr", "avg_power", "np"):
         if key in totals:
             row[key] = totals[key]
-    speed = _pos((activity.get("summaryDTO") or {}).get("averageSpeed")) if facts["sport"] == "bike" else None
+    summary = activity.get("summaryDTO")
+    speed = _pos(summary.get("averageSpeed")) if facts["sport"] == "bike" and isinstance(summary, dict) else None
     if speed is not None:
         row["avg_speed_kmh"] = _r(speed * 3.6, 1)
     return row

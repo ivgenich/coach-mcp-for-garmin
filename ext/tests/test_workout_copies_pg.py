@@ -15,6 +15,7 @@ import analysis_store as ast
 import workout_copies as wc
 
 import test_analyze_support as sup
+from test_workout_copies import unsaved
 
 DB_URL = os.environ.get("COACH_TEST_DATABASE_URL", "").strip()
 HAVE_PSYCOPG = importlib.util.find_spec("psycopg") is not None
@@ -50,7 +51,7 @@ class PgCopies(unittest.TestCase):
             self.assertEqual(self.store.save(self.fp, rows), memory.save(self.fp, rows))
         for sport in ("bike", "run", "swim"):
             args = (sport, TODAY - dt.timedelta(days=2), TODAY)
-            self.assertEqual(self.store.find(self.fp, *args), memory.find(self.fp, *args))
+            self.assertEqual(unsaved(self.store.find(self.fp, *args)), unsaved(memory.find(self.fp, *args)))
             self.assertEqual(self.store.find(self.other, *args), [])
 
     def test_a_save_deletes_the_accounts_old_rows_and_stores_none(self):

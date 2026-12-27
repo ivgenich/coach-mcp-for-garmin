@@ -152,7 +152,9 @@ def local_time_zone_text(text: object) -> str | None:
     """The local install's text for a failure whose own text is status_common's about REPORT_TZ, else None."""
     if not _LOCAL["on"] or not isinstance(text, str):
         return None
-    return _LOCAL_TIME_ZONE_TEXT if text.removeprefix("Error: ").startswith(_TIME_ZONE_STARTS) else None
+    if text.removeprefix("Error: ").removeprefix("Invalid input: ").startswith(_TIME_ZONE_STARTS):
+        return _LOCAL_TIME_ZONE_TEXT
+    return None
 
 
 def use_local_texts(on: bool) -> None:

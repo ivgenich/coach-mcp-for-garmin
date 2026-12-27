@@ -235,6 +235,12 @@ class Upkeep(Local):
         self.assertIsNone(plans.history_account())
         self.assertNotIn("888", "\n".join(r.getMessage() for r in records))
 
+    def test_the_copies_of_planned_workouts_are_kept_no_longer_than_the_analyses(self):
+        cfg = self.cfg(ANALYSIS_STORE="on")
+        with mock.patch.object(local_db.SqliteWorkoutCopies, "retention", return_value=0) as retention:
+            feature_startup.local_upkeep_round(cfg, None, profile=lambda guard: "777")
+        retention.assert_called_once()
+
     def test_no_profile_yet_asks_again_sooner(self):
         cfg = self.cfg()
         self.assertFalse(feature_startup.local_upkeep_round(cfg, None, profile=lambda guard: None))
