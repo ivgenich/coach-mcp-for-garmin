@@ -304,8 +304,9 @@ class Vendor(unittest.TestCase):
 
     def test_ci_compares_vendor_with_the_pinned_archive(self):
         # Security review X4: the test above trusts UPSTREAM.json, a file of the same commit; CI's --check does not.
-        workflow = read(os.path.join(ROOT, ".github", "workflows", "ci.yml"))
-        job = workflow.split("\n  local-install:\n", 1)[1].split("\n  upstream-lag:\n", 1)[0]
+        workflow = read(os.path.join(ROOT, ".github", "workflows", "local-install.yml"))
+        self.assertIn("\npermissions:\n  contents: read\n", workflow)
+        job = workflow.split("\n  local-install:\n", 1)[1]
         self.assertIn("run: python -B scripts/vendor-upstream.py --check\n", job)
         self.assertNotIn("permissions:", job)  # the workflow's own: contents: read
         self.assertNotIn("secrets.", job)

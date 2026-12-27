@@ -834,8 +834,9 @@ that is the reminder):
 **Each release:**
 
 1. Wait for the `CI passed on the tagged commit` job. The tag starts CI and the release workflow
-   side by side; that job waits (at most 70 minutes) until a CI run on exactly the tagged commit has
-   passed, and fails the release if every CI run on it ended without passing. The release workflow's
+   side by side; that job waits (at most 70 minutes) until a run of CI and a run of the `Local install` workflow on exactly
+   the tagged commit have passed, and fails the release if every run of one of them ended without passing. When GitHub
+   gives no macOS machine, `Local install` fails with "The job was not acquired by Runner": run its failed job again. The release workflow's
    own checks cover the version, the build and the smoke test, not the unit tests.
 
    CI's `fuzz` job tries new random inputs on each run, so it can fail on one run of a commit and pass

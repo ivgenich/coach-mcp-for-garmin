@@ -8,6 +8,15 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Changed
+
+- The README starts with the problem, one result, a diagram and a recorded example; its lab line gives the cost of both runs
+  (about $6.27, not the second run's $2.60 alone).
+- The transcripts of the eight eval runs of 22 and 23 December 2026, which the case study quotes, are committed
+  (`evals/baselines/`), and the Evals workflow keeps new runs for 90 days (was 30).
+- The local install's checks run in their own workflow, `Local install`, so a missing macOS machine no longer turns the CI
+  badge red. A release waits for both workflows.
+
 ### Fixed
 
 - `analyze_activity` did not compare a Zwift ride done on another day than planned with its targets: Zwift names the

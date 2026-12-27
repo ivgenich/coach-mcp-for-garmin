@@ -13,7 +13,8 @@ Standard library only; it calls `docker` (buildx imagetools, inspect) and never 
                FILE is GitHub's answer to GET /repos/{repo}/environments/release: the environment must exist
                and ask a required reviewer, or the approval gate asks nobody.
   ci-status    FILE --sha SHA
-               FILE is GitHub's answer to GET /repos/{repo}/actions/workflows/ci.yml/runs?head_sha=SHA: exit 0
+               FILE is GitHub's answer to GET /repos/{repo}/actions/workflows/FILE.yml/runs?head_sha=SHA (ci.yml,
+               then local-install.yml): exit 0
                when a CI run on exactly that commit passed, 1 when every CI run on it has ended and none
                passed, 3 while one is still queued or running or none has started yet (the caller waits).
 
