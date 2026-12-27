@@ -146,7 +146,7 @@ class ReplayClient:
 
     def begin_trial(self, case_id: str, variant: str, trial: int) -> None:
         self.key = (case_id, variant, trial)
-        self.prefixes: dict = {}
+        self.prefixes = {}
 
     def script(self) -> list:
         case_id, variant, trial = self.key

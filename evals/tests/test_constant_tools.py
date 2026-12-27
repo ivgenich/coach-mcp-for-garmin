@@ -26,6 +26,11 @@ class ConstantTools(unittest.TestCase):
         client.begin_trial(case_id, variant, 1)
         return runner.run_trial(client, case, variant, 1)
 
+    def test_the_client_tools_behind_the_search_are_listed_as_deferred(self):
+        tools = runner.ClientTools(("ArtifactData", "ToolSearch"), "https://claude.ai/artifact/x")
+        listed = [(t["name"], t.get("defer_loading")) for t in tools.request_definitions()]
+        self.assertEqual(listed, [("ArtifactData", True), ("ToolSearch", None)])
+
     def test_a_tool_loaded_after_thinking(self):
         name = "S12__deferred__t1.json"
         with open(os.path.join(RUN, "transcripts", name), encoding="utf-8") as fh:

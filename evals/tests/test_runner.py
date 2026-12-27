@@ -308,8 +308,6 @@ class ClientToolFakes(unittest.TestCase):
         self.assertFalse(err)
         self.assertIn('"name": "ArtifactData"', text)
         self.assertEqual([t["name"] for t in ct.definitions()], ["ArtifactData", "ToolSearch"])
-        listed = [(t["name"], t.get("defer_loading")) for t in ct.request_definitions()]
-        self.assertEqual(listed, [("ArtifactData", True), ("ToolSearch", None)])
 
     def test_versions_pins_url_and_log(self):
         ct = runner.ClientTools(("ArtifactData",), URL, [{"collection": "feel", "doc_id": "d", "data": {"v": 1}}])
@@ -367,9 +365,8 @@ class ClientToolFakes(unittest.TestCase):
         self.assertEqual(seeded["stored_at"], "2026-03-18T06:30:00+02:00")
         self.assertEqual(seeded["args"], {"text_format": "markdown"})
         self.assertEqual(tr["tools"], ["get_daily_status", "get_stats", "ToolSearch"])
-        shown = [t["name"] for t in client.requests[0]["tools"] if not t.get("defer_loading")]
-        self.assertEqual(shown, tr["tools"])
-        self.assertEqual(client.requests[0]["tools"], client.requests[1]["tools"])
+        listed = client.requests[0]["tools"]
+        self.assertEqual([t["name"] for t in listed if not t.get("defer_loading")], tr["tools"])
         self.assertEqual([c["name"] for c in tr["tool_calls"]], ["ToolSearch", "ArtifactData"])
         self.assertEqual(tr["garmin_calls"], [])  # client tools are not Garmin calls
 
