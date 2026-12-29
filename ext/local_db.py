@@ -194,6 +194,35 @@ def loads(text: str) -> Any:
     return decode(json.loads(text))
 
 
+# The key of each record kind as its memory store's dict has it: the type, or the types of the tuple's parts.
+KEY_SHAPES: Dict[str, Any] = {
+    "plan.plans": str,
+    "plan.versions": (str, int),
+    "plan.workouts": (str, str),
+    "plan.tokens": str,
+    "plan.feedback": (str, str),
+    "plan.day_feedback": (str, dt.date),
+    "plan.activity_feedback": (str, int),
+    "plan.changes": str,
+    "checkin.rows": (str, dt.date),
+    "analysis.rows": (str, int, str),
+    "workout.copies": (str, str, int),
+}
+
+
+def load_key(kind: str, text: str) -> Any:
+    """The key of a `kind` record; TypeError when it does not have the kind's shape (KEY_SHAPES)."""
+    raw = json.loads(text)
+    key, shape = decode(raw), KEY_SHAPES[kind]
+    if isinstance(shape, tuple):  # exact types: True is no int here, and a datetime no date
+        fits = isinstance(key, tuple) and isinstance(raw["v"], list) and tuple(type(x) for x in key) == shape
+    else:
+        fits = type(key) is shape
+    if not fits:
+        raise TypeError("local database: a record key has the wrong shape")
+    return key
+
+
 # --- the durable memory stores ---------------------------------------------------------------------------------
 
 
@@ -276,7 +305,7 @@ class _Durable:
             f"SELECT kind, key, value FROM records WHERE kind IN ({marks})", tuple(kinds)
         ):
             attr = kinds[kind]
-            k = loads(key)
+            k = load_key(kind, key)
             live[attr][k] = loads(value)
             clean[attr][k] = loads(value)
         for attr in self._TABLES:

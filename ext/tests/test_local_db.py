@@ -264,6 +264,72 @@ class Transactions(TempFile, unittest.TestCase):
                 with self.assertRaises(ps.StoreError):
                     local_db.SqlitePlanStore(local_db.LocalDB(self.path))  # the first read at startup too
 
+    def test_a_record_key_of_the_wrong_shape_is_a_store_error_in_every_table(self):
+        """Issue 49: a key that is valid JSON but not what its table uses, at the opening and from a store call."""
+        fp, day = "f" * 64, dt.date(2026, 12, 9)
+        good = {
+            "plan.plans": "p",
+            "plan.versions": ("p", 1),
+            "plan.workouts": ("p", "k"),
+            "plan.tokens": "t",
+            "plan.feedback": ("p", "k"),
+            "plan.day_feedback": (fp, day),
+            "plan.activity_feedback": (fp, 1),
+            "plan.changes": "c",
+            "checkin.rows": (fp, day),
+            "analysis.rows": (fp, 1, "1"),
+            "workout.copies": (fp, day.isoformat(), 1),
+        }
+        now = dt.datetime(2026, 12, 9, tzinfo=UTC)
+        calls = {
+            local_db.SqlitePlanStore: lambda s: s.get_plan(fp),
+            local_db.SqliteCheckinStore: lambda s: s.recorded_account(),
+            local_db.SqliteAnalysisStore: lambda s: s.recorded_account(),
+            local_db.SqliteWorkoutCopies: lambda s: s.find(fp, "run", day, day),
+        }
+        self.assertEqual(set(good), {kind for cls in calls for kind in cls._TABLES.values()})
+        conn = sqlite3.connect(self.path, isolation_level=None)
+        self.addCleanup(conn.close)
+        insert = "INSERT INTO records (kind, key, value) VALUES (?, ?, '{}')"
+        for cls, call in calls.items():
+            for kind in cls._TABLES.values():
+                key = good[kind]
+                conn.execute(insert, (kind, local_db.dumps(key)))
+                cls(self.db)  # a key of the right shape opens
+                conn.execute("DELETE FROM records")
+                bad = [5, None, True, 1.5, day, (), ("secret-123",), ("secret-123", None), ("a", 1, "b", 2)]
+                if isinstance(key, tuple):
+                    bad += ["secret-123", key[:-1], (*key, "secret-123")]
+                    for i in range(len(key)):
+                        bad += [(*key[:i], wrong, *key[i + 1 :]) for wrong in (None, True, 1.5, now)]
+                texts = [local_db.dumps(b) for b in bad] + ['{"~t":"tu","v":"ab"}', '{"~t":"tu","v":{"a":1,"b":2}}']
+                for text in texts:
+                    with self.subTest(kind=kind, key=text):
+                        store = cls(self.db)
+                        conn.execute(insert, (kind, text))
+                        try:
+                            for read in (lambda: call(store), lambda: cls(local_db.LocalDB(self.path))):
+                                with self.assertLogs("garmin_ext.local_db", logging.WARNING) as logs:
+                                    with self.assertRaises(ps.StoreError) as cm:
+                                        read()
+                                self.assertEqual(str(cm.exception), local_db.ERR_DB)
+                                self.assertEqual(len(logs.output), 1)
+                                self.assertNotIn("secret", logs.output[0])
+                        finally:
+                            conn.execute("DELETE FROM records")
+
+    def test_a_version_key_that_is_a_number_is_a_store_error_from_get_plan(self):
+        """Issue 49's own steps: get_plan on a file with the key 5 ended in a raw TypeError."""
+        pid, _, _ = self.preview()
+        conn = sqlite3.connect(self.path, isolation_level=None)
+        self.addCleanup(conn.close)
+        conn.execute("INSERT INTO records (kind, key, value) VALUES ('plan.versions', '5', '{}')")
+        with self.assertLogs("garmin_ext.local_db", logging.WARNING) as logs:
+            with self.assertRaises(ps.StoreError) as cm:
+                self.store.get_plan(self.fp, pid)
+        self.assertEqual(str(cm.exception), local_db.ERR_DB)
+        self.assertEqual(len(logs.output), 1)
+
     def test_a_file_cut_short_or_not_a_database_cannot_be_opened(self):
         """Review 1.4.1 N4: local-database.md names this line too ("cannot open the file"), beside
         "database error" for a record the server cannot read."""

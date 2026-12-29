@@ -11,6 +11,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 ### Fixed
 
 - `get_course_profile` with `step_m` below 10 gives every profile point its own `distance_km`, to the metre (3 decimals).
+- A record in the local database whose key has the wrong type for its table gives the usual database error, when the file
+  is opened and from a tool, instead of "Internal server error".
 
 ## [1.4.9] - 2026-12-27
 
