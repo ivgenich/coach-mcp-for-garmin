@@ -132,6 +132,10 @@ with the owner's go.
   its own worktree under `.claude/worktrees/` (git ignores that folder), and is merged into the rc
   branch.
 - Only the `rc-*` branch goes to GitHub before the review ends.
+- One exception: the publish job of [software-factory-lab](https://github.com/ivgenich/software-factory-lab),
+  which the owner starts by hand for one issue, may push one new branch `factory/issue-N`, open one draft pull
+  request from it to the open `rc-*` branch and comment on that issue. It never merges, closes an issue or
+  pushes to another branch, and this gives no other agent leave to push.
 - `main` holds one squash commit per release, built locally and pushed as a fast-forward, plus an
   annotated tag ([History and the merge rule](docs/maintenance.md#history-and-the-merge-rule)).
   Never the web merge button and never `gh pr merge`: GitHub stamps the account's email on the
