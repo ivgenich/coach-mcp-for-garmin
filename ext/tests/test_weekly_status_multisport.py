@@ -59,6 +59,22 @@ class LegOfAMultisportFile(unittest.TestCase):
         self.assertIsNone(drift(legs, "run", 70)["pct"])
         self.assertEqual(drift(legs, "run", 100)["pct"], 0.0)
 
+    def test_a_leg_of_almost_the_same_duration_does_not_count(self):
+        for sport, kind in ((RUN, "run"), (BIKE, "bike")):
+            legs = [(sport, 97, 120, 150), (sport, 100, 150, 150)]
+            for order in (legs, legs[::-1]):
+                with self.subTest(sport=kind, first=order[0][1]):
+                    self.assertIsNone(drift(order, kind, 97)["pct"])
+                    self.assertEqual(drift(order, kind, 100)["pct"], 0.0)
+
+    def test_legs_that_cannot_be_told_apart_give_no_drift(self):
+        self.assertIsNone(drift([(RUN, 100, 120, 150), (RUN, 100, 150, 150)], "run", 100)["pct"])
+        # 78 s from the analysed leg, 102 s from the other: too close to call
+        self.assertIsNone(drift([(RUN, 97, 120, 150), (RUN, 100, 150, 150)], "run", 98.7)["pct"])
+
+    def test_a_leg_of_another_sport_with_the_same_duration_changes_nothing(self):
+        self.assertEqual(drift([(BIKE, 100, 120, 150), (RUN, 100, 150, 150)], "bike", 100)["pct"], -20.0)
+
     def test_a_single_sport_file_is_as_before(self):
         self.assertEqual(drift([(RUN, 100, 135, 150)], "run", 90)["pct"], -10.0)
 

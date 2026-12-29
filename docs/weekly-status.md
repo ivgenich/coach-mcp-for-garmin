@@ -72,6 +72,8 @@ samples. No flag or level reads the drift, so `RULES_VERSION` stays the same.
 
 For a leg of a triathlon or a brick whose FIT file holds every leg, the FIT file's value counts only when the leg it
 was computed for has this activity's sport and duration (since 1.4.5); else the details chart gives it, or it is missing.
+When another leg of the same sport also has about this duration (within 5%), the analysed leg must be at least 30 seconds
+closer to the activity's duration; legs that cannot be told apart get no value from the file.
 
 With the [morning report recipe](../recipes/claude-ai-morning-report/README.md), the cloud
 routine adds the weekly report to the page's weekly tab on Sundays.
