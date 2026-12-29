@@ -219,6 +219,26 @@ class Profile(unittest.TestCase):
         prof = cp.analyze_course(course([(1000, 10)]), step_m=250)["profile"]
         self.assertEqual(prof["points"], [[0.0, 100], [0.25, 125], [0.5, 150], [0.75, 175], [1.0, 200]])
 
+    def test_a_fine_step_gives_each_point_its_own_distance(self):
+        # Ends of 0.3 m and starts on a half metre are where rounding to the metre could still repeat one.
+        for start, length in ((0.0, 1500.0), (0.0, 1500.3), (0.5, 1500.0), (1.5, 1500.7)):
+            points = [(start, 100.0), (start + length, 250.0)]
+            for step in range(1, 10):
+                with self.subTest(start=start, length=length, step=step):
+                    prof = cp.build_profile(points, step)
+                    self.assertEqual(prof["step_m"], step)
+                    metres = [round(km * 1000) for km, _ in prof["points"]]
+                    self.assertEqual({b - a for a, b in zip(metres[:-1], metres[1:-1])}, {step})
+                    self.assertGreater(metres[-1], metres[-2])
+                    self.assertEqual(prof["points"][-1], [round((start + length) / 1000, 3), 250])
+
+    def test_a_step_of_10_m_or_more_keeps_two_decimals(self):
+        points = [(0.0, 100.0), (43.0, 143.0)]
+        self.assertEqual(
+            cp.build_profile(points, 10)["points"],
+            [[0.0, 100], [0.01, 110], [0.02, 120], [0.03, 130], [0.04, 140], [0.04, 143]],
+        )
+
     def test_include_profile_false_omits_it(self):
         self.assertNotIn("profile", cp.analyze_course(course([(1000, 0)]), include_profile=False))
 

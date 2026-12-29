@@ -8,6 +8,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Fixed
+
+- `get_course_profile` with `step_m` below 10 gives every profile point its own `distance_km`, to the metre (3 decimals).
+
 ## [1.4.9] - 2026-12-27
 
 ### Added

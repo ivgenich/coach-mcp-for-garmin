@@ -44,6 +44,8 @@ _FLAT_TOLERANCE_M = 300.0
 # Default profile size, and the cap when the caller asks for a finer step.
 _PROFILE_TARGET_POINTS = 500
 _PROFILE_MAX_POINTS = 2000
+# Below this step, 2 decimals of a km (10 m) would give neighbouring points one distance.
+_PROFILE_FINE_STEP_M = 10
 # The longest course read: 2,000 km keeps the 20 m grid at 100,000 points.
 _MAX_COURSE_M = 2_000_000.0
 # "No data:", not "Error:": launch.py's wrapper passes an own tool's "No data:" text on as it is, while an
@@ -230,6 +232,22 @@ def detect_climbs(
     return climbs
 
 
+def _fine_pairs(samples: List[Tuple[float, float]], step: int) -> List[List[float]]:
+    """[km to the metre, elevation m] pairs for a step under _PROFILE_FINE_STEP_M, each with its own distance.
+
+    Metres count up from the rounded start, as rounding each half metre by itself could repeat one. When the
+    course ends less than a metre past the last step, its end takes that step's place.
+    """
+    if not samples:
+        return []
+    first = round(samples[0][0])
+    pairs = [[(first + k * step) / 1000, round(e)] for k, (_, e) in enumerate(samples[:-1])]
+    end_km = round(samples[-1][0]) / 1000
+    if pairs and pairs[-1][0] >= end_km:
+        pairs.pop()
+    return pairs + [[end_km, round(samples[-1][1])]]
+
+
 def build_profile(points: List[Tuple[float, float]], step_m: int = 0) -> Dict[str, Any]:
     """[km, elevation m] pairs every step_m (0 = auto, about 500 points)."""
     total = points[-1][0] - points[0][0] if points else 0.0
@@ -239,10 +257,14 @@ def build_profile(points: List[Tuple[float, float]], step_m: int = 0) -> Dict[st
     else:
         step = max(100, int(math.ceil(total / _PROFILE_TARGET_POINTS / 10) * 10))
     samples = _resample(points, float(step))
+    if step < _PROFILE_FINE_STEP_M:
+        pairs = _fine_pairs(samples, step)
+    else:
+        pairs = [[round(d / 1000, 2), round(e)] for d, e in samples]
     return {
         "step_m": step,
         "columns": ["distance_km", "elevation_m"],
-        "points": [[round(d / 1000, 2), round(e)] for d, e in samples],
+        "points": pairs,
     }
 
 
