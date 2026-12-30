@@ -8,6 +8,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.4.11] - 2026-12-30
+
 ### Fixed
 
 - `get_course_profile` gives every profile point its own `distance_km` also with a step of 10 m or more, the default included.
