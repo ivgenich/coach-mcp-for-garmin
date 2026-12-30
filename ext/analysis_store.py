@@ -331,6 +331,11 @@ def _rules(value: Any) -> str:
     return value
 
 
+def version_order(rules_version: str) -> Tuple[int, str]:
+    """A rules version's place among others, "10" after "9" (the Postgres store's stale() orders the same way)."""
+    return len(rules_version), rules_version
+
+
 def _day(value: Any) -> dt.date:
     if not isinstance(value, dt.date) or isinstance(value, dt.datetime):
         raise ValueError("analysis: a day must be a date")
@@ -510,12 +515,17 @@ class MemoryAnalysisStore:
     def stale(
         self, account_fp: Any, rules_version: str, metrics_version: int, limit: int, *, conn: Any = None
     ) -> List[Dict[str, Any]]:
-        """Up to `limit` of the account's rows of another rules or metrics version, with their extract."""
+        """Up to `limit` of the account's rows of another rules or metrics version, with their extract. An activity's
+        latest version comes first: replace() keeps the first it is given, and the latest may hold targets an older
+        row has not (version_order)."""
         fp, rules = _fp(account_fp), _rules(rules_version)
         with self._lock:
             rows = [
                 copy.deepcopy(r)
-                for (f2, _i, v), r in sorted(self.rows.items(), key=lambda kv: (kv[0][1], kv[0][2]))
+                for (f2, _i, v), r in sorted(
+                    sorted(self.rows.items(), key=lambda kv: version_order(kv[0][2]), reverse=True),
+                    key=lambda kv: kv[0][1],
+                )
                 if f2 == fp and (v != rules or r["metrics_version"] != metrics_version)
             ]
         return rows[:limit]
@@ -708,7 +718,8 @@ class PgAnalysisStore(pg_store.PgStore):
             rows = self._rows(
                 c,
                 f"SELECT {', '.join(ROW_COLUMNS)} FROM {TABLE} WHERE account_fp = %s "
-                "AND (rules_version <> %s OR metrics_version <> %s) ORDER BY activity_id, rules_version LIMIT %s",
+                "AND (rules_version <> %s OR metrics_version <> %s) "
+                'ORDER BY activity_id, length(rules_version) DESC, rules_version COLLATE "C" DESC LIMIT %s',
                 (_fp(account_fp), _rules(rules_version), int(metrics_version), int(limit)),
             )
         return [dict(zip(ROW_COLUMNS, r)) for r in rows]

@@ -15,6 +15,18 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - A record in the local database whose key has the wrong type for its table gives the usual database error, when the file
   is opened and from a tool, instead of "Internal server error".
 - The weekly report no longer gives a leg of a multisport file the drift of another leg of the same sport with almost the same duration.
+- The weekly report gives no leg of a multisport file without start times the drift of the whole file, and an e-bike leg
+  keeps its own drift.
+- A stored analysis keeps its targets when the activity was stored under two older rules versions.
+
+### Security
+
+- `get_activity_fit_data` and the weekly report refuse an activity file whose records with power add up to more than
+  1,000,000 seconds, a gap counting as an hour at most, and one whose laps make the HRV numbers read the same R-R values
+  many times: small made-up files took much memory or time ([Tools](docs/tools.md)).
+- The log line of an internal error hides more Garmin text and numbers: a quoted value cut before its closing quote, also
+  one with an apostrophe in it, and an id or a coordinate before a full stop or after an underscore. The log also hides
+  the value of a Basic header written as `HTTP_AUTHORIZATION` or as a name and value pair.
 
 ## [1.4.9] - 2026-12-27
 

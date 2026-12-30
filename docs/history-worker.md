@@ -285,7 +285,8 @@ that gets the switch a little later still finds the day's sweep. `compose.histor
   by the worker has no planned-workout targets (`interval_compliance` lists it as `no_targets`) and no feedback;
   `analyze_activity` called from Claude stores the same activity again with them. Its laps of a one-step workout
   have no step, and count as one steady block for `ef` all the same.
-- `analysis_rederive`: 200 rows at a time re-derived from their stored extract, no Garmin call. It takes no Garmin
+- `analysis_rederive`: 200 rows at a time re-derived from their stored extract, no Garmin call. Of an activity stored
+  under several older rules versions, the latest one is kept. It takes no Garmin
   call and none of the daily share, so a new metrics version re-derives a six-month store within the day. When
   the activity already has a row under the new rules version (`analyze_activity` stored it again with its
   targets), that row stays and the old one is only deleted.

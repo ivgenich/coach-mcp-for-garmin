@@ -116,7 +116,7 @@ def _store_drift(client: Any, parse_fit: Any, activity_id: Any, result: Dict[str
             _drift_cache.popitem(last=False)
 
 
-_FIT_SPORTS = {"cycling": "bike", "running": "run"}
+_FIT_SPORTS = {"cycling": "bike", "e_biking": "bike", "running": "run"}
 _LEG_SECONDS_SLACK = 0.05  # Garmin's duration of the activity and the file's timer time differ by seconds
 _LEG_LEAD_S = 30.0  # how much closer the analysed leg's duration must be than that of another leg of its sport
 
@@ -129,7 +129,10 @@ def _other_leg(parsed: Any, session: Dict[str, Any], act: Dict[str, Any]) -> boo
         return False
     if _FIT_SPORTS.get(str(session.get("sport"))) != act.get("sport"):
         return True
-    if session.get("start_time") is None or not sc.num(session.get("total_elapsed_time_s")):
+    # Upstream gives a missing start time as "". It says in its note when it had to read every leg.
+    if not session.get("start_time") or not sc.num(session.get("total_elapsed_time_s")):
+        return True
+    if "cover all legs" in str(sc.dig(parsed, "analysis_note")):
         return True
     timer, seconds = sc.num(session.get("total_timer_time_s")), sc.num(act.get("seconds"))
     if timer is None or not seconds or abs(timer - seconds) > _LEG_SECONDS_SLACK * seconds:

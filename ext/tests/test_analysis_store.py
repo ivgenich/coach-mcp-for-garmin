@@ -294,6 +294,22 @@ class Rederive(unittest.TestCase):
         self.assertEqual(self.store.rows[(FP, 1, "2")]["result"], {"rules_version": "2", "live": 1})
         self.assertEqual({k[2] for k in self.store.rows}, {"2"})
 
+    def test_the_latest_of_two_older_versions_is_kept(self):
+        # 1.4.10: an activity under rules 9 (the worker's, no targets) and 10 (a live call's, with them) when rules 11
+        # come: the row of 9 was re-derived first and kept, and the targets were lost.
+        day = (TODAY - dt.timedelta(days=1)).isoformat()
+        for batch in (50, 1):  # also when a batch ends between the two rows
+            store = ast.MemoryAnalysisStore(today=lambda: TODAY)
+            analyzer = ast.Analyzer("11", self.analyzer.analyze, lambda e: {"rules_version": "11", "s": e["seconds"]})
+            for rules, seconds in (("9", 4200.0), ("10", 4300.0)):
+                extract = {**run_extract(day), "seconds": seconds}
+                store.save(FP, ast.make_row(1, rules, {"rules_version": rules}, extract))
+            for _ in range(2):
+                aj.rederive_rows(store, FP, analyzer, batch)
+            with self.subTest(batch=batch):
+                self.assertEqual(list(store.rows), [(FP, 1, "11")])
+                self.assertEqual(store.rows[(FP, 1, "11")]["result"]["s"], 4300.0)
+
     def test_a_metrics_bump_alone_keeps_the_result(self):
         same = ast.Analyzer("1", self.analyzer.analyze, self.analyzer.derive)
         for row in self.store.rows.values():
