@@ -95,10 +95,13 @@ refused, and the text names `get_progress_summary_between_dates` for a longer to
 `get_activity_fit_data` (upstream's) reads at most 8 MB of the activity file, 300,000 messages and 20 seconds,
 and at most 120,000 session, lap, event and record messages and 300,000 R-R intervals (what upstream keeps in
 memory). Upstream's own work after the read, which matches each lap against the records and the R-R intervals, is
-bounded too: laps x (records + R-R intervals) at most 50,000,000, about 3 more seconds. Past any of these it answers
+bounded too: laps x (records + R-R intervals) at most 50,000,000, about 3 more seconds (an R-R interval whose record
+has no real date counts as 6), and at most 900,000 R-R intervals in all for the HRV numbers of the file and its laps
+(laps that overlap count each time). In a file with power, the time between its records adds up to at most 1,000,000
+seconds, a gap counting as an hour at most: the power curve holds a number for each second. Past any of these it answers
 `{"error": ...}` with a fixed reason ("activity file too large", "the activity file has too many messages", "the
 activity file has too many records", "the activity file took too long to read", "the activity file has too many
-laps for its records to be read in time"). A real activity stays below: a 24-hour run with a record each second
+laps for its records to be read in time", "the activity file covers too much time to be read"). A real activity stays below: a 24-hour run with a record each second
 is about 5 MB, 86,400 records and, at 100 beats a minute, 144,000 R-R intervals, with 200 laps of 1 km. The answer
 keeps at most 1,000 laps (and gear shifts, and sessions of a multisport file), and with `include_records=true` at most 1,000 records and 1,000 R-R
 intervals, evenly spaced over the activity; `laps_sampled`, `shifts_sampled`, `sessions_sampled`,
