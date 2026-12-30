@@ -115,6 +115,13 @@ class PgAnalyses(unittest.TestCase):
         self.assertTrue(self.store.delete(self.fp, 3, "2"))
         self.assertFalse(self.store.delete(self.fp, 3, "2"))
 
+    def test_stale_gives_the_latest_version_of_an_activity_first(self):
+        for aid, rules in ((2, "9"), (1, "9"), (1, "10"), (1, "1.b"), (1, "1.B"), (1, "11")):
+            self.put(aid, TODAY, rules=rules)
+        got = [(r["activity_id"], r["rules_version"]) for r in self.store.stale(self.fp, "11", at.METRICS_VERSION, 10)]
+        self.assertEqual(got, [(1, "1.b"), (1, "1.B"), (1, "10"), (1, "9"), (2, "9")])  # MemoryAnalysisStore's order
+        self.assertEqual(sorted(["9", "10", "1.b", "1.B"], key=ast.version_order), ["9", "10", "1.B", "1.b"])
+
     def test_stale_accounts_lists_each_account_with_stale_rows(self):
         # review 1.4.1 C1: the app without a worker re-derives every account's rows, none recorded or not
         self.put(1, TODAY - dt.timedelta(days=1))

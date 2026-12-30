@@ -8,6 +8,25 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.4.10] - 2026-12-30
+
+### Fixed
+
+- `get_course_profile` with `step_m` below 10 gives every profile point its own `distance_km`, to the metre (3 decimals).
+- `get_course_profile` gives the length of the whole course in `distance_m`, also when its first or last points have no elevation.
+- A record in the local database whose key has the wrong type for its table gives the usual database error, when the file
+  is opened and from a tool, instead of "Internal server error".
+- The weekly report no longer gives a leg of a multisport file the drift of another leg of the same sport with almost the same duration.
+- The weekly report gives no leg of a multisport file without start times the drift of the whole file, and an e-bike leg
+  keeps its own drift.
+- A stored analysis keeps its targets when the activity was stored under two older rules versions.
+
+### Security
+
+- `get_activity_fit_data` and the weekly report have further limits on what they read from an activity file
+  ([Tools](docs/tools.md)). Real activities stay below them.
+- The server's log hides more values in the text of an internal error ([How it works](docs/how-it-works.md)).
+
 ## [1.4.9] - 2026-12-27
 
 ### Added

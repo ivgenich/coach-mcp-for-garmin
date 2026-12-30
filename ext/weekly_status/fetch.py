@@ -116,22 +116,43 @@ def _store_drift(client: Any, parse_fit: Any, activity_id: Any, result: Dict[str
             _drift_cache.popitem(last=False)
 
 
-_FIT_SPORTS = {"cycling": "bike", "running": "run"}
+_FIT_SPORTS = {"cycling": "bike", "e_biking": "bike", "running": "run"}
 _LEG_SECONDS_SLACK = 0.05  # Garmin's duration of the activity and the file's timer time differ by seconds
+_LEG_LEAD_S = 30.0  # how much closer the analysed leg's duration must be than that of another leg of its sport
 
 
 def _other_leg(parsed: Any, session: Dict[str, Any], act: Dict[str, Any]) -> bool:
     """Whether upstream analysed another leg of a multisport file than this activity: it takes the file's only ride,
     or else its longest leg, and every leg when the file does not say when the leg was. The leg is this activity
-    only with its sport and its duration."""
+    only with its sport and its duration, and when no other leg fits it about as well (_rival_leg)."""
     if not sc.dig(parsed, "multisport"):
         return False
     if _FIT_SPORTS.get(str(session.get("sport"))) != act.get("sport"):
         return True
-    if session.get("start_time") is None or not sc.num(session.get("total_elapsed_time_s")):
+    # Upstream gives a missing start time as "". It says in its note when it had to read every leg.
+    if not session.get("start_time") or not sc.num(session.get("total_elapsed_time_s")):
+        return True
+    if "cover all legs" in str(sc.dig(parsed, "analysis_note")):
         return True
     timer, seconds = sc.num(session.get("total_timer_time_s")), sc.num(act.get("seconds"))
-    return timer is None or not seconds or abs(timer - seconds) > _LEG_SECONDS_SLACK * seconds
+    if timer is None or not seconds or abs(timer - seconds) > _LEG_SECONDS_SLACK * seconds:
+        return True
+    return _rival_leg(parsed, act.get("sport"), seconds, abs(timer - seconds))
+
+
+def _rival_leg(parsed: Any, sport: Any, seconds: float, off: float) -> bool:
+    """Whether another leg of the file could be this activity too: the same sport, a duration within the slack, and
+    not clearly further from the activity's duration than the analysed leg, which is `off` seconds from it."""
+    for index, leg in enumerate(sc.dig(parsed, "sessions") or []):
+        if index == sc.dig(parsed, "analyzed_session_index") or _FIT_SPORTS.get(str(leg.get("sport"))) != sport:
+            continue
+        timer = sc.num(leg.get("total_timer_time_s")) or sc.num(leg.get("total_elapsed_time_s"))
+        if timer is None:
+            return True  # a leg of unknown duration cannot be told apart
+        other = abs(timer - seconds)
+        if other <= _LEG_SECONDS_SLACK * seconds and other - off < _LEG_LEAD_S:
+            return True
+    return False
 
 
 def _fit_drift(client: Any, activity_id: Any, act: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:

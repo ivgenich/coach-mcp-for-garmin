@@ -1450,8 +1450,8 @@ class UpstreamFitBounds(unittest.TestCase):
         import upstream_fit
 
         reader = (
-            "def _extract_fit_bytes(b):\n    return b\n\n"
-            "def _parse_fit(b, r):\n    return fitparse.FitFile(_extract_fit_bytes(b))\n\n"
+            "def _extract_fit_bytes(b):\n    return b\n\n_compute_hrv_metrics = sorted\n\n"
+            "def _parse_fit(b, r):\n    return _compute_hrv_metrics(fitparse.FitFile(_extract_fit_bytes(b)))\n\n"
         )
         with tempfile.TemporaryDirectory(prefix="upstream-fit-") as tmp:
             for n, tool in enumerate(

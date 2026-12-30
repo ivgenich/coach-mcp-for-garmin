@@ -5,6 +5,17 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.4.10: fixes, and safer handling of files and logs
+
+Nothing to set. Update for the security fixes.
+
+- **Triathlons and bricks:** the weekly report no longer gives one leg the heart rate drift of another, or of the whole
+  file, and an e-bike leg keeps its own.
+- **Course profile:** `distance_m` is the length of the whole course, also when its ends have no elevation, and close
+  points each have their own distance.
+- **Stored analyses** keep their targets through more than one change of the rules.
+- **Activity files and the log:** more limits on what the server reads from a file, and more values hidden in its log.
+
 ### 1.4.9: fewer calls, and advice that holds
 
 - **Sleep over weeks:** the answer has the averages of the whole time and of each week, from the server.

@@ -17,7 +17,8 @@ from tool_errors.texts import _safe_str
 #   once, not once per position (a per-position form took 32 s for 100,000 characters).
 # The first row hides a Personal API key in Garmin's "Authorization: ApiKey <key>" header form, and row 3's
 # names gain api_?key (GARMIN_PERSONAL_API_KEY=..., "apiKey": "...").
-# Row 5 hides the value of an "Authorization: Basic <value>" header (also "Authorization=Basic%20<value>"); the
+# Row 5 hides the value of an "Authorization: Basic <value>" header (also "Authorization=Basic%20<value>", the
+# header's name after an underscore, HTTP_AUTHORIZATION, and a (name, value) pair); the
 # next row's names also hold passwd, pwd and api-key ("x-api-key: ..."), for a secret in someone else's error text;
 # the row before the emails hides the password of a "scheme://user:password@host" address.
 # Two rows come first, for paths and URLs. A Garmin request path keeps its service only ("/usersummary-service/…"):
@@ -38,7 +39,10 @@ _REDACT = (
     (re.compile(r"(?i)\bapikey\s+[^\s\"'&,;<>]+"), "ApiKey <redacted>"),
     (re.compile(r"(?i)\bbearer\s+[\w.~+/=-]+"), "Bearer <redacted>"),
     (
-        re.compile(r"(?i)\b(authorization\\?[\"']?\s*[:=]\s*(?:b?\\?[\"'])?basic)(?:\s+|%20)[^\s\"'&,;<>]+"),
+        re.compile(
+            r"(?i)(?<![^\W_])(authorization(?:\\?[\"']?\s*[:=]|\\?[\"']\s*,)\s*(?:b?\\?[\"'])?basic)(?:\s+|%20)"
+            r"[^\s\"'&,;<>]+"
+        ),
         r"\1 <redacted>",
     ),
     (
@@ -169,50 +173,54 @@ def redact(text, limit=2000) -> str:
 
 
 # A quoted literal in an exception text: Python's own messages quote the value they could not read
-# ("could not convert string to float: '<Garmin text>'"). No length bound (the scan is linear), and a backslash
-# escape counts as part of the literal, so Python's repr of a value holding both quote kinds ('Tom\'s "easy" run')
-# is one literal (security review X6).
-_QUOTED_RE = re.compile(r"'((?:[^'\\\n]|\\.)*)'|\"((?:[^\"\\\n]|\\.)*)\"")
+# ("could not convert string to float: '<Garmin text>'"). No length bound, and a backslash escape counts as part of
+# the literal, so Python's repr of a value holding both quote kinds ('Tom\'s "easy" run') is one literal (security
+# review X6). A ' after a letter or digit is an apostrophe and opens nothing (Can't read 'x'), but for a prefix (b'x');
+# a ' before one closes nothing ('Tom's run'). A literal with no end was cut, by redact() or by Python itself (int()
+# quotes at most 200 characters), and runs to the end of the text.
+_OPEN_RE = re.compile(r"(?:(?<!\w)|(?<=\b[bBrRuUfF])|(?<=\b[bBrRfF][bBrRfF]))'|\"")
+_REST_RE = {
+    "'": re.compile(r"((?:[^'\\]|\\.|'(?=\w))*)'", re.DOTALL),
+    '"': re.compile(r"((?:[^\"\\]|\\.)*)\"", re.DOTALL),
+}
 _FIELD_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 # A field-name-shaped literal is kept only where Python names a key, an attribute, a module or a type, never a
 # value: a one-word value (a display name such as 'Dvorak') looks the same (X6). The text just before it:
 _KEEP_BEFORE_RE = re.compile(
     r"(?:KeyError: |has no attribute |module |type object |argument of type |instances of |\) for [^:'\"]{1,8}: )$"
 )
+_HIDDEN = "'" + text_hygiene.ELLIPSIS + "'"
 _KEEP_AFTER = " object"  # 'NoneType' object is not subscriptable / has no attribute ...
 _AND = "' and "  # the second type of "instances of 'str' and 'NoneType'", when the first was kept
-# Unquoted Garmin values a text may still hold: an id of 7 digits or more, a coordinate (4 or more decimals).
-_LONG_NUMBER_RE = re.compile(r"(?<![\w.])-?(?:\d{7,}|\d{1,3}\.\d{4,})(?![\w.])")
+# Unquoted Garmin values a text may still hold: an id of 7 digits or more, a coordinate (4 or more decimals). An
+# underscore (activity_123...) and a full stop at the end of a sentence do not make it another word.
+_LONG_NUMBER_RE = re.compile(r"(?<![^\W_])(?<!\.)-?(?:\d{7,}(?:\.\d+)?|\d+\.\d{4,})(?![^\W_]|\.\d)")
 
 
 def _hide_literals(line: str) -> str:
+    """Every quoted literal as '…', but an empty one and a name Python quotes. Linear: a literal without its closing
+    quote ends the scan."""
     out, at, kept_end = [], 0, -1
-    for match in _QUOTED_RE.finditer(line):
-        inner = match.group(1) if match.group(1) is not None else match.group(2)
-        start = match.start()
+    while (opened := _OPEN_RE.search(line, at)) is not None:
+        start = opened.start()
+        out.append(line[at:start])
+        rest = _REST_RE[opened.group()].match(line, opened.end())
+        if rest is None:
+            out.append(_HIDDEN)
+            return "".join(out)
+        inner, at = rest.group(1), rest.end()
         keep = not inner or (
             _FIELD_NAME_RE.fullmatch(inner) is not None
             and (
                 _KEEP_BEFORE_RE.search(line, max(0, start - 24), start) is not None
-                or line.startswith(_KEEP_AFTER, match.end())
+                or line.startswith(_KEEP_AFTER, at)
                 or (kept_end >= 0 and line[kept_end - 1 : start] == _AND)
             )
         )
-        out.append(line[at:start])
-        out.append(match.group(0) if keep else "'" + text_hygiene.ELLIPSIS + "'")
-        kept_end = match.end() if keep and inner else -1
-        at = match.end()
+        out.append(line[start:at] if keep else _HIDDEN)
+        kept_end = at if keep and inner else -1
     out.append(line[at:])
     return "".join(out)
-
-
-def _hide_open_quote(line: str) -> str:
-    """A line cut inside a quoted literal: from its opening quote on becomes '…' (an odd count of that quote
-    after the whole literals were handled)."""
-    for quote in ("'", '"'):
-        if line.count(quote) % 2:
-            return line[: line.rfind(quote)] + "'" + text_hygiene.ELLIPSIS + "'"
-    return line
 
 
 def redact_internal(text, limit=2000) -> str:
@@ -222,18 +230,16 @@ def redact_internal(text, limit=2000) -> str:
     _, then letters, digits or _, at most 64) where Python names a key, an attribute, a module or a type
     (KeyError: 'dailySleepDTO', 'NoneType' object has no attribute 'get'; a KeyError passed as the exception
     itself too). Then an unquoted number of 7 or more digits or with 4 or more decimals (an id, a coordinate)
-    becomes …, the line is cut to `limit`, and a literal the cut left open is hidden from its quote on. A
-    one-word value (could not convert string to float: 'Dvorak') is hidden; a name in unquoted text is not.
-    Never raises."""
+    becomes …, and the line is cut to `limit`. A literal left open by a cut, redact()'s or Python's own, is hidden
+    from its opening quote on. A one-word value (could not convert string to float: 'Dvorak') is hidden; a name
+    in unquoted text is not. Never raises."""
     limit = limit if text_hygiene.is_int(limit) else 2000
     try:
         prefix = "KeyError: " if isinstance(text, KeyError) else ""
-        line = _hide_literals(prefix + redact(text, 4 * max(limit, 0) + 256))[len(prefix) :]
+        line = _hide_literals(prefix + redact(text, 4 * max(limit, 0) + 256))
         line = _LONG_NUMBER_RE.sub(text_hygiene.ELLIPSIS, line)
-        if len(line) <= limit:
-            short = _hide_open_quote(line) if line.endswith(text_hygiene.ELLIPSIS) else line
-            if len(short) <= limit:  # closing an open literal as '…' adds a character
-                return short
-        return text_hygiene.cap(_hide_open_quote(text_hygiene.cap(line, max(limit - 3, 1))), limit)
+        if len(line) - len(prefix) > limit:  # the second pass closes a '…' or a name the cut left open
+            line = _hide_literals(text_hygiene.cap(line, max(limit + len(prefix) - 3, 1)))
+        return text_hygiene.cap(line[len(prefix) :], limit)
     except Exception:  # noqa: BLE001 - never raises
         return ""

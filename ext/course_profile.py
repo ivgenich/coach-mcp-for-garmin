@@ -44,6 +44,8 @@ _FLAT_TOLERANCE_M = 300.0
 # Default profile size, and the cap when the caller asks for a finer step.
 _PROFILE_TARGET_POINTS = 500
 _PROFILE_MAX_POINTS = 2000
+# Below this step, 2 decimals of a km (10 m) would give neighbouring points one distance.
+_PROFILE_FINE_STEP_M = 10
 # The longest course read: 2,000 km keeps the 20 m grid at 100,000 points.
 _MAX_COURSE_M = 2_000_000.0
 # "No data:", not "Error:": launch.py's wrapper passes an own tool's "No data:" text on as it is, while an
@@ -91,19 +93,18 @@ def _wrong_type(point: Dict[str, Any]) -> bool:
     return any(isinstance(value, bool) or not isinstance(value, (int, float)) for value in odd)
 
 
-def _distance_elevation(geo_points: Sequence[Dict[str, Any]]) -> List[Tuple[float, float]]:
-    """(cumulative distance m, elevation m) per point, distance strictly increasing.
+def _track(geo_points: Sequence[Any]) -> List[Tuple[float, Optional[float]]]:
+    """(cumulative distance m, elevation m or None) per point, in the course's order.
 
     Uses the points' own cumulative "distance" when every point has one, else
     sums great-circle distances, each measured from the last point that had
     coordinates (a point without them is skipped, not a break in the route).
-    Points without elevation, and points that don't move the distance
-    forward, are dropped; so is a point whose distance, coordinates or
-    elevation is not a finite number.
+    A point whose distance or coordinates are not finite numbers is dropped;
+    an elevation that is not one is None.
     """
     geo_points = [p for p in geo_points if isinstance(p, dict)]
     use_own = bool(geo_points) and all(p.get("distance") is not None for p in geo_points)
-    out: List[Tuple[float, float]] = []
+    out: List[Tuple[float, Optional[float]]] = []
     dist = 0.0
     prev = None  # the last point with coordinates
     for p in geo_points:
@@ -119,13 +120,23 @@ def _distance_elevation(geo_points: Sequence[Dict[str, Any]]) -> List[Tuple[floa
             if prev is not None:
                 dist += _haversine_m(prev, here)
             prev = here
-        ele = _number(p.get("elevation"))
-        if ele is None:
-            continue
-        if out and dist <= out[-1][0]:
+        out.append((dist, _number(p.get("elevation"))))
+    return out
+
+
+def _with_elevation(track: Sequence[Tuple[float, Optional[float]]]) -> List[Tuple[float, float]]:
+    """The track's points that have an elevation and move the distance forward."""
+    out: List[Tuple[float, float]] = []
+    for dist, ele in track:
+        if ele is None or (out and dist <= out[-1][0]):
             continue
         out.append((dist, ele))
     return out
+
+
+def _distance_elevation(geo_points: Sequence[Any]) -> List[Tuple[float, float]]:
+    """(cumulative distance m, elevation m) per point with an elevation, distance strictly increasing."""
+    return _with_elevation(_track(geo_points))
 
 
 def _resample(points: List[Tuple[float, float]], step_m: float) -> List[Tuple[float, float]]:
@@ -230,6 +241,22 @@ def detect_climbs(
     return climbs
 
 
+def _fine_pairs(samples: List[Tuple[float, float]], step: int) -> List[List[float]]:
+    """[km to the metre, elevation m] pairs for a step under _PROFILE_FINE_STEP_M, each with its own distance.
+
+    Metres count up from the rounded start, as rounding each half metre by itself could repeat one. When the
+    course ends less than a metre past the last step, its end takes that step's place.
+    """
+    if not samples:
+        return []
+    first = round(samples[0][0])
+    pairs = [[(first + k * step) / 1000, round(e)] for k, (_, e) in enumerate(samples[:-1])]
+    end_km = round(samples[-1][0]) / 1000
+    if pairs and pairs[-1][0] >= end_km:
+        pairs.pop()
+    return pairs + [[end_km, round(samples[-1][1])]]
+
+
 def build_profile(points: List[Tuple[float, float]], step_m: int = 0) -> Dict[str, Any]:
     """[km, elevation m] pairs every step_m (0 = auto, about 500 points)."""
     total = points[-1][0] - points[0][0] if points else 0.0
@@ -239,10 +266,14 @@ def build_profile(points: List[Tuple[float, float]], step_m: int = 0) -> Dict[st
     else:
         step = max(100, int(math.ceil(total / _PROFILE_TARGET_POINTS / 10) * 10))
     samples = _resample(points, float(step))
+    if step < _PROFILE_FINE_STEP_M:
+        pairs = _fine_pairs(samples, step)
+    else:
+        pairs = [[round(d / 1000, 2), round(e)] for d, e in samples]
     return {
         "step_m": step,
         "columns": ["distance_km", "elevation_m"],
-        "points": [[round(d / 1000, 2), round(e)] for d, e in samples],
+        "points": pairs,
     }
 
 
@@ -265,13 +296,16 @@ def analyze_course(
     geo_points = data.get("geoPoints") or []
     if not isinstance(geo_points, list):
         raise ValueError("the course's geoPoints is not a list")
-    points = _distance_elevation(geo_points)
+    track = _track(geo_points)
+    points = _with_elevation(track)
     unreadable = unreadable_points(geo_points)
     if len(points) < 2 and any(not isinstance(p, dict) or _wrong_type(p) for p in geo_points):
         raise ValueError("the course's points have an unexpected shape")
     if len(points) < 2:
         raise sc.NoData("course has fewer than two points with elevation")
-    if points[-1][0] - points[0][0] > _MAX_COURSE_M:
+    # The whole course, also where its first or last points have no elevation.
+    length_m = max(dist for dist, _ in track) - track[0][0]
+    if length_m > _MAX_COURSE_M:
         raise CourseTooLong("course longer than 2000 km")
 
     grid = _resample(points, _GRID_M)
@@ -285,7 +319,7 @@ def analyze_course(
         "course_id": None if _odd_key(course_id) else course_id,
         "name": th.name_or_none(data.get("courseName")),
         "activity": (activity_names or {}).get(type_pk, type_pk),  # type: ignore[arg-type]  # None finds no name
-        "distance_m": round(points[-1][0] - points[0][0]),
+        "distance_m": round(length_m),
         "elevation_gain_m": _round_or_none(data.get("elevationGainMeter")),
         "elevation_loss_m": _round_or_none(data.get("elevationLossMeter")),
         "min_elevation_m": round(min(elevations)),

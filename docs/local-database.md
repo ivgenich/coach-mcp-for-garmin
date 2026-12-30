@@ -78,7 +78,7 @@ Without `LOCAL_DB`, the switches need Postgres as before, and their `--check-con
   file's path.
 - **A broken file.** The tools answer that the database did not answer. A file SQLite cannot open (a copy cut
   short, another kind of file at that path) logs `local database: cannot open the file`; a record the server
-  cannot read (an edit by hand) logs `local database: database error`. Start over (above), or put back a copy
-  from a backup.
+  cannot read (an edit by hand: broken JSON, or a key of the wrong type for its table) logs
+  `local database: database error`. Start over (above), or put back a copy from a backup.
 
 See [SECURITY.md](../SECURITY.md#how-the-local-database-behaves) for the details a security report may depend on.

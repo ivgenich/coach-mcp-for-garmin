@@ -160,6 +160,35 @@ class Points(unittest.TestCase):
         just = {"geoPoints": [{"distance": 0.0, "elevation": 10.0}, {"distance": 2_000_000.0, "elevation": 20.0}]}
         self.assertEqual(cp.analyze_course(just, include_profile=False)["distance_m"], 2_000_000)
 
+    def test_the_distance_counts_the_ends_without_elevation(self):
+        full = course([(1000, 0), (1000, 6), (1000, 0)], step_m=100.0)["geoPoints"]
+        by_coordinates = [{k: v for k, v in p.items() if k != "distance"} for p in full]
+        for name, points in (("own distance", full), ("coordinates", by_coordinates)):
+            whole = cp.analyze_course({"geoPoints": points})
+            for gap in (range(3), range(28, 31), (0, 1, 2, 28, 29, 30)):
+                with self.subTest(name, gap=gap):
+                    cut = [{**p, "elevation": None} if i in gap else p for i, p in enumerate(points)]
+                    self.assertEqual(cp.analyze_course({"geoPoints": cut})["distance_m"], whole["distance_m"])
+
+    def test_the_profile_and_climbs_keep_to_the_points_with_elevation(self):
+        points = course([(1000, 0), (1000, 6), (1000, 0)], step_m=100.0)["geoPoints"]
+        cut = [{**p, "elevation": None} if i < 3 or i > 27 else p for i, p in enumerate(points)]
+        out = cp.analyze_course({"geoPoints": cut})
+        only = cp.analyze_course({"geoPoints": points[3:28]})
+        self.assertEqual(out["distance_m"], 3000)
+        self.assertEqual((out["profile"], out["climbs"]), (only["profile"], only["climbs"]))
+        self.assertEqual((out["profile"]["points"][0][0], out["profile"]["points"][-1][0]), (0.3, 2.7))
+        self.assertEqual(out["climbs_count"], 1)
+
+    def test_a_course_past_2000_km_is_refused_when_its_end_has_no_elevation(self):
+        points = [{"distance": 0.0, "elevation": 1}, {"distance": 1000.0, "elevation": 2}, {"distance": 2_000_001.0}]
+        with self.assertRaises(cp.CourseTooLong):
+            cp.analyze_course({"geoPoints": points})
+
+    def test_a_course_with_every_elevation_is_measured_from_its_first_point(self):
+        points = [{"distance": 500.0 + d, "elevation": 100} for d in (0, 100, 50, 300, 200)]
+        self.assertEqual(cp.analyze_course({"geoPoints": points})["distance_m"], 300)
+
     def test_too_few_points_raises(self):
         with self.assertRaises(ValueError):
             cp.analyze_course({"geoPoints": [{"distance": 0, "elevation": 1}]})
@@ -218,6 +247,26 @@ class Profile(unittest.TestCase):
     def test_profile_interpolates_elevation(self):
         prof = cp.analyze_course(course([(1000, 10)]), step_m=250)["profile"]
         self.assertEqual(prof["points"], [[0.0, 100], [0.25, 125], [0.5, 150], [0.75, 175], [1.0, 200]])
+
+    def test_a_fine_step_gives_each_point_its_own_distance(self):
+        # Ends of 0.3 m and starts on a half metre are where rounding to the metre could still repeat one.
+        for start, length in ((0.0, 1500.0), (0.0, 1500.3), (0.5, 1500.0), (1.5, 1500.7)):
+            points = [(start, 100.0), (start + length, 250.0)]
+            for step in range(1, 10):
+                with self.subTest(start=start, length=length, step=step):
+                    prof = cp.build_profile(points, step)
+                    self.assertEqual(prof["step_m"], step)
+                    metres = [round(km * 1000) for km, _ in prof["points"]]
+                    self.assertEqual({b - a for a, b in zip(metres[:-1], metres[1:-1])}, {step})
+                    self.assertGreater(metres[-1], metres[-2])
+                    self.assertEqual(prof["points"][-1], [round((start + length) / 1000, 3), 250])
+
+    def test_a_step_of_10_m_or_more_keeps_two_decimals(self):
+        points = [(0.0, 100.0), (43.0, 143.0)]
+        self.assertEqual(
+            cp.build_profile(points, 10)["points"],
+            [[0.0, 100], [0.01, 110], [0.02, 120], [0.03, 130], [0.04, 140], [0.04, 143]],
+        )
 
     def test_include_profile_false_omits_it(self):
         self.assertNotIn("profile", cp.analyze_course(course([(1000, 0)]), include_profile=False))
