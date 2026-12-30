@@ -265,8 +265,34 @@ class Profile(unittest.TestCase):
         points = [(0.0, 100.0), (43.0, 143.0)]
         self.assertEqual(
             cp.build_profile(points, 10)["points"],
-            [[0.0, 100], [0.01, 110], [0.02, 120], [0.03, 130], [0.04, 140], [0.04, 143]],
+            [[0.0, 100], [0.01, 110], [0.02, 120], [0.03, 130], [0.04, 143]],
         )
+
+    def test_an_end_just_past_the_last_step_takes_its_place(self):
+        points = [{"distance": d * 100.0, "elevation": 100 + d} for d in range(21)]
+        points.append({"distance": 2003.0, "elevation": 123})
+        for step in (0, 100):
+            with self.subTest(step=step):
+                result = cp.analyze_course({"geoPoints": points}, step_m=step)
+                self.assertEqual(result["distance_m"], 2003)
+                self.assertEqual(result["profile"]["points"][-2:], [[1.9, 119], [2.0, 123]])
+                self.assertEqual(len(result["profile"]["points"]), 21)
+
+    def test_an_end_with_its_own_distance_keeps_the_last_step(self):
+        prof = cp.build_profile([(0.0, 100.0), (2006.0, 100.0)], 100)
+        self.assertEqual(prof["points"][-2:], [[2.0, 100], [2.01, 100]])
+
+    def test_a_step_of_10_m_or_more_gives_each_point_its_own_distance(self):
+        # A start on a half of 10 m is where rounding each point by itself could repeat one along the way.
+        for start in (0.0, 4.9, 5.0, 15.0, 1005.0):
+            for length in (1500.0, 1500.3, 1503.0, 1505.0, 1509.9):
+                for step in (0, 10, 11, 15, 25, 100):
+                    with self.subTest(start=start, length=length, step=step):
+                        points = cp.build_profile([(start, 100.0), (start + length, 250.0)], step)["points"]
+                        kms = [km for km, _ in points]
+                        self.assertEqual(kms, sorted(set(kms)))
+                        self.assertEqual(points[0], [round(start / 1000, 2), 100])
+                        self.assertEqual(points[-1], [round((start + length) / 1000, 2), 250])
 
     def test_include_profile_false_omits_it(self):
         self.assertNotIn("profile", cp.analyze_course(course([(1000, 0)]), include_profile=False))
