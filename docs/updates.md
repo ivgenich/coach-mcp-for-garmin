@@ -5,6 +5,13 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.4.11: a fix to the course profile
+
+Nothing to set.
+
+- **Course profile:** each point has its own distance at every step, the default included. When a course ends very close
+  to the last step, its end takes that step's place.
+
 ### 1.4.10: fixes, and safer handling of files and logs
 
 Nothing to set. Update for the security fixes.

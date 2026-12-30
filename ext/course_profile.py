@@ -251,10 +251,29 @@ def _fine_pairs(samples: List[Tuple[float, float]], step: int) -> List[List[floa
         return []
     first = round(samples[0][0])
     pairs = [[(first + k * step) / 1000, round(e)] for k, (_, e) in enumerate(samples[:-1])]
-    end_km = round(samples[-1][0]) / 1000
-    if pairs and pairs[-1][0] >= end_km:
-        pairs.pop()
-    return pairs + [[end_km, round(samples[-1][1])]]
+    return _with_end(pairs, [round(samples[-1][0]) / 1000, round(samples[-1][1])])
+
+
+def _coarse_pairs(samples: List[Tuple[float, float]], step: int) -> List[List[float]]:
+    """[km with 2 decimals, elevation m] pairs for a step of 10 m or more, each with its own distance.
+
+    When the course ends so close to the last step that both round to one distance, its end takes that step's place.
+    """
+    if not samples:
+        return []
+    pairs = [[round(d / 1000, 2), round(e)] for d, e in samples]
+    if step == _PROFILE_FINE_STEP_M:
+        # Count up from the rounded start: rounding each half of 10 m by itself could repeat a distance.
+        first = round(pairs[0][0] * 100)
+        pairs[:-1] = [[(first + k) / 100, e] for k, (_, e) in enumerate(pairs[:-1])]
+    return _with_end(pairs[:-1], pairs[-1])
+
+
+def _with_end(pairs: List[List[float]], end: List[float]) -> List[List[float]]:
+    """The pairs and the course's end, which replaces a last step that is not before it."""
+    if pairs and pairs[-1][0] >= end[0]:
+        pairs = pairs[:-1]
+    return pairs + [end]
 
 
 def build_profile(points: List[Tuple[float, float]], step_m: int = 0) -> Dict[str, Any]:
@@ -269,7 +288,7 @@ def build_profile(points: List[Tuple[float, float]], step_m: int = 0) -> Dict[st
     if step < _PROFILE_FINE_STEP_M:
         pairs = _fine_pairs(samples, step)
     else:
-        pairs = [[round(d / 1000, 2), round(e)] for d, e in samples]
+        pairs = _coarse_pairs(samples, step)
     return {
         "step_m": step,
         "columns": ["distance_km", "elevation_m"],
