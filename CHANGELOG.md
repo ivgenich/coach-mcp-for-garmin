@@ -8,6 +8,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.4.10] - 2026-12-30
+
 ### Fixed
 
 - `get_course_profile` with `step_m` below 10 gives every profile point its own `distance_km`, to the metre (3 decimals).
@@ -21,12 +23,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Security
 
-- `get_activity_fit_data` and the weekly report refuse an activity file whose records with power add up to more than
-  1,000,000 seconds, a gap counting as an hour at most, and one whose laps make the HRV numbers read the same R-R values
-  many times: small made-up files took much memory or time ([Tools](docs/tools.md)).
-- The log line of an internal error hides more Garmin text and numbers: a quoted value cut before its closing quote, also
-  one with an apostrophe in it, and an id or a coordinate before a full stop or after an underscore. The log also hides
-  the value of a Basic header written as `HTTP_AUTHORIZATION` or as a name and value pair.
+- `get_activity_fit_data` and the weekly report have further limits on what they read from an activity file
+  ([Tools](docs/tools.md)). Real activities stay below them.
+- The server's log hides more values in the text of an internal error ([How it works](docs/how-it-works.md)).
 
 ## [1.4.9] - 2026-12-27
 
